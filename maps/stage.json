@@ -1,0 +1,104 @@
+{
+ "id": "stage",
+ "name": "Stage",
+ "why": "A change to the site, from one build to private previews, a merge and the live page",
+ "ideal": "Each change builds once, is staged for the owner, passes the browser tests, merges within minutes and shows on the live page.",
+ "sources": [
+  {
+   "title": "DORA's software delivery performance metrics",
+   "url": "https://dora.dev/guides/dora-metrics/",
+   "date": "2026-11-24"
+  },
+  {
+   "title": "Playwright: Best Practices",
+   "url": "https://playwright.dev/docs/best-practices",
+   "date": "2026-11-24"
+  }
+ ],
+ "critical_path": [
+  "build",
+  "stage",
+  "review",
+  "merge",
+  "live"
+ ],
+ "steps": [
+  {
+   "id": "build",
+   "name": "Build once",
+   "actor": "ci",
+   "tools": [
+    "The site's build, once per change",
+    "CI's build artifact"
+   ],
+   "rule": "Build once per change; every later step reads that build.",
+   "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/maps/README.md#stage",
+   "metric": "ci.latest_pr_dollars",
+   "icon": "build"
+  },
+  {
+   "id": "stage",
+   "name": "Stage",
+   "actor": "worker",
+   "tools": [
+    "A private preview per changed page",
+    "The host's preview URL"
+   ],
+   "rule": "Stage each changed page as a private preview; keep the change small enough for one sitting.",
+   "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/plugin/skills/craft-site/SKILL.md#overview",
+   "metric": "pull_requests.over_400_lines",
+   "icon": "production"
+  },
+  {
+   "id": "test",
+   "name": "Browser tests",
+   "actor": "ci",
+   "tools": [
+    "Playwright",
+    "The budget, origin, words and motion tests"
+   ],
+   "rule": "A browser test opens each page and checks what a visitor sees there.",
+   "rule_ref": "https://playwright.dev/docs/best-practices",
+   "metric": "tests.e2e_routes",
+   "icon": "ci"
+  },
+  {
+   "id": "review",
+   "name": "Review",
+   "actor": "reviewer",
+   "tools": [
+    "The owner, on the previews",
+    "A review at the pull request's head"
+   ],
+   "rule": "The owner saw the previews, and the pull request is reviewed at its head.",
+   "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/plugin/skills/craft-site/SKILL.md#overview",
+   "metric": "pull_requests.reviewed",
+   "icon": "review"
+  },
+  {
+   "id": "merge",
+   "name": "Merge",
+   "actor": "orchestrator",
+   "tools": [
+    "gh pr merge",
+    "Squash to main"
+   ],
+   "rule": "Merge within minutes of all green.",
+   "rule_ref": "https://dora.dev/guides/dora-metrics/",
+   "metric": "pull_requests.green_to_merge_minutes",
+   "icon": "merge"
+  },
+  {
+   "id": "live",
+   "name": "Read live",
+   "actor": "worker",
+   "tools": [
+    "The live page, read in a browser"
+   ],
+   "rule": "A change is live only when the live page shows it; read it after each deploy.",
+   "rule_ref": "https://dora.dev/guides/dora-metrics/",
+   "metric": "deploy.latest_lead_hours",
+   "icon": "deploy"
+  }
+ ]
+}

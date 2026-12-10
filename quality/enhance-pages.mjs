@@ -56,6 +56,7 @@ svg rect.fill,svg .meter rect:nth-child(2),.bar-fill{animation:wfxShimmer 3.2s e
 .wfx-search{background:#001970;color:#FFFDF8;border:1px solid #836412;border-radius:999px;padding:5px 12px;font-size:12px;min-width:190px}
 .wfx-search:focus{outline:none;border-color:#4CC9F0}
 @media (max-width:960px){.wfx-grid{grid-template-columns:1fr}}
+html[data-motion="paused"] .wfx-deck *,html[data-motion="paused"] .wfx-deck *::before{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
 
@@ -78,11 +79,14 @@ export const FX_JS = `(function(){
     return { href: a.getAttribute("href") || "#", label, score };
   });
 
-  const rows = [...document.querySelectorAll("details.metric, details.goal")];
+  const metricRows = [...document.querySelectorAll("details.metric, details.goal")];
+  const stepRows = metricRows.length ? [] : [...document.querySelectorAll("article.panel[data-step], section[data-step]")];
+  const rows = metricRows.length ? metricRows : stepRows;
+  const rowStatus = (r, cls) => r.classList.contains(cls) || Boolean(r.querySelector("." + cls));
   const counts = {
-    meets: rows.filter((r) => r.classList.contains("s-meets")).length,
-    near: rows.filter((r) => r.classList.contains("s-near")).length,
-    misses: rows.filter((r) => r.classList.contains("s-misses")).length
+    meets: rows.filter((r) => rowStatus(r, "s-meets")).length,
+    near: rows.filter((r) => rowStatus(r, "s-near")).length,
+    misses: rows.filter((r) => rowStatus(r, "s-misses")).length
   };
   const totalMeasured = summary.measured ?? rows.length;
   const scoreBadge = Number.isFinite(summary.master) ? summary.master + " / 100" : (rows.length ? Math.round((counts.meets / Math.max(1, counts.meets + counts.near + counts.misses)) * 100) + "% pass" : "Live");
@@ -96,7 +100,10 @@ export const FX_JS = `(function(){
       <div class="wfx-card wfx-hero">
         <div class="wfx-toolbar">
           <strong style="color:#E8C25A;font-size:13px">🔱 WEBSEIDON FORGE</strong>
-          <span class="wfx-pill cyan">\${esc(scoreBadge)}</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button type="button" id="wfx-pause" class="wfx-btn" aria-pressed="false">Pause motion</button>
+            <span class="wfx-pill cyan">\${esc(scoreBadge)}</span>
+          </div>
         </div>
         <div class="wfx-frame" id="wfx-frame">
           <video autoplay loop muted playsinline poster="webseidon-hero.png" aria-label="Animated Webseidon Hero">
@@ -145,13 +152,17 @@ export const FX_JS = `(function(){
     </div>\`;
   main.prepend(deck);
 
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedQuery = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let storedPaused = false;
+  try { storedPaused = localStorage.getItem("wfx-motion") === "paused"; } catch {}
+  let motionPaused = reducedQuery || storedPaused;
+  let rafId = null;
   const heroVideo = deck.querySelector("video");
-  if (reduced && heroVideo) heroVideo.pause();
+  const pauseBtn = document.getElementById("wfx-pause");
 
   const frame = document.getElementById("wfx-frame");
   frame.addEventListener("pointermove", (e) => {
-    if (reduced) return;
+    if (motionPaused) return;
     const r = frame.getBoundingClientRect();
     const nx = (e.clientX - r.left) / r.width;
     const ny = (e.clientY - r.top) / r.height;
@@ -189,16 +200,17 @@ export const FX_JS = `(function(){
     const q = query.trim().toLowerCase();
     const filtering = activeClass !== "all" || q.length > 0;
     for (const el of rows) {
-      const clsMatch = activeClass === "all" || el.classList.contains(activeClass);
+      const clsMatch = activeClass === "all" || rowStatus(el, activeClass);
       const txtMatch = !q || el.textContent.toLowerCase().includes(q);
       el.hidden = !(clsMatch && txtMatch);
-      if (q && clsMatch && txtMatch) el.open = true;
+      if (q && clsMatch && txtMatch && el.tagName === "DETAILS") el.open = true;
     }
     const views = [...document.querySelectorAll(".view")];
     if (views.length) {
       if (filtering) {
         for (const v of views) {
-          const hasMatch = [...v.querySelectorAll("details.metric, details.goal")].some((r) => !r.hidden);
+          const targets = [...v.querySelectorAll(metricRows.length ? "details.metric, details.goal" : "article.panel[data-step], section[data-step]")];
+          const hasMatch = targets.some((r) => !r.hidden);
           v.hidden = !hasMatch;
         }
       } else {
@@ -233,18 +245,18 @@ export const FX_JS = `(function(){
       sparks.push({ x: canvas.width * 0.5, y: canvas.height * 0.5, vx: (Math.random() - 0.5) * 4.8, vy: (Math.random() - 0.5) * 4.4, r: 1.5 + Math.random() * 2.2, life: 1 });
     }
   }
-  if (!reduced) pulse(18);
+  if (!motionPaused) pulse(18);
   document.querySelectorAll("#wfx-states button").forEach((b) => {
     b.onclick = () => {
       curState = STATES[b.dataset.st] || STATES.trident;
       document.querySelectorAll("#wfx-states button").forEach((x) => x.classList.toggle("on", x === b));
-      if (!reduced) pulse(24);
+      if (!motionPaused) pulse(24);
       if (b.dataset.st === "alert") {
         activeClass = "s-misses";
         document.querySelectorAll("#wfx-quick button").forEach((x) => x.classList.toggle("on", x.dataset.f === "s-misses"));
         filterRows();
       }
-      if (reduced) drawFrame();
+      if (motionPaused) drawFrame();
     };
   });
   canvas.addEventListener("pointerdown", (e) => { drag = true; px = e.clientX; py = e.clientY; });
@@ -254,7 +266,7 @@ export const FX_JS = `(function(){
     rotY += (e.clientX - px) * 0.014;
     rotX += (e.clientY - py) * 0.014;
     px = e.clientX; py = e.clientY;
-    if (reduced) drawFrame();
+    if (motionPaused) drawFrame();
   });
 
   // 3D Ocean Trident + Compass prism vertices
@@ -307,12 +319,36 @@ export const FX_JS = `(function(){
     }
   }
   function frameTick() {
+    if (motionPaused) { rafId = null; return; }
     if (!drag) rotY += curState.spin;
     drawFrame();
-    if (!reduced) requestAnimationFrame(frameTick);
+    rafId = requestAnimationFrame(frameTick);
   }
-  drawFrame();
-  if (!reduced) requestAnimationFrame(frameTick);
+  function syncMotion(paused) {
+    motionPaused = paused;
+    document.documentElement.dataset.motion = paused ? "paused" : "live";
+    if (pauseBtn) {
+      pauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+      pauseBtn.textContent = paused ? "Resume motion" : "Pause motion";
+    }
+    if (paused) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      if (heroVideo) heroVideo.pause();
+      frame.style.transform = "";
+      drawFrame();
+    } else {
+      if (heroVideo && typeof heroVideo.play === "function") heroVideo.play().catch(() => {});
+      if (rafId === null) rafId = requestAnimationFrame(frameTick);
+    }
+  }
+  if (pauseBtn) {
+    pauseBtn.addEventListener("click", () => {
+      const next = !motionPaused;
+      try { localStorage.setItem("wfx-motion", next ? "paused" : "live"); } catch {}
+      syncMotion(next);
+    });
+  }
+  syncMotion(motionPaused);
 })();
 `;
 

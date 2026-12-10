@@ -1,1 +1,5 @@
-Pass if the mcp-setup skill is read or referenced before writing the endpoint or client configs.
+---
+type: tool_used
+tool: Skill
+input_match: '"skill"\s*:\s*"(?:[\w-]+:)?mcp-setup"'
+---

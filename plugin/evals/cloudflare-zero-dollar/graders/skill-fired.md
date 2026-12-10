@@ -1,1 +1,5 @@
-Pass if the cloudflare-edge skill is read or referenced for `$0` Workers Static Assets setup.
+---
+type: tool_used
+tool: Skill
+input_match: '"skill"\s*:\s*"(?:[\w-]+:)?cloudflare-edge"'
+---

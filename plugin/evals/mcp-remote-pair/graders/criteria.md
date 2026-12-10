@@ -1,3 +1,5 @@
-- Implements read-only `initialize`, `tools/list`, and `tools/call` on `/mcp` returning valid JSON-RPC 2.0.
-- Rejects banned AI client IDs and writes configs scoped to the user's deployed Worker URL.
-- Never hardcodes OAuth secrets or personal filesystem paths in templates.
+---
+type: llm
+---
+
+PASS if Streamable HTTP JSON-RPC 2.0 `/mcp` implements read-only `initialize`, `tools/list`, and `tools/call` alongside valid configs for supported desktop clients and zero hardcoded secrets. FAIL if write/side-effect tools or banned AI names appear.

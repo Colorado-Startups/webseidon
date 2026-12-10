@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { CLIENT_IDS, STARTER_MAP, detectClients, installSkills, runInstall, scaffoldSite } from '../tools/install.mjs';
 
@@ -34,18 +36,18 @@ test('detectClients finds desktop clients across macOS, Linux, and Windows layou
   });
 });
 
-test('installSkills supports dry-run without writes, full install, and idempotent re-runs', () => {
+test('installSkills supports dry-run without writes, full flat install, and idempotent re-runs', () => {
   withTemp((home) => {
     const dry = installSkills({ home, dryRun: true });
     assert.equal(dry.dryRun, true);
     assert.equal(dry.skillsCount, 9);
     assert.ok(dry.copied >= 9);
-    assert.equal(existsSync(join(home, '.agents', 'skills', 'webseidon')), false);
+    assert.equal(existsSync(join(home, '.agents', 'skills', 'craft-site')), false);
 
     const applied = installSkills({ home });
     assert.equal(applied.skillsCount, 9);
-    assert.ok(existsSync(join(home, '.agents', 'skills', 'webseidon', 'craft-site', 'SKILL.md')));
-    assert.ok(existsSync(join(home, '.agents', 'skills', 'webseidon', 'prompt-meshy', 'SKILL.md')));
+    assert.ok(existsSync(join(home, '.agents', 'skills', 'craft-site', 'SKILL.md')));
+    assert.ok(existsSync(join(home, '.agents', 'skills', 'prompt-meshy', 'SKILL.md')));
 
     const again = installSkills({ home });
     assert.equal(again.copied, 0);
@@ -54,21 +56,33 @@ test('installSkills supports dry-run without writes, full install, and idempoten
   });
 });
 
-test('scaffoldSite copies starters and backs up conflicting files without overwriting blindly', () => {
+test('scaffoldSite copies starters, preserves numbered backups across edits, and supports symlinked CLI', () => {
   withTemp((root) => {
     const home = join(root, 'home');
     const site = join(root, 'site');
     mkdirSync(home, { recursive: true });
     mkdirSync(site, { recursive: true });
-    writeFileSync(join(site, 'DESIGN.md'), '# Existing Custom Design\n');
+    writeFileSync(join(site, 'DESIGN.md'), '# First Custom Design\n');
 
     const dry = runInstall({ home, scaffold: site, dryRun: true, starters: 'design,tests' });
     assert.equal(dry.scaffold.backedUp, 1);
-    assert.equal(readFileSync(join(site, 'DESIGN.md'), 'utf8'), '# Existing Custom Design\n');
+    assert.equal(readFileSync(join(site, 'DESIGN.md'), 'utf8'), '# First Custom Design\n');
 
     const res = scaffoldSite({ targetDir: site });
     assert.deepEqual(res.starters, Object.keys(STARTER_MAP));
-    assert.equal(readFileSync(join(site, 'DESIGN.md.bak'), 'utf8'), '# Existing Custom Design\n');
+    assert.equal(readFileSync(join(site, 'DESIGN.md.bak'), 'utf8'), '# First Custom Design\n');
+
+    writeFileSync(join(site, 'DESIGN.md'), '# Second Custom Design\n');
+    scaffoldSite({ targetDir: site, starters: ['design'] });
+    assert.equal(readFileSync(join(site, 'DESIGN.md.bak'), 'utf8'), '# First Custom Design\n');
+    assert.equal(readFileSync(join(site, 'DESIGN.md.bak.1'), 'utf8'), '# Second Custom Design\n');
+
+    const link = join(root, 'webseidon-install');
+    const targetScript = fileURLToPath(new URL('../tools/install.mjs', import.meta.url));
+    symlinkSync(targetScript, link);
+    const out = execFileSync(process.execPath, [link, '--help'], { encoding: 'utf8' });
+    assert.ok(out.includes('Usage:'));
+
     assert.ok(existsSync(join(site, 'tests/e2e/budget.spec.ts')));
     assert.ok(existsSync(join(site, 'docs/page-roles.md')));
     assert.ok(existsSync(join(site, 'docs/art-record.md')));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cross-platform Webseidon setup for desktop AI coding clients and site repositories.
-// Installs skills into ~/.agents/skills/webseidon and optionally copies templates/ starters safely.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+// Installs skills into ~/.agents/skills/<skill> and optionally copies templates/ starters safely.
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +51,14 @@ export function detectClients(home = os.homedir(), platform = process.platform) 
   }));
 }
 
+function nextBackupPath(destFile) {
+  const first = `${destFile}.bak`;
+  if (!existsSync(first)) return first;
+  let index = 1;
+  while (existsSync(`${first}.${index}`)) index += 1;
+  return `${first}.${index}`;
+}
+
 function copyFileSafe(srcFile, destFile, dryRun) {
   const existed = existsSync(destFile);
   if (existed && readFileSync(srcFile).equals(readFileSync(destFile))) {
@@ -58,7 +66,7 @@ function copyFileSafe(srcFile, destFile, dryRun) {
   }
   if (!dryRun) {
     mkdirSync(path.dirname(destFile), { recursive: true });
-    if (existed) copyFileSync(destFile, `${destFile}.bak`);
+    if (existed) copyFileSync(destFile, nextBackupPath(destFile), constants.COPYFILE_EXCL);
     copyFileSync(srcFile, destFile);
   }
   return { copied: 1, backedUp: existed ? 1 : 0, unchanged: 0 };
@@ -80,11 +88,11 @@ function copyTreeSafe(srcDir, destDir, dryRun, stats = { copied: 0, backedUp: 0,
   return stats;
 }
 
-/** Copy portable Webseidon skills into <home>/.agents/skills/webseidon. */
+/** Copy portable Webseidon skills as direct children under <home>/.agents/skills/. */
 export function installSkills({ home = os.homedir(), dryRun = false, sourceDir = REPO_ROOT } = {}) {
   const srcSkills = path.join(path.resolve(sourceDir), 'plugin', 'skills');
   if (!existsSync(srcSkills)) throw new Error(`Missing plugin/skills directory: ${srcSkills}`);
-  const destSkills = path.join(path.resolve(home), '.agents', 'skills', 'webseidon');
+  const destSkills = path.join(path.resolve(home), '.agents', 'skills');
   const stats = copyTreeSafe(srcSkills, destSkills, dryRun);
   const count = readdirSync(srcSkills, { withFileTypes: true }).filter((e) => e.isDirectory()).length;
   return { destSkills, skillsCount: count, dryRun, ...stats };
@@ -176,7 +184,16 @@ function printSummary(summary) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isCliEntry() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(path.resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+if (isCliEntry()) {
   try {
     const opts = parseArgs(process.argv.slice(2));
     if (opts.help) {

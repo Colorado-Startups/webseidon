@@ -46,6 +46,10 @@ test('enhancePages copies Webseidon media, writes scripts, and upgrades every HT
     const out = readFileSync(join(dist, 'index.html'), 'utf8');
     assert.ok(out.includes('webseidon-icon.png'));
     assert.ok(out.includes('"measured":2'));
+    const js = readFileSync(join(dist, 'webseidon-fx.js'), 'utf8');
+    assert.ok(js.includes('Pause motion'));
+    assert.ok(js.includes('aria-pressed'));
+    assert.ok(js.includes('article.panel[data-step]'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -50,3 +50,15 @@ test('all nine Webseidon plugin skills exist with SKILL.md and clean metadata', 
   ];
   for (const name of expected) assert.ok(SKILLS.includes(name), `Missing skill: ${name}`);
 });
+
+test('every plugin eval grader has typed YAML frontmatter (type: llm or type: tool_used)', () => {
+  const evalsDir = join(ROOT, 'plugin/evals');
+  const folders = readdirSync(evalsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  assert.ok(folders.length >= 23);
+  for (const folder of folders) {
+    for (const file of ['criteria.md', 'skill-fired.md']) {
+      const content = read(`plugin/evals/${folder}/graders/${file}`);
+      assert.match(content, /^---\ntype:\s*(llm|tool_used)\n/m, `Missing typed frontmatter in ${folder}/graders/${file}`);
+    }
+  }
+});

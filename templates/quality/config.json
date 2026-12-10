@@ -1,0 +1,13 @@
+{
+ "comment": "Webseidon Quality, Speed and Consumption config starter for a website repo (aligned with Bastion quality/CONFIG.md). Copy to quality/config.json and set name.",
+ "name": "my-site",
+ "tabs": [
+  "pages",
+  "code",
+  "pull-requests",
+  "actions",
+  "issues",
+  "dependabot"
+ ],
+ "packs": []
+}

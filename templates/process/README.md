@@ -1,0 +1,47 @@
+# Process starter for a website
+
+Your site's Process page: three library maps from Bastion (`delivery`, `deploy`, and `code`), each step scored by a metric on your Quality page. [config.json](config.json) is the Process config and its maps file in one. It is Bastion's [process starter](https://github.com/SoulCraft-Org/bastion/blob/main/templates/process/README.md) cut to the maps a site repo can score cleanly out of the box.
+
+```mermaid
+flowchart LR
+  S[config.json] -->|copy, set placeholders| C[quality/process/config.json]
+  Q[quality/config.json<br/>the quality starter] -->|metric ids| C
+  C --> A[actions/pages<br/>pages: process quality] --> P[Your Process page]
+```
+
+| Step | Do |
+| --- | --- |
+| 1 | Set up the [quality starter](../quality/README.md) first so every metric tab referenced here exists |
+| 2 | Copy `config.json` to `<your repo>/quality/process/config.json` |
+| 3 | Replace the placeholders below |
+| 4 | Push. Bastion's `pages.yml` draws both pages with built-in automatic failover across free pools and subsidized lanes (`ci-overflow.yml` and Pylon failover) |
+
+## Placeholders
+
+| Placeholder | Where | Set it to |
+| --- | --- | --- |
+| `my-site` | `repos`, `heading` | your repo's name, with no owner |
+| `OWNER`, `my-site` | `repo_url` | your GitHub owner and repo name |
+
+## Maps
+
+| Map | Steps | Reads the tabs | Needs |
+| --- | :-: | --- | --- |
+| `delivery` | 5 | `pull-requests` | none |
+| `deploy` | 4 | `pages` | `wrangler-login`, or `platform: "pages"` |
+| `code` | 6 | `code`, `actions` | none |
+
+These three are Bastion built-in library maps (`delivery`, `deploy`, `code`). Add custom workflow maps with `{ "use": "<id>" }` only alongside a SHA-pinned pack in `quality/config.json` ([Bastion pages/maps](https://github.com/SoulCraft-Org/bastion/blob/main/pages/maps/README.md)).
+
+## Keys
+
+| Key | Set it to |
+| --- | --- |
+| `repos` | the repo the page reads; the first is its own |
+| `repo_url` | `https://github.com/<owner>/<repo>/blob/main`, where each rule link points |
+| `docs` | `maps` names this file: it is the maps file too |
+| `quality_config` | the Quality config whose metric ids the maps use |
+| `maps` | `{ "use": "<id>" }` per map |
+| `data`, `history`, `out` | the collector's file, `null` for no history, and the folder the pages build into |
+| `pages`, `tabs` | the Process page's file name, and its tabs: `build` (titled "Maps"), `ci`, `testing` |
+| `heading`, `collector`, `nav` | the title on every page, the footer's name for the data's writer, and the links on every page |

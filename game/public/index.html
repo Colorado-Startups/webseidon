@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Webseidon: 3D Harbor Website Game</title>
+  <meta name="description" content="Launch your website through the 5-Node Setup Voyage, defeat 5 Sea-Monster Boss Audits, and pair desktop AI tools via /mcp." />
+  <link rel="icon" href="/assets/webseidon-icon.png" type="image/png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/assets/webseidon-icon.png" alt="Webseidon shield emblem" width="28" height="28" class="brand-icon" />
+      <strong>Webseidon</strong>
+      <span class="pill">web-SY-dun</span>
+      <span class="muted">Citadel of the Tides Harbor</span>
+    </div>
+    <div class="controls">
+      <button type="button" id="expressToggle" class="btn" aria-pressed="false">Express Mode: Off</button>
+      <button type="button" id="themeToggle" class="btn">High Contrast</button>
+      <button type="button" id="motionToggle" class="btn" aria-pressed="false" data-motion-toggle>Pause motion</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel stage-panel" aria-labelledby="stageHeading">
+      <div class="panel-head">
+        <div>
+          <h1 id="stageHeading">3D Harbor &amp; Citadel Stage</h1>
+          <p class="muted">Colorado Light (#001970 floor), $0 Workers + Assets, Remote /mcp.</p>
+        </div>
+        <div class="xp-box" id="xpBadge">Tidepool · 0 / 2200 XP</div>
+      </div>
+
+      <div class="voyage-strip" id="voyageBar" aria-label="5-Node Setup Voyage"></div>
+
+      <div class="stage-wrap">
+        <canvas id="stageCanvas" width="460" height="300" aria-label="Interactive Webseidon 3D character and trident stage"></canvas>
+        <canvas id="stage2dCanvas" width="460" height="300" hidden aria-label="Webseidon 2D Trident fallback stage"></canvas>
+        <p class="muted stage-hint">Drag horizontally or vertically to inspect Webseidon in 3D.</p>
+      </div>
+
+      <div class="mode-row" id="modeButtons" role="group" aria-label="3D view modes"></div>
+      <div class="prong-meters" id="prongMeters" aria-label="Hull Shield progress meters"></div>
+      <div class="clocks-row" id="clockMeters" aria-label="Site Clocks and Weekly Flame"></div>
+
+      <div class="glb-box">
+        <label class="glb-label" for="glbInput">Inspect local <code>webseidon.glb</code> (binary parsed in-memory only):</label>
+        <input id="glbInput" type="file" accept=".glb" />
+        <p class="mono muted" id="glbStatus">Target budget: under 25,000 triangles, 0 under-navy texels.</p>
+      </div>
+    </section>
+
+    <section class="panel quest-panel" aria-labelledby="questHeading">
+      <div class="panel-head">
+        <h2 id="questHeading">Voyage &amp; 5 Boss Audits</h2>
+        <span class="pill" id="flameBadge">Flame: 1 wk</span>
+      </div>
+
+      <div class="selectors">
+        <label class="client-row">
+          <span>Site Class</span>
+          <select id="classSelect"></select>
+        </label>
+        <label class="client-row">
+          <span>Desktop AI client</span>
+          <select id="clientSelect"></select>
+        </label>
+      </div>
+
+      <div class="quests" id="voyageList" aria-label="5-Node Setup Voyage toggles"></div>
+      <div class="quests" id="questList" aria-label="Sea-Monster Boss Audits"></div>
+
+      <div class="blueprint">
+        <div class="panel-head">
+          <h3>Live /mcp &amp; .webseidon/harbor.json</h3>
+          <div class="controls">
+            <button type="button" id="downloadBtn" class="btn">Save harbor.json</button>
+            <button type="button" id="copyBtn" class="btn">Copy JSON</button>
+          </div>
+        </div>
+        <pre id="blueprintOut" class="mono"></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot muted">
+    <span>Open-source website builder engine in Colorado-Startups/webseidon. Desktop one-click store app at /webseidon-app/.</span>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "webseidon",
+  "displayName": "Webseidon",
+  "version": "1.0.0",
+  "description": "Webseidon: website-building AI harbor warden for Colorado Startups ($0 Cloudflare Workers + Static Assets, Astro starter, Remote /mcp, strict CSP, and Brand Navy light gate).",
+  "author": {
+    "name": "Colorado-Startups",
+    "url": "https://github.com/Colorado-Startups"
+  },
+  "homepage": "https://github.com/Colorado-Startups/webseidon",
+  "repository": "https://github.com/Colorado-Startups/webseidon",
+  "icon": "./assets/webseidon-icon.png",
+  "documentationUrl": "https://github.com/Colorado-Startups/webseidon/blob/main/plugin/README.md",
+  "supportUrl": "https://github.com/Colorado-Startups/webseidon/issues",
+  "privacyPolicyUrl": "https://github.com/Colorado-Startups/webseidon/blob/main/PRIVACY.md",
+  "termsOfServiceUrl": "https://github.com/Colorado-Startups/webseidon/blob/main/LICENSE",
+  "license": "Apache-2.0",
+  "keywords": ["website", "cloudflare-workers", "mcp", "astro", "accessibility", "brand-light"]
+}

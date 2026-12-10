@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { parseGlbHeader } from '../game/public/app.js';
+import { parseGlbScene } from '../game/public/glb-viewer.js';
+import gameWorker from '../game/src/worker.js';
+import { ROOT } from './lib.mjs';
+
+test('game wrangler config scopes run_worker_first and HTML/CSS satisfy Brand Light rules', () => {
+  const cfg = JSON.parse(readFileSync(join(ROOT, 'game/wrangler.jsonc'), 'utf8'));
+  assert.equal(cfg.name, 'webseidon-game');
+  assert.deepEqual(cfg.assets.run_worker_first, ['/mcp', '/api/*']);
+  assert.equal(cfg.observability.traces.enabled, true);
+  assert.equal(cfg.account_id, undefined);
+
+  const html = readFileSync(join(ROOT, 'game/public/index.html'), 'utf8');
+  assert.ok(html.includes('Pause motion'));
+  assert.ok(html.includes('Express Mode'));
+  assert.ok(html.includes('<code>webseidon.glb</code>'));
+  assert.doesNotMatch(html, /`/);
+  assert.doesNotMatch(html, /[\u2013\u2014]/);
+
+  const css = readFileSync(join(ROOT, 'game/public/styles.css'), 'utf8');
+  assert.doesNotMatch(css, /#0d1330|#090e24|#0f172a|#000000/i);
+  assert.ok(css.includes('#001970'));
+});
+
+test('game worker serves /api/health, /mcp, and strict CSP asset headers', async () => {
+  const health = await gameWorker.fetch(new Request('https://example.org/api/health'));
+  assert.equal(health.status, 200);
+  const hJson = await health.json();
+  assert.equal(hJson.character, 'Webseidon');
+  assert.equal(hJson.voyageNodes, 5);
+  assert.equal(hJson.bossAudits, 5);
+
+  const asset = await gameWorker.fetch(new Request('https://example.org/'), {
+    ASSETS: { fetch: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) },
+  });
+  assert.equal(asset.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(asset.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+
+  const mcpGet = await gameWorker.fetch(new Request('https://example.org/mcp', { method: 'GET' }));
+  assert.equal(mcpGet.status, 405);
+  const mcpPing = await gameWorker.fetch(new Request('https://example.org/mcp', {
+    method: 'POST',
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  }));
+  assert.equal(mcpPing.status, 200);
+});
+
+test('upgraded webseidon.glb parses cleanly with AI provenance metadata and under-1.5MB budget', () => {
+  const raw = readFileSync(join(ROOT, 'game/public/assets/webseidon.glb'));
+  assert.ok(raw.byteLength < 1_500_000, `webseidon.glb too large: ${raw.byteLength} bytes`);
+  const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const info = parseGlbHeader(buf);
+  assert.equal(info.tris, 15918);
+  const scene = parseGlbScene(buf);
+  assert.equal(scene.version, 2);
+  assert.equal(scene.meshes, 1);
+  assert.equal(scene.baseColorMime, 'image/jpeg');
+  const jsonLen = new DataView(buf).getUint32(12, true);
+  const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
+  assert.equal(gltf.asset.extras.aiGenerated, true);
+  assert.match(gltf.asset.copyright, /Colorado Startups/);
+});

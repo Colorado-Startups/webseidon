@@ -1,0 +1,157 @@
+/* Colorado Startups Light-only palette: #001970 is darkest color anywhere */
+:root {
+  --bg: #ffffff;
+  --surface: #f4f7fb;
+  --mist: #ebf5fe;
+  --fg: #001970;
+  --muted: #244594;
+  --border: #b9d4f2;
+  --accent: #005de0;
+  --accent-fg: #ffffff;
+  --rule: #c3002f;
+}
+
+[data-theme="contrast"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --mist: #d8ebfe;
+  --fg: #001970;
+  --muted: #0d2f82;
+  --border: #001970;
+  --accent: #003ea8;
+  --accent-fg: #ffffff;
+  --rule: #c3002f;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.45;
+}
+
+.topbar, .layout, .foot {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 3px solid var(--rule);
+}
+
+.brand, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.brand-icon { border-radius: 6px; }
+.layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+h1, h2, h3 { margin: 0; font-size: 1.05rem; }
+p { margin: 4px 0 0; }
+.muted { color: var(--muted); font-size: 0.875rem; }
+.mono { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.78rem; }
+
+.pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--mist);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.xp-box {
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.btn.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+
+.voyage-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.voyage-pill {
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+.voyage-pill.done {
+  background: var(--mist);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 35%, #ebf5fe 0%, #dcebfb 65%, #c7daf2 100%);
+  border: 1px solid var(--border);
+  touch-action: none;
+  cursor: grab;
+}
+
+canvas:active { cursor: grabbing; }
+.mode-row, .selectors { display: flex; flex-wrap: wrap; gap: 8px; }
+.client-row { flex: 1 1 160px; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; }
+select, input[type="file"] { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
+
+.prong-meters, .clocks-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
+.prong-meter { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.prong-head { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 600; margin-bottom: 5px; }
+.prong-track { height: 7px; border-radius: 999px; background: var(--mist); overflow: hidden; }
+.prong-fill { height: 100%; background: var(--accent); transition: width 0.2s ease; }
+
+.quests { display: flex; flex-direction: column; gap: 8px; }
+.quest-btn {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.quest-btn.active { border-color: var(--accent); background: var(--mist); }
+.quest-title { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 0.9rem; }
+
+pre {
+  margin: 0;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 220px;
+  overflow: auto;
+}

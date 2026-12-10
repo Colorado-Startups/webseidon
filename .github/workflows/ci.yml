@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: ci-ok
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Install Python YAML helper
+        run: python3 -m pip install --no-cache-dir -r tools/requirements.txt
+      - name: Run unit, Harbor, starter MCP, and security export gates
+        run: |
+          node --test tests/*.test.mjs starter/src/worker.test.mjs templates/overlay/overlay.test.mjs
+          python3 -I tools/check_dashes.py
+          python3 -I tools/check_plugin.py --self-test
+          python3 -I tools/check_plugin.py
+          python3 -I tools/export_public.py --self-test
+          python3 -I templates/hooks/guards.py --self-test

@@ -57,7 +57,7 @@ svg rect.fill,svg .meter rect:nth-child(2),.bar-fill{animation:wfxShimmer 3.2s e
 .wfx-search:focus{outline:none;border-color:#4CC9F0}
 @media (max-width:960px){.wfx-grid{grid-template-columns:1fr}}
 html[data-motion="paused"] *,html[data-motion="paused"] *::before,html[data-motion="paused"] *::after{animation:none!important;transition:none!important}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){html:not([data-motion="live"]) *,html:not([data-motion="live"]) *::before,html:not([data-motion="live"]) *::after{animation:none!important;transition:none!important}}
 `;
 
 export const FX_JS = `(function(){
@@ -152,10 +152,11 @@ export const FX_JS = `(function(){
     </div>\`;
   main.prepend(deck);
 
-  const reducedQuery = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMql = matchMedia("(prefers-reduced-motion: reduce)");
+  const isReduced = () => Boolean(reducedMql && reducedMql.matches);
   let storedMotion = null;
   try { storedMotion = localStorage.getItem("wfx-motion"); } catch {}
-  let motionPaused = storedMotion === "paused" || (storedMotion !== "live" && reducedQuery);
+  let motionPaused = storedMotion === "paused" || (isReduced() && storedMotion !== "live-reduced");
   let rafId = null;
   const heroVideo = deck.querySelector("video");
   const pauseBtn = document.getElementById("wfx-pause");
@@ -194,35 +195,46 @@ export const FX_JS = `(function(){
     barsEl.innerHTML = \`<div style="font-size:12px;color:#9DB8E3;padding:8px 0">Process steps and metric rows ready below. Filter by status or search any row live.</div>\`;
   }
 
+  const isProcess = !metricRows.length && stepRows.length > 0;
   let activeClass = "all";
   let query = "";
   function filterRows() {
     const q = query.trim().toLowerCase();
     const filtering = activeClass !== "all" || q.length > 0;
-    const isProcess = !metricRows.length && stepRows.length > 0;
-    const matchMap = new Map();
     for (const el of rows) {
       const clsMatch = activeClass === "all" || rowStatus(el, activeClass);
       const txtMatch = !q || el.textContent.toLowerCase().includes(q);
       const ok = clsMatch && txtMatch;
-      matchMap.set(el.dataset.step || "", ok);
       el.hidden = !ok;
       if (q && ok && el.tagName === "DETAILS") el.open = true;
     }
     if (isProcess) {
       for (const m of document.querySelectorAll("section.map")) {
         const panels = [...m.querySelectorAll("article.panel[data-step], section[data-step]")];
+        const mapMatches = new Map(panels.map((p) => [p.dataset.step, !p.hidden]));
+        const selectedActor = m.querySelector(".lanefilter button[aria-pressed='true']")?.dataset.actor || "";
+        const actorOf = new Map([...m.querySelectorAll(".t-step[data-step]")].map((a) => [a.dataset.step, a.dataset.actor || ""]));
         if (!filtering) {
           m.hidden = false;
           const activeStep = m.querySelector(".t-step[aria-current='step']")?.dataset.step || panels[0]?.dataset.step;
           for (const p of panels) p.hidden = Boolean(activeStep && p.dataset.step !== activeStep);
-          for (const a of m.querySelectorAll(".t-step[data-step]")) a.classList.remove("off");
-          for (const b of m.querySelectorAll(".stepbar button[data-step]")) b.hidden = false;
         } else {
+          for (const p of panels) {
+            const laneOk = !selectedActor || (actorOf.get(p.dataset.step) || "") === selectedActor;
+            p.hidden = !(laneOk && Boolean(mapMatches.get(p.dataset.step)));
+          }
           const anyMatch = panels.some((p) => !p.hidden);
           m.hidden = !anyMatch;
-          for (const a of m.querySelectorAll(".t-step[data-step]")) a.classList.toggle("off", !matchMap.get(a.dataset.step));
-          for (const b of m.querySelectorAll(".stepbar button[data-step]")) b.hidden = !matchMap.get(b.dataset.step);
+        }
+        for (const a of m.querySelectorAll(".t-step[data-step]")) {
+          const laneOk = !selectedActor || (a.dataset.actor || "") === selectedActor;
+          const telOk = !filtering || Boolean(mapMatches.get(a.dataset.step));
+          a.classList.toggle("off", !(laneOk && telOk));
+        }
+        for (const b of m.querySelectorAll(".stepbar button[data-step]")) {
+          const laneOk = !selectedActor || (actorOf.get(b.dataset.step) || "") === selectedActor;
+          const telOk = !filtering || Boolean(mapMatches.get(b.dataset.step));
+          b.hidden = !(laneOk && telOk);
         }
       }
     }
@@ -238,6 +250,19 @@ export const FX_JS = `(function(){
         dispatchEvent(new Event("hashchange"));
       }
     }
+  }
+  if (isProcess) {
+    const resync = () => {
+      if (activeClass !== "all" || query.trim()) queueMicrotask(() => filterRows());
+    };
+    document.addEventListener("click", (e) => {
+      if (e.target.closest?.(".t-step, .stepbar button, .stepnav button, .lanefilter button, .ptabs a, a[href^='#tab=']")) resync();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") resync();
+    });
+    const prepo = document.getElementById("prepo");
+    if (prepo) prepo.addEventListener("change", resync);
   }
   document.getElementById("wfx-search").addEventListener("input", (e) => {
     query = e.target.value;
@@ -365,7 +390,8 @@ export const FX_JS = `(function(){
   if (pauseBtn) {
     pauseBtn.addEventListener("click", () => {
       const next = !motionPaused;
-      try { localStorage.setItem("wfx-motion", next ? "paused" : "live"); } catch {}
+      const nextStore = next ? "paused" : (isReduced() ? "live-reduced" : "live");
+      try { localStorage.setItem("wfx-motion", nextStore); } catch {}
       syncMotion(next);
     });
   }

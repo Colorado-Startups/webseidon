@@ -27,3 +27,21 @@ flowchart LR
 | [Starter and Remote MCP](Starter-MCP) | Astro 7 starter layout and Streamable HTTP JSON-RPC 2.0 `/mcp` tools |
 | [Brand and AI Provenance](Brand-and-AI) | `#001970` ink floor, `navy_point.py`, `check_glb.py`, IPTC XMP, AI disclosures |
 | [Troubleshooting](Troubleshooting) | Pre-merge gates, dash checks, CSP blocks, and GLB verification |
+
+## Next-Session Pickup Sequence
+
+```mermaid
+flowchart LR
+  S1["1. #13 Add CF deploy secrets"] --> S2["2. #4 Live metrics in Boss Audit 4"]
+  S2 --> S3["3. #5 Workers Preview URL MCP tool"]
+  S3 --> S4["4. #6 Publish create CLI + Harbor export"]
+```
+
+| Order | Issue | Unblocked? | Focus for Next Session |
+| :--- | :--- | :--- | :--- |
+| 1 | [`#13`](https://github.com/Colorado-Startups/webseidon/issues/13) | Needs Owner | Add `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` secrets so `deploy-game.yml` publishes `webseidon-game` |
+| 2 | [`#4`](https://github.com/Colorado-Startups/webseidon/issues/4) | Ready | Pull live Lighthouse + Cloudflare Web Analytics telemetry into Boss Audit 4 |
+| 3 | [`#5`](https://github.com/Colorado-Startups/webseidon/issues/5) | Ready | Add Workers Preview URL tool to `/mcp` for pre-merge AI visual verification |
+| 4 | [`#6`](https://github.com/Colorado-Startups/webseidon/issues/6) | Ready | Publish `@coloradostartups/webseidon` create CLI + `.webseidon/harbor.json` exporter |
+
+Live [Quality & Process telemetry](https://colorado-startups.github.io/webseidon/) is published via `pages.yml` and tracked on [Webseidon Project Board #28](https://github.com/orgs/Colorado-Startups/projects/28).

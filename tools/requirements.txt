@@ -1,1 +1,2 @@
-pyyaml==6.0.2
+# Dependencies for tools/check_plugin.py; CI installs via ci-standard.yml pip-requirements.
+PyYAML==6.0.4

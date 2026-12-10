@@ -1,0 +1,506 @@
+{
+  "comment": "Webseidon Process page config (Bastion templates/process/config.json). Uses Bastion library maps, Pylon spend map, Tekton maps, and Webseidon own media/stage/reveal/open maps.",
+  "repos": [
+    "webseidon"
+  ],
+  "docs": {
+    "maps": "quality/process/config.json"
+  },
+  "repo_url": "https://github.com/Colorado-Startups/webseidon/blob/main",
+  "quality_config": "quality/config.json",
+  "maps": [
+    {
+      "use": "delivery"
+    },
+    {
+      "use": "deploy"
+    },
+    {
+      "use": "triage"
+    },
+    {
+      "use": "contribute"
+    },
+    {
+      "use": "board"
+    },
+    {
+      "use": "adopt"
+    },
+    {
+      "use": "measure"
+    },
+    {
+      "use": "code"
+    },
+    {
+      "use": "secure"
+    },
+    {
+      "use": "document"
+    },
+    {
+      "use": "release"
+    },
+    {
+      "use": "score",
+      "steps": {
+        "rate": {
+          "drop": true
+        }
+      }
+    },
+    {
+      "use": "discuss"
+    },
+    {
+      "use": "spend"
+    },
+    {
+      "use": "guard"
+    },
+    {
+      "use": "decide"
+    },
+    {
+      "use": "equip"
+    },
+    {
+      "use": "publish"
+    },
+    {
+      "use": "visibility"
+    },
+    {
+      "use": "desktop-clients"
+    },
+    {
+      "id": "media",
+      "name": "Media",
+      "why": "Art, video and 3D for a page, from its prompt to a light, steady asset",
+      "ideal": "Each asset is prompted from its page's role, recorded with its licence, sized for its box, and never slows or shifts the page.",
+      "sources": [
+        {
+          "title": "Largest Contentful Paint (LCP)",
+          "url": "https://web.dev/articles/lcp",
+          "date": "2026-11-24"
+        },
+        {
+          "title": "Cumulative Layout Shift (CLS)",
+          "url": "https://web.dev/articles/cls",
+          "date": "2026-11-24"
+        },
+        {
+          "title": "Understanding SC 1.4.3 Contrast (Minimum)",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
+          "date": "2026-11-24"
+        }
+      ],
+      "critical_path": [
+        "record",
+        "size",
+        "hero"
+      ],
+      "steps": [
+        {
+          "id": "record",
+          "name": "Record",
+          "actor": "worker",
+          "tools": [
+            "A prompting skill per model",
+            "The art record in the pull request"
+          ],
+          "rule": "Each asset's pull request records its model, prompt, licence and date in a table.",
+          "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/maps/README.md#media",
+          "metric": "pull_requests.body_table_share",
+          "icon": "plan"
+        },
+        {
+          "id": "size",
+          "name": "Size",
+          "actor": "worker",
+          "tools": [
+            "AVIF or WebP",
+            "srcset at the widths the page shows"
+          ],
+          "rule": "Export each image at the widths the page shows, in AVIF or WebP.",
+          "rule_ref": "https://web.dev/articles/lcp",
+          "metric": "design.total_bytes",
+          "icon": "tokens"
+        },
+        {
+          "id": "hero",
+          "name": "Hero first",
+          "actor": "worker",
+          "tools": [
+            "fetchpriority on the hero",
+            "loading=lazy below the fold"
+          ],
+          "rule": "The hero loads first; every asset below the fold loads lazily.",
+          "rule_ref": "https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Lazy_loading",
+          "metric": "design.lcp_mobile",
+          "icon": "speed"
+        },
+        {
+          "id": "box",
+          "name": "Reserve",
+          "actor": "worker",
+          "tools": [
+            "width and height",
+            "aspect-ratio"
+          ],
+          "rule": "Every image, video and canvas has its box before it loads.",
+          "rule_ref": "https://web.dev/articles/cls",
+          "metric": "design.cls_mobile",
+          "icon": "build"
+        },
+        {
+          "id": "contrast",
+          "name": "Contrast",
+          "actor": "ci",
+          "tools": [
+            "axe",
+            "Both themes"
+          ],
+          "rule": "Text over art keeps its contrast ratio in both themes.",
+          "rule_ref": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
+          "metric": "design.contrast_violations",
+          "icon": "review"
+        }
+      ]
+    },
+    {
+      "id": "stage",
+      "name": "Stage",
+      "why": "A change to the site, from one build to private previews, a merge and the live page",
+      "ideal": "Each change builds once, is staged for the owner, passes the browser tests, merges within minutes and shows on the live page.",
+      "sources": [
+        {
+          "title": "DORA's software delivery performance metrics",
+          "url": "https://dora.dev/guides/dora-metrics/",
+          "date": "2026-11-24"
+        },
+        {
+          "title": "Playwright: Best Practices",
+          "url": "https://playwright.dev/docs/best-practices",
+          "date": "2026-11-24"
+        }
+      ],
+      "critical_path": [
+        "build",
+        "stage",
+        "review",
+        "merge",
+        "live"
+      ],
+      "steps": [
+        {
+          "id": "build",
+          "name": "Build once",
+          "actor": "ci",
+          "tools": [
+            "The site's build, once per change",
+            "CI's build artifact"
+          ],
+          "rule": "Build once per change; every later step reads that build.",
+          "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/maps/README.md#stage",
+          "metric": "ci.latest_pr_dollars",
+          "icon": "build"
+        },
+        {
+          "id": "stage",
+          "name": "Stage",
+          "actor": "worker",
+          "tools": [
+            "A private preview per changed page",
+            "The host's preview URL"
+          ],
+          "rule": "Stage each changed page as a private preview; keep the change small enough for one sitting.",
+          "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/plugin/skills/craft-site/SKILL.md#overview",
+          "metric": "pull_requests.over_400_lines",
+          "icon": "production"
+        },
+        {
+          "id": "test",
+          "name": "Browser tests",
+          "actor": "ci",
+          "tools": [
+            "Playwright",
+            "The budget, origin, words and motion tests"
+          ],
+          "rule": "A browser test opens each page and checks what a visitor sees there.",
+          "rule_ref": "https://playwright.dev/docs/best-practices",
+          "metric": "tests.e2e_routes",
+          "icon": "ci"
+        },
+        {
+          "id": "review",
+          "name": "Review",
+          "actor": "reviewer",
+          "tools": [
+            "The owner, on the previews",
+            "A review at the pull request's head"
+          ],
+          "rule": "The owner saw the previews, and the pull request is reviewed at its head.",
+          "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/plugin/skills/craft-site/SKILL.md#overview",
+          "metric": "pull_requests.reviewed",
+          "icon": "review"
+        },
+        {
+          "id": "merge",
+          "name": "Merge",
+          "actor": "orchestrator",
+          "tools": [
+            "gh pr merge",
+            "Squash to main"
+          ],
+          "rule": "Merge within minutes of all green.",
+          "rule_ref": "https://dora.dev/guides/dora-metrics/",
+          "metric": "pull_requests.green_to_merge_minutes",
+          "icon": "merge"
+        },
+        {
+          "id": "live",
+          "name": "Read live",
+          "actor": "worker",
+          "tools": [
+            "The live page, read in a browser"
+          ],
+          "rule": "A change is live only when the live page shows it; read it after each deploy.",
+          "rule_ref": "https://dora.dev/guides/dora-metrics/",
+          "metric": "deploy.latest_lead_hours",
+          "icon": "deploy"
+        }
+      ]
+    },
+    {
+      "id": "reveal",
+      "name": "Reveal",
+      "why": "A page's first seconds, from first paint to its signature move",
+      "ideal": "A page paints its hero fast, holds still, starts on little JavaScript, answers input at once, and lets every visitor pause its motion.",
+      "sources": [
+        {
+          "title": "Largest Contentful Paint (LCP)",
+          "url": "https://web.dev/articles/lcp",
+          "date": "2026-11-24"
+        },
+        {
+          "title": "Total Blocking Time (TBT)",
+          "url": "https://web.dev/articles/tbt",
+          "date": "2026-11-24"
+        },
+        {
+          "title": "Understanding SC 2.2.2 Pause, Stop, Hide",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html",
+          "date": "2026-11-24"
+        }
+      ],
+      "critical_path": [
+        "role",
+        "paint",
+        "budget",
+        "move"
+      ],
+      "steps": [
+        {
+          "id": "role",
+          "name": "Role",
+          "actor": "worker",
+          "tools": [
+            "The page's one-line role",
+            "Its signature move"
+          ],
+          "rule": "Say what the page is for first; few words come before its first action.",
+          "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/plugin/skills/craft-site/SKILL.md#overview",
+          "metric": "usability.words_before_action",
+          "icon": "plan"
+        },
+        {
+          "id": "paint",
+          "name": "First paint",
+          "actor": "worker",
+          "tools": [
+            "The hero image, eager and sized",
+            "Self-hosted fonts"
+          ],
+          "rule": "The hero paints first, at the size the page shows it.",
+          "rule_ref": "https://web.dev/articles/lcp",
+          "metric": "design.lcp_mobile",
+          "icon": "speed"
+        },
+        {
+          "id": "budget",
+          "name": "Start-up budget",
+          "actor": "ci",
+          "tools": [
+            "The budget test",
+            "import() for each demo"
+          ],
+          "rule": "Start-up JavaScript stays under the budget; each demo loads by import() near the screen.",
+          "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/plugin/skills/craft-site/SKILL.md#overview",
+          "metric": "code.client_js_kb",
+          "icon": "tokens"
+        },
+        {
+          "id": "steady",
+          "name": "Hold still",
+          "actor": "ci",
+          "tools": [
+            "width, height and aspect-ratio",
+            "Space kept for late content"
+          ],
+          "rule": "Nothing moves the layout once it paints.",
+          "rule_ref": "https://web.dev/articles/cls",
+          "metric": "design.cls_mobile",
+          "icon": "measure"
+        },
+        {
+          "id": "move",
+          "name": "Signature move",
+          "actor": "ci",
+          "tools": [
+            "The page's one demo",
+            "Work kept off the main thread"
+          ],
+          "rule": "The signature move answers input at once; no long task blocks it.",
+          "rule_ref": "https://web.dev/articles/tbt",
+          "metric": "usability.tbt_mobile",
+          "icon": "production"
+        },
+        {
+          "id": "pause",
+          "name": "Pause",
+          "actor": "ci",
+          "tools": [
+            "One Pause motion button",
+            "prefers-reduced-motion"
+          ],
+          "rule": "One Pause motion button stills every animation, loop and video, and a keyboard reaches it.",
+          "rule_ref": "https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html",
+          "metric": "usability.axe_violations",
+          "icon": "shield"
+        }
+      ]
+    },
+    {
+      "id": "open",
+      "name": "Open",
+      "why": "A site's public code, from each change it takes to each contributor it answers",
+      "ideal": "The public repo holds no secret or private data, takes changes only by pull request, pins every action and answers issues fast.",
+      "sources": [
+        {
+          "title": "Starting an Open Source Project",
+          "url": "https://opensource.guide/starting-a-project/",
+          "date": "2026-11-24"
+        },
+        {
+          "title": "GitHub Docs: Secure use reference",
+          "url": "https://docs.github.com/en/actions/reference/security/secure-use",
+          "date": "2026-11-24"
+        },
+        {
+          "title": "GitHub Docs: Configuring issue templates for your repository",
+          "url": "https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository",
+          "date": "2026-11-24"
+        }
+      ],
+      "critical_path": [
+        "check",
+        "intake",
+        "answer"
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "name": "Check",
+          "actor": "ci",
+          "tools": [
+            "The pre-publish check",
+            "The words lint"
+          ],
+          "rule": "Every change reaches the public repo by pull request, after the pre-publish check.",
+          "rule_ref": "https://github.com/Colorado-Startups/webseidon/blob/main/maps/README.md#open",
+          "metric": "pull_requests.commits_via_pr",
+          "icon": "repo"
+        },
+        {
+          "id": "intake",
+          "name": "Intake",
+          "actor": "owner",
+          "tools": [
+            "Issue forms",
+            "CONTRIBUTING, SECURITY and a code of conduct"
+          ],
+          "rule": "Issue forms route each bug and quick fix; the open-repo files say how to help.",
+          "rule_ref": "https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository",
+          "metric": "issues.intake_ready",
+          "icon": "mail"
+        },
+        {
+          "id": "pin",
+          "name": "Pin",
+          "actor": "dependabot",
+          "tools": [
+            "Full commit SHAs",
+            "Dependabot"
+          ],
+          "rule": "Every action is pinned to a full commit SHA that Dependabot bumps.",
+          "rule_ref": "https://docs.github.com/en/actions/reference/security/secure-use",
+          "metric": "actions.pinned_share",
+          "icon": "key"
+        },
+        {
+          "id": "answer",
+          "name": "Answer",
+          "actor": "orchestrator",
+          "tools": [
+            "The issue list",
+            "A fix by pull request"
+          ],
+          "rule": "Each issue closes by a merged fix or a reply within days.",
+          "rule_ref": "https://opensource.guide/starting-a-project/",
+          "metric": "issues.latest_close_hours",
+          "icon": "clock"
+        },
+        {
+          "id": "cost",
+          "name": "Cost",
+          "actor": "ci",
+          "tools": [
+            "Free hosted runners",
+            "The CI standard's short job"
+          ],
+          "rule": "A contribution's CI runs on free runners in minutes.",
+          "rule_ref": "https://github.com/SoulCraft-Org/bastion/blob/main/templates/ci/README.md",
+          "metric": "issues.latest_fix_ci_minutes",
+          "icon": "ci"
+        }
+      ]
+    }
+  ],
+  "data": "quality/process/data/org.json",
+  "history": null,
+  "out": "quality/dist",
+  "pages": {
+    "process": "process.html"
+  },
+  "tabs": [
+    "build",
+    "ci",
+    "testing"
+  ],
+  "heading": "Webseidon",
+  "collector": "Bastion actions/pages",
+  "nav": [
+    {
+      "href": "index.html",
+      "label": "Quality, Speed and Consumption",
+      "icon": "speed"
+    },
+    {
+      "page": "process",
+      "label": "Process",
+      "icon": "plan"
+    }
+  ]
+}

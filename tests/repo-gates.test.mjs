@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { DESKTOP_CLIENTS } from '../src/harbor-model.mjs';
 import { ROOT } from './lib.mjs';
 
-const WALK_DIRS = ['plugin', 'templates', 'starter', 'src', 'game', 'docs', 'maps', 'tests'];
+const WALK_DIRS = ['plugin', 'templates', 'starter', 'src', 'game', 'docs', 'maps', 'tests', 'quality', 'tools'];
 const TEXT_EXT = /\.(md|mjs|js|ts|astro|json|jsonc|yml|yaml|html|css|py|sh|toml)$/;
 
 function walk(dir) {
@@ -23,7 +23,7 @@ function walk(dir) {
 test('zero stale SoulCraft-Org/lighthouse install links, zero SFTP, zero em dashes', () => {
   for (const d of WALK_DIRS) {
     for (const file of walk(join(ROOT, d))) {
-      if (file.endsWith('repo-gates.test.mjs')) continue;
+      if (file.endsWith('repo-gates.test.mjs') || file.endsWith('pack-maps.test.mjs') || file.endsWith('tests/fixture/bad/index.html')) continue;
       const txt = readFileSync(file, 'utf8');
       assert.doesNotMatch(txt, /SoulCraft-Org\/lighthouse/, `Stale repo ref in ${file}`);
       assert.doesNotMatch(txt, /lighthouse@lighthouse/, `Stale plugin ref in ${file}`);

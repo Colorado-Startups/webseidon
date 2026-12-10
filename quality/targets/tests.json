@@ -1,0 +1,29 @@
+[
+  {
+    "id": "tests.e2e_routes",
+    "params": {
+      "suites": [
+        {
+          "label": "Engine and starters",
+          "dir": "tests/",
+          "file": "\\.test\\.mjs$"
+        },
+        {
+          "label": "Page starter specs",
+          "dir": "templates/tests/",
+          "file": "\\.spec\\.ts$",
+          "e2e": true
+        }
+      ],
+      "workflows": [
+        {
+          "file": "ci.yml",
+          "job": ["ci / short", "ci / standard"],
+          "role": "suite"
+        }
+      ],
+      "pages_dir": "tests/fixture/good/",
+      "page_file": "\\.html$"
+    }
+  }
+]

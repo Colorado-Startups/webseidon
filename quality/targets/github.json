@@ -1,0 +1,58 @@
+[
+  {
+    "id": "issues.open_bugs",
+    "params": {
+      "repo": "Colorado-Startups/webseidon",
+      "project_title": "Webseidon",
+      "review_paths": [
+        "**/*.mjs",
+        "**/*.js",
+        "**/*.ts",
+        "**/*.astro",
+        "**/*.py",
+        "**/*.sh",
+        "**/*.json",
+        ".github/workflows/**",
+        "plugin/**",
+        "templates/**",
+        "starter/**",
+        "src/**",
+        "game/**",
+        "maps/**"
+      ]
+    }
+  },
+  {
+    "id": "issues.area_labeled",
+    "params": {
+      "area_labels": [
+        "accessibility",
+        "ci",
+        "code",
+        "design",
+        "documentation",
+        "security"
+      ]
+    }
+  },
+  {
+    "id": "security.threat_model_current",
+    "params": {
+      "threat_model": "THREAT-MODEL.md",
+      "threat_model_covers": [
+        "tools",
+        "templates/hooks",
+        "plugin",
+        "starter",
+        "game",
+        ".github/workflows"
+      ],
+      "threat_model_grace_days": 7
+    }
+  },
+  {
+    "id": "security.claude_review_share",
+    "drop": true,
+    "goal_source": "Off: this repo uses independent pr-reviewer subagent reviews at head SHA rather than the paid Claude GitHub App review bot (zero-overage policy). Reversal: delete entry if Claude GitHub App is enabled."
+  }
+]

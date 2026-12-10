@@ -1,0 +1,8 @@
+[
+  {
+    "id": "credits.idle_replaceable",
+    "params": {
+      "catalog_file": "pack:catalog/plans.json"
+    }
+  }
+]

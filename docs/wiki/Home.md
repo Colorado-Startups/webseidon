@@ -21,7 +21,7 @@ flowchart LR
 
 | Page | Covers |
 |---|---|
-| [Architecture](Architecture) | Monorepo structure, public/private split with `webseidon-pro`, Brand Navy rules |
+| [Architecture & Pack](Architecture) | Monorepo structure, Bastion Process maps pack (`#8`, `#9`, `#10`), CLI installer, evals, public/private split |
 | [Harbor Game](Harbor-Game) | 5-Node Setup Voyage (20% endowed), Express Mode, 5 Sea-Monster Boss Audits, 6 Tiers, `.webseidon/harbor.json` |
 | [Cloudflare Edge](Cloudflare-Edge) | `$0` No-Card Free Workers + Static Assets, scoped `run_worker_first`, CSP headers |
 | [Starter and Remote MCP](Starter-MCP) | Astro 7 starter layout and Streamable HTTP JSON-RPC 2.0 `/mcp` tools |

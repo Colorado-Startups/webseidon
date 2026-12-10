@@ -1,0 +1,29 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/*.mjs",
+    "tests/*.mjs",
+    "tests/engine/*.mjs",
+    "tests/privacy.mjs",
+    "tests/fixture/check-bad.mjs",
+    "tests/fixture/playwright.config.ts",
+    "templates/tests/*.spec.ts",
+    "templates/overlay/*.mjs",
+    "templates/csp/*.mjs",
+    "quality/enhance-pages.mjs",
+    "quality/score-log.mjs",
+    "tools/install.mjs",
+    "game/src/worker.js",
+    "game/public/app.js",
+    "starter/src/worker.mjs",
+    "starter/src/worker.test.mjs"
+  ],
+  "ignore": [
+    ".code-os-packs/**",
+    "quality/data/**",
+    "quality/dist/**",
+    "quality/process/**",
+    "tests/fixture/good/**",
+    "tests/fixture/bad/**"
+  ]
+}

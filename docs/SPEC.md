@@ -1,0 +1,44 @@
+# Webseidon spec
+
+Webseidon (`Colorado-Startups/webseidon`) ships an Apache-2.0 Astro starter, Remote Streamable HTTP `/mcp` Worker, 5-Node Harbor setup game, 9 portable agent skills, copyable starters, Playwright gates, and 4 Bastion Process maps.
+
+| Row | Spec |
+|---|---|
+| Purpose | Package website engineering rules, Astro + `/mcp` starter, Harbor game, and Quality/Process packs (`README.md`) |
+| Inputs | Built site pages, `starter/`, `templates/*/config.json`, `templates/hooks/guards.json`, `maps/*.json`, `tools/export_rules.json` |
+| Outputs | Installable plugin `webseidon@webseidon`, CLI `tools/install.mjs`, Astro + `/mcp` Worker starter, `pack.json` + 4 Process maps |
+| Interfaces | Nine skills (`plugin/skills/`), 23 eval specs (`plugin/evals/`), 4 Playwright specs, `guards.py`, and `tools/*.py` |
+| Verification | Run `npm test`, `tools/check_dashes.py`, `tools/check_plugin.py`, `tools/voice_lint.sh`, `templates/hooks/guards.py --self-test`, `tools/export_public.py --self-test`, and `bash tests/engine.sh` |
+| Fixture CI | Standard CI verifies `templates/tests/*.spec.ts` pass against `tests/fixture/good` and fail against `tests/fixture/bad` via `check-bad.mjs` |
+| Companion Desktop App | Private `Colorado-Startups/webseidon-pro` packages the Tauri 2 `$99` Mac App Store & Microsoft Store launcher (`coloradostartups.org/webseidon-app/`) |
+
+```mermaid
+flowchart LR
+  PL["plugin/skills (9)"] --> CL["Agent in site repo"]
+  TP["templates/ + starter/"] -->|install or copy| SR["site repo"]
+  CL --> SR
+  MP["maps/ + pack.json"] --> QP["Quality & Process"]
+  SR --> CI["CI: budget, origin, motion, words"]
+  CI --> ST["staged previews"] -->|owner ships| LV["live site"]
+  SR -->|tools/export_public.py| PUB["clean public export"]
+```
+
+## Authoritative files
+
+| File | Defines |
+|---|---|
+| `AGENTS.md` | Build commands, DCO shipping rules, Brand Navy light-first rules, and writing constraints |
+| `plugin/skills/` | Nine portable agent skills (`craft-site`, `cloudflare-edge`, `mcp-setup`, `prompt-fibo`, `prompt-ltx`, `prompt-meshy`, `prompt-voice`, `site-preview`, `stage`) |
+| `starter/` | Astro 7 + Cloudflare Free Static Assets + scoped `run_worker_first` `/mcp` Worker |
+| `templates/tests/*.spec.ts` | Start-up budget, same-origin requests, pausable motion, and word lint checks |
+| `templates/hooks/guards.py` | Hook rule evaluator and self-test harness |
+| `tools/` | Cross-platform setup CLI (`tools/install.mjs`), manifest/frontmatter check, voice lint wrapper, dash gate, and public exporter |
+| `game/` | Interactive in-repo 3D Harbor game and `/mcp` Worker (`game/README.md`) |
+| `.github/workflows/` | Short checks, standard fixture Playwright tests, GitHub Pages Q/S/C telemetry, and keyless Wrangler dry-run |
+
+## Out of scope
+
+| Item | Rule |
+|---|---|
+| Organization branding | Keep `templates/` and `plugin/skills/` generic; site adopters supply `DESIGN.md` and art tokens ([NOTICE](../NOTICE)) |
+| Site art direction | Prompt skills keep `<style block>` placeholders for each adopter site |

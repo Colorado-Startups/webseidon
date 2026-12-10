@@ -1,0 +1,11 @@
+[
+  {
+    "id": "security.headers",
+    "goal": 1,
+    "near": 0.5,
+    "goal_source": "GitHub Pages sends Strict-Transport-Security only (host ceiling). Reversal: delete goal and near when fronted by Cloudflare Workers.",
+    "params": {
+      "site_url": "https://colorado-startups.github.io/webseidon/"
+    }
+  }
+]

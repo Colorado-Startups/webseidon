@@ -1,0 +1,43 @@
+[
+  {
+    "id": "design.raw_hex",
+    "params": {
+      "comment": "Reads published Quality, Speed and Consumption and Process pages at GitHub Pages URL. site_dir stays empty because build writes quality/dist after measurements.",
+      "origin": "https://colorado-startups.github.io/webseidon/",
+      "site_dir": "",
+      "key_pages": [
+        "./",
+        "process.html"
+      ],
+      "src_dirs": [
+        "tests/fixture/good"
+      ],
+      "tokens": null
+    },
+    "drop": true,
+    "goal_source": "Off: Webseidon publishes starter templates and generated Quality/Process pages rather than an authored site src folder here. Reversal: delete drop if a static site build replaces fixture checks."
+  },
+  {
+    "id": "usability.reading_grade",
+    "params": {
+      "comment": "Usability checks read the live GitHub Pages site for Webseidon.",
+      "origin": "https://colorado-startups.github.io/webseidon/",
+      "site_dir": "",
+      "key_pages": [
+        "./",
+        "process.html"
+      ],
+      "crawl_skip": [
+        "/api/",
+        "/cdn-cgi/"
+      ]
+    }
+  },
+  {
+    "id": "deploy.waiting_merges",
+    "params": {
+      "comment": "platform pages reads GitHub Pages deployments through the GitHub API.",
+      "platform": "pages"
+    }
+  }
+]

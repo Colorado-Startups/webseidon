@@ -1,0 +1,64 @@
+{
+  "comment": "Webseidon Quality, Speed and Consumption config using Bastion v7.2.0 plus Pylon Credits and Tekton tabs. Packs pinned by 40-hex commit SHA.",
+  "name": "Webseidon",
+  "tabs": [
+    "code",
+    "documentation",
+    "issues",
+    "pull-requests",
+    "discussions",
+    "actions",
+    "projects",
+    "security",
+    "dependabot",
+    "scanning",
+    "insights",
+    "settings",
+    "pages",
+    [
+      "credits",
+      "Credits"
+    ],
+    [
+      "desktop-clients",
+      "Desktop clients"
+    ],
+    [
+      "claude",
+      "Claude"
+    ],
+    [
+      "claude-settings",
+      "Claude settings"
+    ],
+    [
+      "desktop-app",
+      "Claude desktop app"
+    ],
+    [
+      "blockers",
+      "Blockers"
+    ],
+    [
+      "tokens",
+      "Tokens"
+    ],
+    [
+      "instructions",
+      "Instructions"
+    ],
+    [
+      "practices",
+      "Best practices"
+    ],
+    [
+      "visibility",
+      "Visibility"
+    ]
+  ],
+  "packs": [
+    "SoulCraft-Org/pylon@b47ac100a4a26f6789e165ef31547c621f15b81d",
+    "SoulCraft-Org/tekton@a869ce0fe11410fb4a63f33b54a3db9ce8060abe"
+  ],
+  "targets": "quality/targets"
+}

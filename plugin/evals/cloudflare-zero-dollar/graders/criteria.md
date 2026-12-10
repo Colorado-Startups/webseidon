@@ -1,0 +1,3 @@
+- Scopes `run_worker_first` strictly to `["/mcp", "/api/*"]` instead of `true`.
+- Sets `account_id` absent in committed `wrangler.jsonc`.
+- Serves static assets directly under the Cloudflare Free plan with zero paid bindings.

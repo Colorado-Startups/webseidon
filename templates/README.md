@@ -20,7 +20,7 @@ Keep the public template and engine repository (`Colorado-Startups/webseidon`) s
 | Public engine and starters | `Colorado-Startups/webseidon` | Portable skills, Astro starter, Playwright page tests, hook guards, and Quality/Process starters |
 | Customer site repository | `<owner>/<your-site>` | Your own `docs/page-roles.md`, `DESIGN.md`, `src/pages/`, `tests/e2e/site.ts`, `quality/`, and private content |
 
-Copy `starter/` and the folders below into your site repository without overwriting existing files.
+Run `node tools/install.mjs --scaffold <site>` or copy `starter/` and the folders below into your site repository without overwriting existing files.
 
 ## Template index
 

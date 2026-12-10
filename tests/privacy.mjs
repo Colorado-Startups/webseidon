@@ -113,11 +113,14 @@ export function termWhere(html, terms) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
+  const allowIdx = args.indexOf('--allow-empty-terms');
+  const allowEmptyTerms = allowIdx !== -1;
+  if (allowEmptyTerms) args.splice(allowIdx, 1);
   const dists = [];
   for (let i = args.indexOf('--dist'); i !== -1; i = args.indexOf('--dist')) dists.push(args.splice(i, 2)[1]);
   const [file, ...dirs] = args;
   if (!file || dists.includes(undefined)) {
-    console.error('usage: node tests/privacy.mjs <run.json> [targets folder ...] [--dist <folder> ...]');
+    console.error('usage: node tests/privacy.mjs <run.json> [targets folder ...] [--dist <folder> ...] [--allow-empty-terms]');
     process.exit(2);
   }
   const names = (process.env.PRIVACY_NAMES ?? '').split(',');
@@ -137,11 +140,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(2);
   }
   if (!terms) {
-    if (!noSecretsByDesign()) {
+    if (!noSecretsByDesign() && !allowEmptyTerms) {
       console.error('::error::privacy: PRIVACY_TERMS is empty; set the org secret PRIVATE_TERMS for this repo');
       process.exit(2);
     }
-    console.log('::notice::privacy: PRIVACY_TERMS is not available to this pull request; the push to main runs the check');
+    const msg = noSecretsByDesign()
+      ? 'privacy: PRIVACY_TERMS is not available to this pull request; the push to main runs the check'
+      : 'privacy: PRIVACY_TERMS not configured; enforcing built-in home-path, email, account-name, and local-metric checks';
+    console.log(`::notice::${msg}`);
   }
   const found = privacyProblems(run, { localIds, names, terms });
   for (const page of pages) {

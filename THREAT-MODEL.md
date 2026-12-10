@@ -23,5 +23,5 @@ flowchart LR
 
 | Assumption | Verification | Reversal |
 |---|---|---|
-| Fork PRs run without `PRIVATE_TERMS` secret | `noSecretsByDesign()` skips private term regex on fork PRs while enforcing paths/emails | Require maintainer approval before running `pages.yml` on forks |
+| Fork PRs or unconfigured repos lack `PRIVATE_TERMS` secret | `--allow-empty-terms` and `noSecretsByDesign()` still enforce built-in home-path, email, account-name, and local-metric checks while scanning `PRIVATE_TERMS` whenever set | Configure `PRIVATE_TERMS` org secret or require maintainer approval on forks |
 | Actions dependencies stay pinned to 40-hex SHAs | Dependabot weekly checks with 14-day cooldown | Bump pins cleanly via `.claude/skills/bump-pins/SKILL.md` |

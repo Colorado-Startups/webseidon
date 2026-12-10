@@ -1,0 +1,198 @@
+[
+  {
+    "id": "docs.dead_paths",
+    "params": {
+      "skip_dirs": [
+        "node_modules",
+        "worktrees",
+        "vendor",
+        "dist",
+        "build",
+        "coverage",
+        ".venv",
+        ".astro",
+        ".wrangler",
+        ".code-os-packs",
+        ".claude/worktrees",
+        "quality/dist",
+        "quality/data",
+        "quality/process/data"
+      ],
+      "doc_set_left_out": [
+        {
+          "glob": "quality/fixtures/**",
+          "why": "frozen test fixtures of the Quality collectors"
+        },
+        {
+          "glob": "plugin/evals/**",
+          "why": "prompt and grader fixtures for claude plugin eval, not user guides"
+        },
+        {
+          "glob": "CLAUDE.md",
+          "why": "one-line pointer to AGENTS.md so Claude Code loads the shared rules"
+        },
+        {
+          "glob": "docs/wiki/**",
+          "why": "mirrored GitHub Wiki pages"
+        },
+        {
+          "glob": "docs/SPEC.md",
+          "why": "mapped below"
+        }
+      ],
+      "agent_docs": [
+        {
+          "glob": "**/CLAUDE.md",
+          "why": "project instructions Claude loads every session"
+        },
+        {
+          "glob": "AGENTS.md",
+          "why": "shared desktop agent contract loaded by all coding agents"
+        },
+        {
+          "glob": "**/SKILL.md",
+          "why": "a skill Claude loads when it applies"
+        },
+        {
+          "glob": "**/.claude/**",
+          "why": "rules, agents and commands Claude loads"
+        },
+        {
+          "glob": ".github/PULL_REQUEST_TEMPLATE.md",
+          "why": "pull request intake checklist, not a human guide"
+        }
+      ],
+      "areas": [
+        {
+          "doc": ".claude/skills/**",
+          "area": []
+        },
+        {
+          "doc": "CLAUDE.md",
+          "area": []
+        },
+        {
+          "doc": "AGENTS.md",
+          "area": []
+        },
+        {
+          "doc": "CODE_OF_CONDUCT.md",
+          "area": []
+        },
+        {
+          "doc": "CONTRIBUTING.md",
+          "area": []
+        },
+        {
+          "doc": "GOVERNANCE.md",
+          "area": []
+        },
+        {
+          "doc": "MAINTAINERS.md",
+          "area": []
+        },
+        {
+          "doc": "NOTICE",
+          "area": []
+        },
+        {
+          "doc": "PRIVACY.md",
+          "area": []
+        },
+        {
+          "doc": "SECURITY.md",
+          "area": []
+        },
+        {
+          "doc": "SUPPORT.md",
+          "area": []
+        },
+        {
+          "doc": "THREAT-MODEL.md",
+          "area": []
+        },
+        {
+          "doc": "TRADEMARKS.md",
+          "area": []
+        },
+        {
+          "doc": "README.md",
+          "area": [
+            "plugin/",
+            "templates/",
+            "starter/",
+            "src/",
+            "maps/",
+            "tools/"
+          ]
+        },
+        {
+          "doc": "docs/SPEC.md",
+          "area": [
+            "plugin/",
+            "templates/",
+            "starter/",
+            "src/",
+            "maps/",
+            "tools/"
+          ]
+        },
+        {
+          "doc": "plugin/README.md",
+          "area": [
+            "plugin/"
+          ]
+        },
+        {
+          "doc": "plugin/skills/**",
+          "area": [
+            "plugin/.claude-plugin/plugin.json",
+            "tools/check_plugin.py",
+            "tests/skills.test.mjs"
+          ]
+        },
+        {
+          "doc": "game/README.md",
+          "area": [
+            "game/",
+            "tests/game.test.mjs"
+          ]
+        },
+        {
+          "doc": "maps/README.md",
+          "area": [
+            "maps/"
+          ]
+        },
+        {
+          "doc": "templates/hooks/README.md",
+          "area": []
+        },
+        {
+          "doc": "templates/page-roles.md",
+          "area": []
+        },
+        {
+          "doc": "templates/art-record.md",
+          "area": []
+        },
+        {
+          "doc": "templates/pull-request.md",
+          "area": []
+        },
+        {
+          "doc": "templates/**",
+          "area": [
+            "{dir}/"
+          ]
+        },
+        {
+          "doc": "**",
+          "area": [
+            "{dir}/"
+          ]
+        }
+      ]
+    }
+  }
+]

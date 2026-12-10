@@ -1,5 +1,5 @@
 {
- "comment": "Process page config for a website repo, using Bastion's three library maps (delivery, deploy, code) whose every step reads a tab the website quality starter keeps. Copy to quality/process/config.json and replace my-site and OWNER.",
+ "comment": "Process page config for a website repo, using Bastion library maps (delivery, deploy, code) plus Webseidon maps (media, stage, reveal, open).",
  "repos": [
   "my-site"
  ],
@@ -17,6 +17,18 @@
   },
   {
    "use": "code"
+  },
+  {
+   "use": "media"
+  },
+  {
+   "use": "stage"
+  },
+  {
+   "use": "reveal"
+  },
+  {
+   "use": "open"
   }
  ],
  "data": "quality/process/data/org.json",

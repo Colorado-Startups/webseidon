@@ -14,7 +14,7 @@ flowchart LR
 | 1 | Copy `config.json` to `<your repo>/quality/config.json` and set `name` to your site's name |
 | 2 | Edit `targets/web.json`: your production `origin`, one `key_pages` path per page role, your `src_dirs`. Copy it to `<your repo>/quality/targets/web.json` |
 | 3 | Copy Bastion's [ci.yml](https://github.com/SoulCraft-Org/bastion/blob/main/templates/ci/ci.yml) and [pages.yml](https://github.com/SoulCraft-Org/bastion/blob/main/templates/ci/pages.yml), then add the [process starter](../process/README.md). Set `CI_OVERFLOW_RUNNER` / `CI_FREE_POOL` so CI fails over automatically across free pools and subsidized credits under `$0` caps (never pay-per-credit) |
-| Pack | `packs` pins external Quality packs by full commit SHA when used; `config.json` starts with `"packs": []` until configured |
+| Pack | `packs` pins `Colorado-Startups/webseidon@4d5354ff90c51e7b789c249d356649236cb961c8` for the four Process maps |
 
 ## The six tabs
 

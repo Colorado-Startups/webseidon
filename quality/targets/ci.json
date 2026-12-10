@@ -1,0 +1,10 @@
+[
+  {
+    "id": "ci.latest_flow",
+    "params": {
+      "always_run": {
+        "pages.yml": "Rebuilds and deploys the Quality, Speed and Consumption and Process pages on main and verifies PR previews."
+      }
+    }
+  }
+]

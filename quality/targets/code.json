@@ -1,0 +1,46 @@
+[
+  {
+    "id": "code.loc_change_pct",
+    "params": {
+      "areas": [
+        "tools",
+        "templates",
+        "tests",
+        "src",
+        "starter",
+        "game"
+      ],
+      "skip_dirs": [
+        "node_modules",
+        "dist",
+        "build",
+        "coverage",
+        "vendor",
+        "fixtures",
+        "fixture",
+        ".code-os-packs",
+        ".claude/worktrees"
+      ],
+      "client_dist": {
+        "dir": "tests/fixture/good",
+        "source": "tests/fixture/good"
+      },
+      "test_suites": [
+        {
+          "label": "Engine starters and pack",
+          "runner": "node",
+          "workflow": "ci.yml",
+          "job": "ci / short",
+          "cover": [
+            "templates",
+            "maps"
+          ]
+        }
+      ],
+      "check": {
+        "workflow": "ci.yml",
+        "job": "ci / short"
+      }
+    }
+  }
+]

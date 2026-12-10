@@ -6,6 +6,8 @@
 
 ![Webseidon Banner](docs/webseidon-banner.png)
 
+![Webseidon Autonomous Crafting Loop](docs/webseidon-workflow.svg)
+
 Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7 static starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, and **Citadel of the Tides** 3D Harbor game. Companion desktop store app (`$99` Mac App Store & Microsoft Store) ships from private `Colorado-Startups/webseidon-pro` ([listing preview](https://coloradostartups.org/webseidon-app/)).
 
 ## End-to-End Architecture
@@ -38,6 +40,8 @@ flowchart LR
 | **Leviathan of Lag** | `Shield 4: Navy Beacon` | `+560` | `CLS <= 0.1`, Lighthouse `>= 95`, `#001970` light-first palette |
 | **Phantom of the Fog** | `Shield 5: Open Chart` | `+880` | Sitemap live, custom domain verified, zero stale links |
 
+![Webseidon Quality, Speed, and Consumption Budgets](docs/webseidon-architecture.svg)
+
 ## Quickstart & Verification
 
 ```bash
@@ -45,12 +49,31 @@ flowchart LR
 /plugin marketplace add Colorado-Startups/webseidon
 /plugin install webseidon@webseidon
 
-# Run pure Harbor engine, /mcp Worker, GLB, and repo gate tests
-node --test tests/*.test.mjs templates/overlay/overlay.test.mjs
+# Or install skills and scaffold templates across Antigravity, Claude Desktop, OpenCode, Zed, Goose, Ollama
+node tools/install.mjs --dry-run
+
+# Run unit, Harbor, starter MCP, and security gates
+npm test
 python3 -I tools/check_dashes.py
 python3 -I tools/check_plugin.py --self-test && python3 -I tools/check_plugin.py
+bash tests/engine.sh
 ```
+
+## Starters, Quality, and Governance
+
+| Resource | Covers | Link |
+|---|---|---|
+| Architecture & Spec | Nine skills, `starter/`, `/mcp` Worker, Harbor game, CI & fixture gates | [docs/SPEC.md](docs/SPEC.md) |
+| Threat Model | Python `-I` sandboxes, hook guards, scoped Workers, SHA-pinned workflows | [THREAT-MODEL.md](THREAT-MODEL.md) |
+| 3D Harbor Game | Interactive 5-Node Voyage, Boss Audits, `webseidon.glb` viewer | [game/README.md](game/README.md) |
+| Starters Index | Design tokens, page roles, PR form, CSP, hooks, Playwright & Quality starters | [templates/README.md](templates/README.md) |
+| Token & Style Starter | Light-only Brand Navy floor (`#001970`), typography scale, motion cap | [templates/design/README.md](templates/design/README.md) |
+| Playwright Specs | Budget, same-origin, pausable motion, and words lint suites | [templates/tests/README.md](templates/tests/README.md) |
+| Claude Guard Hooks | Generated-file protection, safe git staging, deploy prompts | [templates/hooks/README.md](templates/hooks/README.md) |
+| Build CSP & Overlay | Deterministic SHA-256 script hashes & synthetic fixture overlays | [templates/csp/README.md](templates/csp/README.md) · [templates/overlay/README.md](templates/overlay/README.md) |
+| Quality & Process Packs | Six-tab scorecard, 4 Bastion Process maps (`media`, `stage`, `reveal`, `open`) | [templates/quality/README.md](templates/quality/README.md) · [templates/process/README.md](templates/process/README.md) · [maps/README.md](maps/README.md) |
+| Live Telemetry | Public Quality, Speed, Consumption, and Process pages | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
 
 - **Roadmap & Issues**: [Webseidon Project Board #28](https://github.com/orgs/Colorado-Startups/projects/28) and [Issues](https://github.com/Colorado-Startups/webseidon/issues)
 - **Visual Wiki**: [Webseidon Wiki](https://github.com/Colorado-Startups/webseidon/wiki) (`docs/wiki/`)
-- **Provenance & Marks**: [NOTICE](NOTICE) and [TRADEMARKS.md](TRADEMARKS.md)
+- **Governance & Marks**: [GOVERNANCE.md](GOVERNANCE.md), [SUPPORT.md](SUPPORT.md), [NOTICE](NOTICE), and [TRADEMARKS.md](TRADEMARKS.md)

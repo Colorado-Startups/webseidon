@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 190" role="img" aria-labelledby="wf-title wf-desc">
+  <title id="wf-title">Webseidon Autonomous Crafting Loop</title>
+  <desc id="wf-desc">Six website engineering stages from Page Role and Move to Craft UI and 3D, Media Prompts, Playwright Gates, Stage Preview, and Ship plus Scorecard.</desc>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090E24"/>
+      <stop offset="60%" stop-color="#0D1330"/>
+      <stop offset="100%" stop-color="#151C40"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A234E"/>
+      <stop offset="100%" stop-color="#0F1636"/>
+    </linearGradient>
+    <linearGradient id="tridentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4CC9F0"/>
+      <stop offset="50%" stop-color="#E8C25A"/>
+      <stop offset="100%" stop-color="#52D18C"/>
+    </linearGradient>
+    <filter id="glowCyan" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .t-eyebrow{font:700 10px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#9DB8E3;letter-spacing:1.6px}
+      .t-head{font:700 14px/1.2 Georgia,"Times New Roman",serif;fill:#E8C25A;letter-spacing:0.6px}
+      .t-num{font:700 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;fill:#FFFDF8}
+      .t-name{font:700 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#FFFDF8}
+      .t-sub{font:500 10.5px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#B9B2A0}
+      .t-foot{font:600 10.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;fill:#E8C25A}
+      .pulse-ring{animation:pulse 2.4s ease-in-out infinite;transform-origin:870px 98px}
+      @keyframes pulse{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:.95;transform:scale(1.04)}}
+      @media (prefers-reduced-motion:reduce){.pulse-ring{animation:none}}
+    </style>
+  </defs>
+
+  <rect width="960" height="190" rx="14" fill="url(#bgGrad)"/>
+  <rect x="4" y="4" width="952" height="182" rx="11" fill="none" stroke="#836412" stroke-width="1.5"/>
+  <rect x="8" y="8" width="944" height="174" rx="8" fill="none" stroke="#4CC9F0" stroke-opacity="0.35" stroke-width="1"/>
+
+  <text x="24" y="29" class="t-eyebrow">CRAFTING LOOP</text>
+  <text x="150" y="29" class="t-head">WEBSEIDON EXECUTION RAIL</text>
+  <rect x="728" y="16" width="208" height="20" rx="10" fill="#151C40" stroke="#4CC9F0" stroke-width="1.2"/>
+  <text x="832" y="29.5" text-anchor="middle" class="t-eyebrow" fill="#FFFDF8">ZERO 3RD-PARTY ORIGINS</text>
+
+  <line x1="88" y1="98" x2="872" y2="98" stroke="#2A3360" stroke-width="4" stroke-linecap="round"/>
+  <line x1="88" y1="98" x2="872" y2="98" stroke="url(#tridentBar)" stroke-width="2" stroke-dasharray="6 6"/>
+
+  <circle r="4.5" fill="#4CC9F0" filter="url(#glowCyan)">
+    <animateMotion dur="4.2s" begin="0s" repeatCount="indefinite" path="M 88 98 L 872 98"/>
+  </circle>
+  <circle r="3.5" fill="#E8C25A" filter="url(#glowCyan)">
+    <animateMotion dur="4.2s" begin="-2.1s" repeatCount="indefinite" path="M 88 98 L 872 98"/>
+  </circle>
+
+  <g transform="translate(22,48)">
+    <rect width="134" height="100" rx="10" fill="url(#cardGrad)" stroke="#E8C25A" stroke-width="1.4"/>
+    <circle cx="20" cy="22" r="10.5" fill="#345C96" stroke="#4CC9F0" stroke-width="1.2"/>
+    <text x="20" y="26" text-anchor="middle" class="t-num">1</text>
+    <text x="37" y="26" class="t-name">Role &amp; Move</text>
+    <text x="13" y="53" class="t-sub">One job per page</text>
+    <text x="13" y="69" class="t-sub">One signature move</text>
+    <text x="13" y="88" class="t-foot">craft-site</text>
+  </g>
+
+  <g transform="translate(178,48)">
+    <rect width="134" height="100" rx="10" fill="url(#cardGrad)" stroke="#4CC9F0" stroke-width="1.4"/>
+    <circle cx="20" cy="22" r="10.5" fill="#836412" stroke="#E8C25A" stroke-width="1.2"/>
+    <text x="20" y="26" text-anchor="middle" class="t-num">2</text>
+    <text x="37" y="26" class="t-name">Craft UI &amp; 3D</text>
+    <text x="13" y="53" class="t-sub">&lt;= 15 KB start JS</text>
+    <text x="13" y="69" class="t-sub">&lt;= 25k GLB tris</text>
+    <text x="13" y="88" class="t-foot" fill="#4CC9F0">Lazy WebGL</text>
+  </g>
+
+  <g transform="translate(334,48)">
+    <rect width="134" height="100" rx="10" fill="url(#cardGrad)" stroke="#836412" stroke-width="1.4"/>
+    <circle cx="20" cy="22" r="10.5" fill="#836412" stroke="#E8C25A" stroke-width="1.2"/>
+    <text x="20" y="26" text-anchor="middle" class="t-num">3</text>
+    <text x="37" y="26" class="t-name">Media Skills</text>
+    <text x="13" y="53" class="t-sub">FIBO + LTX-2.5</text>
+    <text x="13" y="69" class="t-sub">Fish Voice + Meshy</text>
+    <text x="13" y="88" class="t-foot">$0 open-weight</text>
+  </g>
+
+  <g transform="translate(490,48)">
+    <rect width="134" height="100" rx="10" fill="url(#cardGrad)" stroke="#836412" stroke-width="1.4"/>
+    <circle cx="20" cy="22" r="10.5" fill="#2E8B57" stroke="#52D18C" stroke-width="1.2"/>
+    <text x="20" y="26" text-anchor="middle" class="t-num">4</text>
+    <text x="37" y="26" class="t-name">Gate Checks</text>
+    <text x="13" y="53" class="t-sub">CLS &lt;= 0.1 + CSP</text>
+    <text x="13" y="69" class="t-sub">Pause + words lint</text>
+    <text x="13" y="88" class="t-foot" fill="#52D18C">4 E2E specs</text>
+  </g>
+
+  <g transform="translate(646,48)">
+    <rect width="134" height="100" rx="10" fill="url(#cardGrad)" stroke="#836412" stroke-width="1.4"/>
+    <circle cx="20" cy="22" r="10.5" fill="#345C96" stroke="#4CC9F0" stroke-width="1.2"/>
+    <text x="20" y="26" text-anchor="middle" class="t-num">5</text>
+    <text x="37" y="26" class="t-name">Stage Preview</text>
+    <text x="13" y="53" class="t-sub">2 widths x 2 themes</text>
+    <text x="13" y="69" class="t-sub">Per-page links</text>
+    <text x="13" y="88" class="t-foot" fill="#4CC9F0">Owner holds ship</text>
+  </g>
+
+  <g transform="translate(802,48)">
+    <rect x="-3" y="-3" width="142" height="106" rx="12" fill="none" stroke="#E8C25A" stroke-width="1.5" class="pulse-ring"/>
+    <rect width="136" height="100" rx="10" fill="url(#cardGrad)" stroke="#E8C25A" stroke-width="1.8"/>
+    <circle cx="20" cy="22" r="10.5" fill="#345C96" stroke="#E8C25A" stroke-width="1.2"/>
+    <text x="20" y="26" text-anchor="middle" class="t-num">6</text>
+    <text x="37" y="26" class="t-name">Ship &amp; Score</text>
+    <text x="13" y="53" class="t-sub">Squash pinned SHA</text>
+    <text x="13" y="69" class="t-sub">Cloudflare + Pages</text>
+    <text x="13" y="88" class="t-foot">Q/S/C feedback</text>
+  </g>
+
+  <text x="24" y="172" class="t-sub">Desktop apps first: Antigravity · OpenCode · Ollama · Zed · Goose · Claude Desktop</text>
+  <text x="936" y="172" text-anchor="end" class="t-sub">4 Process Maps · 6 Starters · 9 Skills</text>
+</svg>

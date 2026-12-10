@@ -1,0 +1,12 @@
+changelog:
+  categories:
+    - title: Fixes
+      labels: [bug]
+    - title: Features
+      labels: [enhancement, "idea: accepted", "area: plugin", "area: starters", "area: maps", "area: quality", "area: ci"]
+    - title: Documentation
+      labels: [documentation, "area: docs"]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ["*"]

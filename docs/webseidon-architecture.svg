@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" role="img" aria-labelledby="ar-title ar-desc">
+  <title id="ar-title">Webseidon Quality, Speed, and Consumption Architecture</title>
+  <desc id="ar-desc">Enforced Webseidon thresholds and starter counts verified 2026-12-10: 15 KB start-up JS, 0.1 CLS, 15,918 GLB tris, 9 skills, 7 starters, 4 maps, and fixture CI pass rates.</desc>
+  <defs>
+    <linearGradient id="arBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090E24"/>
+      <stop offset="60%" stop-color="#0D1330"/>
+      <stop offset="100%" stop-color="#151C40"/>
+    </linearGradient>
+    <linearGradient id="goldFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#836412"/>
+      <stop offset="100%" stop-color="#E8C25A"/>
+    </linearGradient>
+    <linearGradient id="cyanFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#345C96"/>
+      <stop offset="100%" stop-color="#4CC9F0"/>
+    </linearGradient>
+    <linearGradient id="jadeFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1F6641"/>
+      <stop offset="100%" stop-color="#52D18C"/>
+    </linearGradient>
+    <style>
+      .ey{font:700 10px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#9DB8E3;letter-spacing:1.4px}
+      .hd{font:700 15px/1.2 Georgia,"Times New Roman",serif;fill:#E8C25A}
+      .pt{font:700 13px/1.2 Georgia,"Times New Roman",serif;fill:#FFFDF8}
+      .ps{font:500 10px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#B9B2A0}
+      .lbl{font:600 10.5px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#FFFDF8}
+      .val{font:700 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;fill:#FFFDF8}
+      .shimmer{animation:shimmer 3.2s ease-in-out infinite}
+      @keyframes shimmer{0%,100%{opacity:1}50%{opacity:.78}}
+      @media (prefers-reduced-motion:reduce){.shimmer{animation:none}}
+    </style>
+  </defs>
+
+  <rect width="960" height="320" rx="14" fill="url(#arBg)"/>
+  <rect x="4" y="4" width="952" height="312" rx="11" fill="none" stroke="#836412" stroke-width="1.5"/>
+
+  <text x="24" y="28" class="ey">WEBSEIDON PLAYWRIGHT + ASSET GATES (VERIFIED 2026-12-10)</text>
+  <text x="24" y="47" class="hd">QUALITY, SPEED, AND CONSUMPTION BUDGETS</text>
+  <rect x="742" y="18" width="194" height="24" rx="12" fill="#151C40" stroke="#4CC9F0" stroke-width="1.2"/>
+  <text x="839" y="34" text-anchor="middle" class="val" fill="#4CC9F0">ZERO 3RD-PARTY ORIGINS</text>
+
+  <!-- Panel 1: Quality Gates -->
+  <g transform="translate(22,64)">
+    <rect width="292" height="176" rx="10" fill="#11193D" stroke="#2A3360" stroke-width="1.2"/>
+    <rect width="292" height="4" rx="2" fill="#E8C25A"/>
+    <text x="14" y="24" class="pt">QUALITY PRONG (SITE GATES)</text>
+    <text x="14" y="39" class="ps">Enforced on every PR in CI standard job</text>
+
+    <text x="14" y="64" class="lbl">Layout Shift Cap</text>
+    <rect x="122" y="54" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="54" width="70" height="11" rx="5.5" fill="url(#jadeFill)" class="shimmer"/>
+    <text x="278" y="64" text-anchor="end" class="val" fill="#52D18C">&lt;= 0.1 CLS</text>
+
+    <text x="14" y="90" class="lbl">Pause Motion Gate</text>
+    <rect x="122" y="80" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="80" width="70" height="11" rx="5.5" fill="url(#jadeFill)" class="shimmer"/>
+    <text x="278" y="90" text-anchor="end" class="val">WCAG 2.2.2</text>
+
+    <text x="14" y="116" class="lbl">External Trackers</text>
+    <rect x="122" y="106" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="106" width="70" height="11" rx="5.5" fill="url(#goldFill)"/>
+    <text x="278" y="116" text-anchor="end" class="val">0 allowed</text>
+
+    <text x="14" y="142" class="lbl">Em Dashes / Slop</text>
+    <rect x="122" y="132" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="132" width="70" height="11" rx="5.5" fill="url(#goldFill)"/>
+    <text x="278" y="142" text-anchor="end" class="val">0 allowed</text>
+
+    <text x="14" y="168" class="lbl">Sentence Cap</text>
+    <rect x="122" y="158" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="158" width="58" height="11" rx="5.5" fill="url(#cyanFill)"/>
+    <text x="278" y="168" text-anchor="end" class="val">&lt;= 30 words</text>
+  </g>
+
+  <!-- Panel 2: Speed & 3D Budget -->
+  <g transform="translate(334,64)">
+    <rect width="292" height="176" rx="10" fill="#11193D" stroke="#2A3360" stroke-width="1.2"/>
+    <rect width="292" height="4" rx="2" fill="#4CC9F0"/>
+    <text x="14" y="24" class="pt">SPEED &amp; 3D ASSET BUDGET</text>
+    <text x="14" y="39" class="ps">Lazy WebGL + Cloudflare Worker edge route</text>
+
+    <text x="14" y="64" class="lbl">Start-up JS Gzip</text>
+    <rect x="122" y="54" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="54" width="70" height="11" rx="5.5" fill="url(#cyanFill)" class="shimmer"/>
+    <text x="278" y="64" text-anchor="end" class="val" fill="#4CC9F0">&lt;= 15 KB</text>
+
+    <text x="14" y="90" class="lbl">webseidon.glb</text>
+    <rect x="122" y="80" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="80" width="44" height="11" rx="5.5" fill="url(#cyanFill)" class="shimmer"/>
+    <text x="278" y="90" text-anchor="end" class="val">15,918 tris</text>
+
+    <text x="14" y="116" class="lbl">GLB Cap / Size</text>
+    <rect x="122" y="106" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="106" width="52" height="11" rx="5.5" fill="url(#goldFill)"/>
+    <text x="278" y="116" text-anchor="end" class="val">1.05 MB</text>
+
+    <text x="14" y="142" class="lbl">Worker Edge Goal</text>
+    <rect x="122" y="132" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="132" width="64" height="11" rx="5.5" fill="url(#jadeFill)"/>
+    <text x="278" y="142" text-anchor="end" class="val">&lt; 10 ms goal</text>
+
+    <text x="14" y="168" class="lbl">CSP Script Policy</text>
+    <rect x="122" y="158" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="158" width="70" height="11" rx="5.5" fill="url(#jadeFill)"/>
+    <text x="278" y="168" text-anchor="end" class="val">'self' + SHA</text>
+  </g>
+
+  <!-- Panel 3: Consumption & Ecosystem -->
+  <g transform="translate(646,64)">
+    <rect width="292" height="176" rx="10" fill="#11193D" stroke="#2A3360" stroke-width="1.2"/>
+    <rect width="292" height="4" rx="2" fill="#52D18C"/>
+    <text x="14" y="24" class="pt">CONSUMPTION &amp; PACK SCOPE</text>
+    <text x="14" y="39" class="ps">Portable skills + $0 open-weight media</text>
+
+    <text x="14" y="64" class="lbl">Progressive Skills</text>
+    <rect x="122" y="54" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="54" width="62" height="11" rx="5.5" fill="url(#jadeFill)" class="shimmer"/>
+    <text x="278" y="64" text-anchor="end" class="val" fill="#52D18C">9 skills</text>
+
+    <text x="14" y="90" class="lbl">Site Starters</text>
+    <rect x="122" y="80" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="80" width="54" height="11" rx="5.5" fill="url(#goldFill)" class="shimmer"/>
+    <text x="278" y="90" text-anchor="end" class="val">7 folders</text>
+
+    <text x="14" y="116" class="lbl">Process Maps</text>
+    <rect x="122" y="106" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="106" width="46" height="11" rx="5.5" fill="url(#cyanFill)"/>
+    <text x="278" y="116" text-anchor="end" class="val">4 maps</text>
+
+    <text x="14" y="142" class="lbl">Active Q/S/C Tabs</text>
+    <rect x="122" y="132" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="132" width="70" height="11" rx="5.5" fill="url(#goldFill)"/>
+    <text x="278" y="142" text-anchor="end" class="val">23 tabs</text>
+
+    <text x="14" y="168" class="lbl">Desktop Clients</text>
+    <rect x="122" y="158" width="70" height="11" rx="5.5" fill="#1E2859"/>
+    <rect x="122" y="158" width="58" height="11" rx="5.5" fill="url(#jadeFill)"/>
+    <text x="278" y="168" text-anchor="end" class="val">6 clients</text>
+  </g>
+
+  <!-- Bottom Fixture Gate Proof Strip -->
+  <g transform="translate(22,254)">
+    <rect width="916" height="48" rx="10" fill="#11193D" stroke="#836412" stroke-width="1.2"/>
+    <text x="16" y="21" class="ey">PLAYWRIGHT FIXTURE PROOF (tests/fixture/good vs bad, CI STANDARD)</text>
+    <text x="16" y="38" class="val" fill="#E8C25A">GOOD SITE: 100% PASS (BUDGET, ORIGIN, MOTION, WORDS) · BAD SITE: 100% CAUGHT</text>
+
+    <rect x="615" y="13" width="186" height="10" rx="5" fill="#1E2859"/>
+    <rect x="615" y="13" width="186" height="10" rx="5" fill="url(#jadeFill)" class="shimmer"/>
+    <rect x="615" y="27" width="186" height="10" rx="5" fill="#1E2859"/>
+    <rect x="615" y="27" width="186" height="10" rx="5" fill="url(#cyanFill)"/>
+    <text x="812" y="21" class="val" fill="#52D18C">100% GOOD</text>
+    <text x="812" y="36" class="val" fill="#4CC9F0">100% CAUGHT</text>
+  </g>
+</svg>

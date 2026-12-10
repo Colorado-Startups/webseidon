@@ -1,0 +1,131 @@
+name: pages
+
+# Webseidon's Quality, Speed and Consumption page and Process page, built by Bastion's
+# actions/pages at v7.2.0 and deployed to GitHub Pages. Pull requests build previews and run the privacy
+# gate; pushes to main publish to GitHub Pages.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "**/*.md"
+      - "docs/**"
+      - "quality/**"
+      - "maps/**"
+      - "plugin/**"
+      - "templates/**"
+      - "tests/**"
+      - "tools/**"
+      - ".claude/**"
+      - ".github/**"
+      - "pack.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      deployments: read
+      issues: read
+      pull-requests: read
+      vulnerability-alerts: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - id: quality-reader
+        if: github.ref == 'refs/heads/main' && vars.QUALITY_APP_CLIENT_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.QUALITY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QUALITY_APP_KEY }}
+          permission-administration: read
+          permission-environments: read
+          permission-secrets: read
+          permission-secret-scanning-alerts: read
+          permission-security-events: read
+          permission-vulnerability-alerts: read
+          permission-organization-administration: read
+          permission-members: read
+          permission-organization-projects: read
+
+      - uses: SoulCraft-Org/bastion/actions/pages@feedd40e028a73d4eca485d455bdd20b8fa21a5a # v7.2.0
+        with:
+          pages: process quality
+          config: quality/process/config.json
+          quality-config: quality/config.json
+          admin-read-token: ${{ github.ref == 'refs/heads/main' && steps.quality-reader.outputs.token || '' }}
+
+      - name: Privacy gate
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: node tests/privacy.mjs quality/data/latest.json quality/targets "$CODE_OS_PACKS/SoulCraft-Org/pylon/targets" "$CODE_OS_PACKS/SoulCraft-Org/tekton/targets" --dist quality/dist --allow-empty-terms
+
+      - name: Unread metrics
+        run: |
+          node -e '
+            const run = JSON.parse(require("fs").readFileSync("quality/data/latest.json", "utf8"));
+            const unread = Object.entries(run.metrics).filter(([, m]) => m.could_not_check);
+            console.log(`${unread.length} of ${Object.keys(run.metrics).length} metrics unread`);
+            for (const [id, m] of unread) console.log(`  ${id}: ${String(m.could_not_check).replace(/\s+/g, " ").slice(0, 160)}`);
+          ' || true
+
+      - name: Score
+        run: |
+          engine=$(ls -d "$(dirname "$RUNNER_WORKSPACE")"/_actions/SoulCraft-Org/bastion/*/ 2>/dev/null | head -1)
+          node quality/score-log.mjs "${engine%/}" --config quality/config.json || true
+
+      - name: Enhance Webseidon Pages
+        run: node quality/enhance-pages.mjs --dist quality/dist --assets docs --run quality/data/latest.json
+
+      - name: Privacy gate (post-enhance)
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: node tests/privacy.mjs quality/data/latest.json quality/targets "$CODE_OS_PACKS/SoulCraft-Org/pylon/targets" "$CODE_OS_PACKS/SoulCraft-Org/tekton/targets" --dist quality/dist --allow-empty-terms
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: pages-preview
+          path: |
+            quality/dist
+            quality/data/latest.json
+          retention-days: 7
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: quality/dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

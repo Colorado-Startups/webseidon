@@ -9,5 +9,7 @@
   "issues",
   "dependabot"
  ],
- "packs": []
+ "packs": [
+  "Colorado-Startups/webseidon@4d5354ff90c51e7b789c249d356649236cb961c8"
+ ]
 }

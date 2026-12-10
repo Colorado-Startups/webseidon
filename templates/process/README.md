@@ -1,6 +1,6 @@
 # Process starter for a website
 
-Your site's Process page: three library maps from Bastion (`delivery`, `deploy`, and `code`), each step scored by a metric on your Quality page. [config.json](config.json) is the Process config and its maps file in one. It is Bastion's [process starter](https://github.com/SoulCraft-Org/bastion/blob/main/templates/process/README.md) cut to the maps a site repo can score cleanly out of the box.
+Your site's Process page renders seven maps (three Bastion library maps and four Webseidon maps), with every step scored on your Quality page. [config.json](config.json) combines the Process config and maps list. It extends Bastion's [process starter](https://github.com/SoulCraft-Org/bastion/blob/main/templates/process/README.md) with Webseidon's four website maps.
 
 ```mermaid
 flowchart LR
@@ -30,6 +30,10 @@ flowchart LR
 | `delivery` | 5 | `pull-requests` | none |
 | `deploy` | 4 | `pages` | `wrangler-login`, or `platform: "pages"` |
 | `code` | 6 | `code`, `actions` | none |
+| `media` | 5 | `pages`, `pull-requests` | none |
+| `stage` | 6 | `pages`, `pull-requests`, `actions` | `wrangler-login` |
+| `reveal` | 6 | `pages`, `code` | none |
+| `open` | 5 | `pull-requests`, `issues`, `actions` | none |
 
 These three are Bastion built-in library maps (`delivery`, `deploy`, `code`). Add custom workflow maps with `{ "use": "<id>" }` only alongside a SHA-pinned pack in `quality/config.json` ([Bastion pages/maps](https://github.com/SoulCraft-Org/bastion/blob/main/pages/maps/README.md)).
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""guards.py: the three guards a site's Claude Code hooks route to (Lighthouse templates/hooks).
+"""guards.py: the three guards a site's Claude Code hooks route to (Webseidon templates/hooks).
 
 One definition for every call site: .claude/settings.json runs it on PreToolUse, and CI runs --self-test. The git
 staging rules are built in. A site's generated files, its deploy commands and tools, and a sample for each rule are

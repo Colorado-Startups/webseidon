@@ -14,7 +14,7 @@ def main() -> int:
             continue
         if p.suffix not in EXTS and p.name not in {"NOTICE", "LICENSE"}:
             continue
-        if p.name == "check_dashes.py":
+        if p.name == "check_dashes.py" or ("bad" in p.parts and "fixture" in p.parts):
             continue
         txt = p.read_text(encoding="utf-8", errors="ignore")
         for idx, line in enumerate(txt.splitlines(), 1):

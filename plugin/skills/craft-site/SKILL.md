@@ -1,6 +1,6 @@
 ---
 name: craft-site
-description: "The Lighthouse method for planning, building, and shipping a website. Use when designing page roles, budgeting start-up JavaScript, enforcing same-origin links, pausing motion, linting copy, or staging changes."
+description: "The Webseidon method for planning, building, and shipping a website. Use when designing page roles, budgeting start-up JavaScript, enforcing same-origin links, pausing motion, linting copy, or staging changes."
 ---
 
 # Craft a site

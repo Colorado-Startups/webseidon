@@ -9,3 +9,11 @@ __pycache__/
 *.pyc
 .DS_Store
 .env*
+.claude/worktrees/
+test-results/
+playwright-report/
+.code-os-packs/
+quality/data/
+quality/dist/
+quality/history/
+quality/process/data/

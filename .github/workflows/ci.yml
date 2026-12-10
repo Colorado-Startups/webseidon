@@ -14,24 +14,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
-    name: ci-ok
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22"
-      - name: Install Python YAML helper
-        run: python3 -m pip install --no-cache-dir -r tools/requirements.txt
-      - name: Run unit, Harbor, starter MCP, and security export gates
-        run: |
-          node --test tests/*.test.mjs starter/src/worker.test.mjs templates/overlay/overlay.test.mjs
-          python3 -I tools/check_dashes.py
-          python3 -I tools/check_plugin.py --self-test
-          python3 -I tools/check_plugin.py
-          python3 -I tools/export_public.py --self-test
-          python3 -I templates/hooks/guards.py --self-test
+  ci:
+    uses: SoulCraft-Org/bastion/.github/workflows/ci-standard.yml@feedd40e028a73d4eca485d455bdd20b8fa21a5a # v7.2.0
+    with:
+      paths: |
+        .claude-plugin/**
+        .claude/**
+        .github/**
+        plugin/**
+        tools/**
+        templates/**
+        starter/**
+        src/**
+        game/**
+        tests/**
+        maps/**
+        quality/**
+        docs/**
+        pack.json
+        package.json
+        package-lock.json
+        **/*.md
+      standard-paths: |
+        templates/tests/**
+        tests/fixture/**
+        package.json
+        package-lock.json
+        .github/workflows/ci.yml
+      node-version: "26"
+      python-version: "3.14"
+      pip-requirements: tools/requirements.txt
+      short: |
+        python3 -I tools/check_dashes.py
+        python3 -I tools/check_plugin.py --self-test
+        python3 -I tools/check_plugin.py
+        bash tools/voice_lint.sh
+        python3 -I templates/hooks/guards.py --self-test
+        python3 -I tools/export_public.py --self-test
+        bash tests/engine.sh
+      standard: |
+        npx playwright install --with-deps chromium
+        SITE_PAGES=/,/about/ npx playwright test -c tests/fixture/playwright.config.ts
+        node tests/fixture/check-bad.mjs

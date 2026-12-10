@@ -200,7 +200,7 @@ function makeDomHarness({ reduced = false, initialStorage = {}, processMode = fa
     Event: class { constructor(t) { this.type = t; } },
   });
 
-  return { root, store, pauseBtn, searchInput, laneButtons, trailLinks, stepButtons, panels };
+  return { root, store, pauseBtn, searchInput, laneButtons, trailLinks, stepButtons, panels, mapEl };
 }
 
 test('injectHtml adds assets cleanly and stays idempotent across re-runs', () => {
@@ -308,6 +308,16 @@ test('Process lane filter composes with telemetry search and persists across ste
   assert.equal(h.panels[0].hidden, false);
   assert.equal(h.panels[2].hidden, false);
   assert.equal(h.stepButtons[0].hidden, false);
+
+  // Query matching only another lane ("art" on Worker) keeps map visible so visitor can switch back to Everyone.
+  h.laneButtons[1].click();
+  await Promise.resolve();
+  setSearch('art');
+  assert.equal(h.mapEl.hidden, false);
+  assert.equal(h.panels.every((p) => p.hidden), true);
+  h.laneButtons[0].click();
+  await Promise.resolve();
+  assert.equal(h.panels[0].hidden, false);
 
   // Re-select CI lane while search is active, then clear search: CI lane persists and opens newly selected "budget".
   h.laneButtons[1].click();

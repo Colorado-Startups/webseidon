@@ -223,8 +223,7 @@ export const FX_JS = `(function(){
             const laneOk = !selectedActor || (actorOf.get(p.dataset.step) || "") === selectedActor;
             p.hidden = !(laneOk && Boolean(mapMatches.get(p.dataset.step)));
           }
-          const anyMatch = panels.some((p) => !p.hidden);
-          m.hidden = !anyMatch;
+          m.hidden = ![...mapMatches.values()].some(Boolean);
         }
         for (const a of m.querySelectorAll(".t-step[data-step]")) {
           const laneOk = !selectedActor || (a.dataset.actor || "") === selectedActor;

@@ -39,7 +39,7 @@ flowchart LR
 | Accessible wrappers | Keep a visually hidden `<span class="sr-only">` label whenever search boxes or icon controls combine SVG and text |
 | Copy checks | Configure `WORDS` (`banned`, `block`, `warn <= 30 words`) against rendered HTML |
 | Staging & ship | Build once, share private per-page previews, stage commits by path, merge green PRs, verify live URLs |
-| CI & credit failover | Wire [Bastion](https://github.com/Colorado-Startups/bastion) `ci-overflow.yml` in `ci.yml` and `pages.yml` with `CI_OVERFLOW_RUNNER` and `vars.CI_FREE_POOL` under `$0` caps |
+| CI & credit failover | Wire [Bastion](https://github.com/SoulCraft-Org/bastion) `ci-overflow.yml` in `ci.yml` and `pages.yml` with `CI_OVERFLOW_RUNNER` and `vars.CI_FREE_POOL` under `$0` caps |
 
 ## Done checklist
 

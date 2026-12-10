@@ -74,28 +74,31 @@ export const DEFAULT_HARBOR_STATE = Object.freeze({
 });
 
 function uniqueValid(list, validSet) {
+  if (!Array.isArray(list)) return [];
   const seen = new Set();
-  for (const item of list ?? []) {
-    if (validSet.has(item)) seen.add(item);
+  for (const item of list) {
+    if (typeof item === 'string' && validSet.has(item)) seen.add(item);
   }
   return [...seen];
 }
 
 export function normalizeState(raw = {}) {
-  const siteClass = SITE_CLASSES.some((c) => c.id === raw.siteClass) ? raw.siteClass : DEFAULT_HARBOR_STATE.siteClass;
-  const client = DESKTOP_CLIENTS.some((c) => c.id === raw.client) ? raw.client : DEFAULT_HARBOR_STATE.client;
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const siteClass = SITE_CLASSES.some((c) => c.id === src.siteClass) ? src.siteClass : DEFAULT_HARBOR_STATE.siteClass;
+  const client = DESKTOP_CLIENTS.some((c) => c.id === src.client) ? src.client : DEFAULT_HARBOR_STATE.client;
   const nodeIds = new Set(VOYAGE_NODES.map((n) => n.id));
   const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
-  const nodes = uniqueValid(['node-anchor', ...(raw.completedNodes ?? [])], nodeIds);
-  const bosses = uniqueValid(raw.clearedBosses ?? [], bossIds);
-  const cleanName = String(raw.siteName || DEFAULT_HARBOR_STATE.siteName)
+  const nodes = uniqueValid(['node-anchor', ...(Array.isArray(src.completedNodes) ? src.completedNodes : [])], nodeIds);
+  const bosses = uniqueValid(Array.isArray(src.clearedBosses) ? src.clearedBosses : [], bossIds);
+  const cleanName = String(src.siteName || DEFAULT_HARBOR_STATE.siteName)
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '-')
     .replace(/^-+|-+$/g, '') || DEFAULT_HARBOR_STATE.siteName;
-  let safeUrl = DEFAULT_HARBOR_STATE.workersUrl;
+  let safeUrl = `https://${cleanName}.workers.dev`;
   try {
-    const parsed = new URL(String(raw.workersUrl || `https://${cleanName}.workers.dev`));
-    if (parsed.protocol === 'https:' || parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+    const parsed = new URL(String(src.workersUrl || safeUrl));
+    const isLocalHttp = parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+    if (parsed.protocol === 'https:' || isLocalHttp) {
       safeUrl = parsed.origin;
     }
   } catch {
@@ -107,12 +110,12 @@ export function normalizeState(raw = {}) {
     siteName: cleanName,
     workersUrl: safeUrl,
     client,
-    expressMode: Boolean(raw.expressMode),
+    expressMode: Boolean(src.expressMode),
     completedNodes: nodes,
     clearedBosses: bosses,
-    weeklyStreak: Math.max(0, Math.min(520, Number(raw.weeklyStreak ?? 1) || 0)),
-    graceWeeksUsed: raw.graceWeeksUsed ? 1 : 0,
-    lastShippedIso: typeof raw.lastShippedIso === 'string' && raw.lastShippedIso ? raw.lastShippedIso : null,
+    weeklyStreak: Math.max(0, Math.min(520, Number(src.weeklyStreak ?? 1) || 0)),
+    graceWeeksUsed: src.graceWeeksUsed ? 1 : 0,
+    lastShippedIso: typeof src.lastShippedIso === 'string' && src.lastShippedIso ? src.lastShippedIso : null,
   };
 }
 
@@ -120,11 +123,11 @@ export function toggleVoyageNode(completedNodes, nodeId) {
   if (nodeId === 'node-anchor') return normalizeState({ completedNodes }).completedNodes;
   const valid = new Set(VOYAGE_NODES.map((n) => n.id));
   if (!valid.has(nodeId)) return normalizeState({ completedNodes }).completedNodes;
-  const next = new Set(completedNodes ?? []);
+  const next = new Set(Array.isArray(completedNodes) ? completedNodes : []);
   if (next.has(nodeId)) next.delete(nodeId);
   else next.add(nodeId);
   next.add('node-anchor');
-  return [...next];
+  return [...next].filter((id) => valid.has(id));
 }
 
 export function toggleBossAudit(clearedBosses, bossId) {
@@ -137,8 +140,9 @@ export function toggleBossAudit(clearedBosses, bossId) {
 }
 
 export function buildMcpSnippet(workersUrl, clientId) {
-  const endpoint = `${String(workersUrl || DEFAULT_HARBOR_STATE.workersUrl).replace(/\/+$/, '')}/mcp`;
-  const client = DESKTOP_CLIENTS.find((c) => c.id === clientId) ?? DESKTOP_CLIENTS[0];
+  const safe = normalizeState({ workersUrl, client: clientId });
+  const endpoint = `${safe.workersUrl.replace(/\/+$/, '')}/mcp`;
+  const client = DESKTOP_CLIENTS.find((c) => c.id === safe.client) ?? DESKTOP_CLIENTS[0];
   if (client.id === 'vscode') {
     return {
       configPath: client.mcpConfigPath,
@@ -240,7 +244,7 @@ export function exportHarborSnapshot(raw = {}) {
 
 export function parseHarborSnapshot(jsonText) {
   const parsed = JSON.parse(String(jsonText));
-  if (!parsed || typeof parsed !== 'object' || Number(parsed.schemaVersion) !== 1) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Number(parsed.schemaVersion) !== 1) {
     throw new Error('Invalid .webseidon/harbor.json snapshot schemaVersion');
   }
   return evaluateHarbor(parsed);

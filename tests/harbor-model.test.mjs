@@ -20,10 +20,26 @@ import {
 } from '../src/harbor-model.mjs';
 import { ROOT } from './lib.mjs';
 
-test('game/public/harbor-model.mjs stays byte-identical to src/harbor-model.mjs', () => {
-  const src = readFileSync(join(ROOT, 'src/harbor-model.mjs'), 'utf8');
-  const pub = readFileSync(join(ROOT, 'game/public/harbor-model.mjs'), 'utf8');
-  assert.equal(pub, src);
+test('game/ and starter/ harbor-model and mcp-handler stay byte-identical to src/', () => {
+  const canonicalModel = readFileSync(join(ROOT, 'src/harbor-model.mjs'), 'utf8');
+  assert.equal(readFileSync(join(ROOT, 'game/public/harbor-model.mjs'), 'utf8'), canonicalModel);
+  assert.equal(readFileSync(join(ROOT, 'starter/src/harbor-model.mjs'), 'utf8'), canonicalModel);
+
+  const canonicalMcp = readFileSync(join(ROOT, 'src/mcp-handler.mjs'), 'utf8');
+  assert.equal(readFileSync(join(ROOT, 'starter/src/mcp-handler.mjs'), 'utf8'), canonicalMcp);
+  assert.equal(readFileSync(join(ROOT, 'game/public/mcp-handler.mjs'), 'utf8'), canonicalMcp);
+});
+
+test('evaluateHarbor tolerates malformed inputs and blocks insecure http workersUrl', () => {
+  for (const bad of [null, undefined, 42, 'bad', [], { completedNodes: 42, clearedBosses: {} }]) {
+    const res = evaluateHarbor(bad);
+    assert.equal(res.voyagePct, 20);
+    assert.equal(res.hullShields, 0);
+  }
+  const unsafe = evaluateHarbor({ siteName: 'demo', workersUrl: 'http://evil.example/steal' });
+  assert.equal(unsafe.state.workersUrl, 'https://demo.workers.dev');
+  const localOk = evaluateHarbor({ workersUrl: 'http://127.0.0.1:8787' });
+  assert.equal(localOk.state.workersUrl, 'http://127.0.0.1:8787');
 });
 
 test('5-Node Voyage enforces 20% endowed floor and reaches 100% across all nodes', () => {
@@ -73,6 +89,7 @@ test('harbor.json snapshot round-trips without losing state or leaking secrets',
   assert.equal(restored.xp, 180);
   assert.equal(restored.tier.id, 'cove');
   assert.throws(() => parseHarborSnapshot('{"schemaVersion": 99}'), /Invalid \.webseidon\/harbor\.json/);
+  assert.throws(() => parseHarborSnapshot('[1,2,3]'), /Invalid \.webseidon\/harbor\.json/);
 });
 
 test('buildMcpSnippet targets Streamable HTTP /mcp with client-specific shape and evaluates < 5 ms', () => {

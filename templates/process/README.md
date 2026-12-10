@@ -36,7 +36,7 @@ flowchart LR
 | `reveal` | 6 | `pages`, `code` | none |
 | `open` | 5 | `pull-requests`, `issues`, `actions` | none |
 
-The first three are Bastion's library maps; the last four are this repo's [maps](../../maps/README.md). Bastion's other library maps read tabs this starter's Quality config leaves out, so their steps would fail the build. Add one with `{ "use": "<id>" }` once its tab is on ([pages/maps](https://github.com/Colorado-Startups/bastion/blob/main/pages/maps/README.md)).
+The first three are Bastion library maps (`delivery`, `deploy`, `code`); add custom workflow maps with `{ "use": "<id>" }` once configured ([Bastion pages/maps](https://github.com/SoulCraft-Org/bastion/blob/main/pages/maps/README.md)).
 
 ## Keys
 

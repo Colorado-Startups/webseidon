@@ -1,5 +1,5 @@
 {
- "comment": "Lighthouse Quality, Speed and Consumption config for a website repo, from Bastion starter (templates/quality/config.json at v7.2.0). Copy it to quality/config.json and set name. It keeps the six tabs a site repo can measure in CI, pages first: deploys, design, usability and page speed of the live site. It leaves out documentation, whose docs.unmapped gate fails a pull request until every doc is mapped, and the tabs that read an admin token or a project board (discussions, projects, security, scanning, insights, settings). Add any back by id. Edit targets/web.json for your site and copy it to quality/targets/. packs loads the Lighthouse pack at one full commit SHA, the four Process maps the process starter uses: it adds no tab. A tag or a branch is refused, because a pack runs in CI. Keys: Bastion quality/CONFIG.md.",
+ "comment": "Webseidon Quality, Speed and Consumption config starter for a website repo (aligned with Bastion quality/CONFIG.md). Copy to quality/config.json and set name.",
  "name": "my-site",
  "tabs": [
   "pages",
@@ -9,7 +9,5 @@
   "issues",
   "dependabot"
  ],
- "packs": [
-  "Colorado-Startups/webseidon@af79e8c3fa94e78df337d3781049249c66bdb9eb"
- ]
+ "packs": []
 }

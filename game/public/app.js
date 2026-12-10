@@ -227,18 +227,32 @@ function wireControls(state, refresh) {
   };
 }
 
+function applyMotionState(paused, motionBtn) {
+  if (paused) document.documentElement.dataset.motion = 'paused';
+  else document.documentElement.removeAttribute('data-motion');
+  motionBtn.setAttribute('aria-pressed', String(paused));
+  motionBtn.textContent = 'Pause motion';
+}
+
 if (typeof document !== 'undefined') {
-  const state = { ...DEFAULT_HARBOR_STATE, mode: 'trident', angle: 0.4, pitch: -0.14, paused: false };
+  let initialPaused = false;
   try {
+    const stored = localStorage.getItem('motion');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) state.paused = true;
+    initialPaused = stored === 'paused' || (stored === null && reduce);
   } catch {}
+  const state = { ...DEFAULT_HARBOR_STATE, mode: 'trident', angle: 0.4, pitch: -0.14, paused: initialPaused };
   const canvas = document.getElementById('stageCanvas');
   const canvas2d = document.getElementById('stage2dCanvas');
+  const motionBtn = document.getElementById('motionToggle');
   let glRenderer = null;
+
+  applyMotionState(state.paused, motionBtn);
 
   const draw = () => {
     if (glRenderer) {
+      canvas.hidden = false;
+      if (canvas2d) canvas2d.hidden = true;
       glRenderer.render(state.angle, state.pitch);
     } else if (canvas2d) {
       canvas.hidden = true;
@@ -264,18 +278,23 @@ if (typeof document !== 'undefined') {
 
   document.getElementById('glbInput').onchange = async (ev) => {
     const f = ev.target.files?.[0];
+    const out = document.getElementById('glbStatus');
     if (!f) return;
-    const buf = await f.arrayBuffer();
-    await loadGlbBuffer(buf, f.name, parseGlbHeader(buf));
+    try {
+      const buf = await f.arrayBuffer();
+      const info = parseGlbHeader(buf);
+      await loadGlbBuffer(buf, f.name, info);
+    } catch (err) {
+      out.textContent = err?.message || 'Could not inspect .glb file';
+    }
   };
 
   let raf = 0;
   const tick = () => { if (!state.paused) { state.angle += 0.012; draw(); raf = requestAnimationFrame(tick); } else raf = 0; };
-  const motionBtn = document.getElementById('motionToggle');
   motionBtn.onclick = () => {
     state.paused = !state.paused;
-    motionBtn.setAttribute('aria-pressed', String(state.paused));
-    motionBtn.textContent = state.paused ? 'Resume motion' : 'Pause motion';
+    try { localStorage.setItem('motion', state.paused ? 'paused' : 'running'); } catch {}
+    applyMotionState(state.paused, motionBtn);
     if (!state.paused && !raf) raf = requestAnimationFrame(tick);
   };
 

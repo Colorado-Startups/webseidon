@@ -220,7 +220,9 @@ export async function createGlbRenderer(canvas, buffer) {
   let indexType = null;
   if (scene.indices) {
     buffers.push(bindBuffer(gl, -1, scene.indices, 0, gl.ELEMENT_ARRAY_BUFFER));
-    indexType = scene.indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    indexType = scene.indices instanceof Uint32Array
+      ? gl.UNSIGNED_INT
+      : (scene.indices instanceof Uint8Array ? gl.UNSIGNED_BYTE : gl.UNSIGNED_SHORT);
   }
 
   const tex = gl.createTexture();

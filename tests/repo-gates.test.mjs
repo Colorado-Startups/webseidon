@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { DESKTOP_CLIENTS } from '../src/harbor-model.mjs';
 import { ROOT } from './lib.mjs';
 
-const WALK_DIRS = ['plugin', 'templates', 'starter', 'src', 'game', 'docs', 'tests'];
+const WALK_DIRS = ['plugin', 'templates', 'starter', 'src', 'game', 'docs', 'maps', 'tests'];
 const TEXT_EXT = /\.(md|mjs|js|ts|astro|json|jsonc|yml|yaml|html|css|py|sh|toml)$/;
 
 function walk(dir) {

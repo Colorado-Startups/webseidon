@@ -1,0 +1,59 @@
+{
+ "comment": "Lighthouse Process page config for a website repo, from Bastion's starter (templates/process/config.json at v7.2.0). Copy it to quality/process/config.json and replace my-site (repos, repo_url, heading) and OWNER (repo_url). It is also the repo's maps file (docs.maps names it). It keeps the three library maps whose every step reads a tab the website quality starter keeps (delivery, deploy and code), and the four maps of the Lighthouse pack (media, stage, reveal and open), which quality/config.json pins. Keys: Bastion actions/pages/action.yml; maps: pages/maps/README.md.",
+ "repos": [
+  "my-site"
+ ],
+ "docs": {
+  "maps": "quality/process/config.json"
+ },
+ "repo_url": "https://github.com/OWNER/my-site/blob/main",
+ "quality_config": "quality/config.json",
+ "maps": [
+  {
+   "use": "delivery"
+  },
+  {
+   "use": "deploy"
+  },
+  {
+   "use": "code"
+  },
+  {
+   "use": "media"
+  },
+  {
+   "use": "stage"
+  },
+  {
+   "use": "reveal"
+  },
+  {
+   "use": "open"
+  }
+ ],
+ "data": "quality/process/data/org.json",
+ "history": null,
+ "out": "quality/dist",
+ "pages": {
+  "process": "process.html"
+ },
+ "tabs": [
+  "build",
+  "ci",
+  "testing"
+ ],
+ "heading": "my-site",
+ "collector": "Bastion actions/pages",
+ "nav": [
+  {
+   "href": "index.html",
+   "label": "Quality, Speed and Consumption",
+   "icon": "speed"
+  },
+  {
+   "page": "process",
+   "label": "Process",
+   "icon": "plan"
+  }
+ ]
+}

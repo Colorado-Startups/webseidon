@@ -1,0 +1,11 @@
+{
+  "name": "webseidon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Webseidon: open-source website-building AI character, Cloudflare Astro starter, Remote /mcp Worker, and 3D Harbor setup game.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs templates/overlay/overlay.test.mjs"
+  }
+}

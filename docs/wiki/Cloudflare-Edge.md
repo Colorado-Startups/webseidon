@@ -1,0 +1,10 @@
+# Cloudflare Edge (`$0` No-Card Free Tier)
+
+Webseidon deploys on Cloudflare Workers + Static Assets without requiring R2 or a credit card in Phase 1.
+
+| Setting | Value | Why |
+|---|---|---|
+| `assets.run_worker_first` | `["/mcp", "/api/*"]` | Static HTML, CSS, images, and `webseidon.glb` serve free with zero Worker invocations |
+| OAuth scope (App) | `workers-scripts.admin` | Deploys Workers + asset sessions without triggering R2 billing checks |
+| Fetch timeouts | `AbortController` `<= 10s` | Protects Free Worker CPU ceiling (`10 ms` per invocation) |
+| Response headers | `public/_headers` + Worker wrapper | Guarantees identical strict CSP (`script-src 'self'`) on both static and `/mcp` paths |

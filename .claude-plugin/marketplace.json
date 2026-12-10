@@ -1,0 +1,17 @@
+{
+  "name": "webseidon",
+  "description": "Webseidon: Colorado Startups open-source website-building AI agent, Astro starter, Remote /mcp Worker, and 3D Harbor setup game.",
+  "owner": {
+    "name": "Colorado-Startups",
+    "url": "https://github.com/Colorado-Startups"
+  },
+  "plugins": [
+    {
+      "name": "webseidon",
+      "source": "./plugin",
+      "description": "Craft fast, light-first websites on $0 Cloudflare Workers + Static Assets + Remote /mcp with 5-Node Voyage, Boss Audits, and Playwright gates.",
+      "category": "development",
+      "license": "Apache-2.0"
+    }
+  ]
+}

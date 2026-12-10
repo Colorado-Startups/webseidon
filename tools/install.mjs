@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cross-platform Webseidon setup for desktop AI coding clients and site repositories.
 // Installs skills into ~/.agents/skills/<skill> and optionally copies templates/ starters safely.
-import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,14 +88,36 @@ function copyTreeSafe(srcDir, destDir, dryRun, stats = { copied: 0, backedUp: 0,
   return stats;
 }
 
-/** Copy portable Webseidon skills as direct children under <home>/.agents/skills/. */
-export function installSkills({ home = os.homedir(), dryRun = false, sourceDir = REPO_ROOT } = {}) {
+function readManagedMarker(destSkillDir) {
+  return existsSync(path.join(destSkillDir, '.webseidon-skill'));
+}
+
+function writeManagedMarker(destSkillDir, dryRun) {
+  if (!dryRun) {
+    mkdirSync(destSkillDir, { recursive: true });
+    writeFileSync(path.join(destSkillDir, '.webseidon-skill'), 'Colorado-Startups/webseidon\n', 'utf8');
+  }
+}
+
+/** Copy portable Webseidon skills as direct children under <home>/.agents/skills/, skipping conflicting non-Webseidon skills unless force=true. */
+export function installSkills({ home = os.homedir(), dryRun = false, force = false, sourceDir = REPO_ROOT } = {}) {
   const srcSkills = path.join(path.resolve(sourceDir), 'plugin', 'skills');
   if (!existsSync(srcSkills)) throw new Error(`Missing plugin/skills directory: ${srcSkills}`);
   const destSkills = path.join(path.resolve(home), '.agents', 'skills');
-  const stats = copyTreeSafe(srcSkills, destSkills, dryRun);
-  const count = readdirSync(srcSkills, { withFileTypes: true }).filter((e) => e.isDirectory()).length;
-  return { destSkills, skillsCount: count, dryRun, ...stats };
+  const entries = readdirSync(srcSkills, { withFileTypes: true }).filter((e) => e.isDirectory());
+  const stats = { copied: 0, backedUp: 0, unchanged: 0, skipped: [] };
+
+  for (const entry of entries) {
+    const srcSkillDir = path.join(srcSkills, entry.name);
+    const destSkillDir = path.join(destSkills, entry.name);
+    if (existsSync(destSkillDir) && !readManagedMarker(destSkillDir) && !force) {
+      stats.skipped.push(entry.name);
+      continue;
+    }
+    copyTreeSafe(srcSkillDir, destSkillDir, dryRun, stats);
+    writeManagedMarker(destSkillDir, dryRun);
+  }
+  return { destSkills, skillsCount: entries.length, dryRun, ...stats };
 }
 
 /** Copy selected Webseidon starters into a site repository without deleting user files. */
@@ -133,9 +155,10 @@ export function runInstall(options = {}) {
   const home = path.resolve(options.home ?? os.homedir());
   const platform = options.platform ?? process.platform;
   const dryRun = Boolean(options.dryRun);
+  const force = Boolean(options.force);
   const sourceDir = path.resolve(options.sourceDir ?? REPO_ROOT);
   const clients = detectClients(home, platform);
-  const skills = installSkills({ home, dryRun, sourceDir });
+  const skills = installSkills({ home, dryRun, force, sourceDir });
   const scaffold = options.scaffold
     ? scaffoldSite({ targetDir: options.scaffold, dryRun, sourceDir, starters: resolveStarters(options.starters) })
     : null;
@@ -159,11 +182,12 @@ function readFlagValue(argv, index, flag) {
 }
 
 function parseArgs(argv) {
-  const opts = { dryRun: false, json: false };
+  const opts = { dryRun: false, json: false, force: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--json') opts.json = true;
+    else if (arg === '--force') opts.force = true;
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg === '--home') opts.home = readFlagValue(argv, i++, arg);
     else if (arg === '--scaffold') opts.scaffold = readFlagValue(argv, i++, arg);
@@ -176,6 +200,9 @@ function parseArgs(argv) {
 function printSummary(summary) {
   const mode = summary.dryRun ? 'dry-run' : 'applied';
   console.log(`Webseidon install (${mode}): ${summary.skills.skillsCount} skills -> ${summary.skills.destSkills}`);
+  if (summary.skills.skipped?.length) {
+    console.log(`  ! skipped conflicting non-Webseidon skill(s): ${summary.skills.skipped.join(', ')} (pass --force to replace and back up)`);
+  }
   for (const client of summary.clients) {
     console.log(`  - ${client.name} (${client.id}): ${client.detected ? 'detected' : 'not detected'}`);
   }

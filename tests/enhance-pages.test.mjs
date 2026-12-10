@@ -50,6 +50,9 @@ test('enhancePages copies Webseidon media, writes scripts, and upgrades every HT
     assert.ok(js.includes('Pause motion'));
     assert.ok(js.includes('aria-pressed'));
     assert.ok(js.includes('article.panel[data-step]'));
+    assert.ok(js.includes('storedMotion !== "live"'));
+    const css = readFileSync(join(dist, 'webseidon-fx.css'), 'utf8');
+    assert.ok(css.includes('html[data-motion="paused"] *'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

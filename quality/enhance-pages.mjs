@@ -56,7 +56,7 @@ svg rect.fill,svg .meter rect:nth-child(2),.bar-fill{animation:wfxShimmer 3.2s e
 .wfx-search{background:#001970;color:#FFFDF8;border:1px solid #836412;border-radius:999px;padding:5px 12px;font-size:12px;min-width:190px}
 .wfx-search:focus{outline:none;border-color:#4CC9F0}
 @media (max-width:960px){.wfx-grid{grid-template-columns:1fr}}
-html[data-motion="paused"] .wfx-deck *,html[data-motion="paused"] .wfx-deck *::before{animation:none!important;transition:none!important}
+html[data-motion="paused"] *,html[data-motion="paused"] *::before,html[data-motion="paused"] *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
 
@@ -153,9 +153,9 @@ export const FX_JS = `(function(){
   main.prepend(deck);
 
   const reducedQuery = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let storedPaused = false;
-  try { storedPaused = localStorage.getItem("wfx-motion") === "paused"; } catch {}
-  let motionPaused = reducedQuery || storedPaused;
+  let storedMotion = null;
+  try { storedMotion = localStorage.getItem("wfx-motion"); } catch {}
+  let motionPaused = storedMotion === "paused" || (storedMotion !== "live" && reducedQuery);
   let rafId = null;
   const heroVideo = deck.querySelector("video");
   const pauseBtn = document.getElementById("wfx-pause");
@@ -199,11 +199,32 @@ export const FX_JS = `(function(){
   function filterRows() {
     const q = query.trim().toLowerCase();
     const filtering = activeClass !== "all" || q.length > 0;
+    const isProcess = !metricRows.length && stepRows.length > 0;
+    const matchMap = new Map();
     for (const el of rows) {
       const clsMatch = activeClass === "all" || rowStatus(el, activeClass);
       const txtMatch = !q || el.textContent.toLowerCase().includes(q);
-      el.hidden = !(clsMatch && txtMatch);
-      if (q && clsMatch && txtMatch && el.tagName === "DETAILS") el.open = true;
+      const ok = clsMatch && txtMatch;
+      matchMap.set(el.dataset.step || "", ok);
+      el.hidden = !ok;
+      if (q && ok && el.tagName === "DETAILS") el.open = true;
+    }
+    if (isProcess) {
+      for (const m of document.querySelectorAll("section.map")) {
+        const panels = [...m.querySelectorAll("article.panel[data-step], section[data-step]")];
+        if (!filtering) {
+          m.hidden = false;
+          const activeStep = m.querySelector(".t-step[aria-current='step']")?.dataset.step || panels[0]?.dataset.step;
+          for (const p of panels) p.hidden = Boolean(activeStep && p.dataset.step !== activeStep);
+          for (const a of m.querySelectorAll(".t-step[data-step]")) a.classList.remove("off");
+          for (const b of m.querySelectorAll(".stepbar button[data-step]")) b.hidden = false;
+        } else {
+          const anyMatch = panels.some((p) => !p.hidden);
+          m.hidden = !anyMatch;
+          for (const a of m.querySelectorAll(".t-step[data-step]")) a.classList.toggle("off", !matchMap.get(a.dataset.step));
+          for (const b of m.querySelectorAll(".stepbar button[data-step]")) b.hidden = !matchMap.get(b.dataset.step);
+        }
+      }
     }
     const views = [...document.querySelectorAll(".view")];
     if (views.length) {

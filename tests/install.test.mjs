@@ -52,7 +52,25 @@ test('installSkills supports dry-run without writes, full flat install, and idem
     const again = installSkills({ home });
     assert.equal(again.copied, 0);
     assert.equal(again.backedUp, 0);
+    assert.deepEqual(again.skipped, []);
     assert.ok(again.unchanged >= 9);
+  });
+});
+
+test('installSkills skips unrelated third-party skills with same name unless force=true', () => {
+  withTemp((home) => {
+    const thirdParty = join(home, '.agents', 'skills', 'stage');
+    mkdirSync(thirdParty, { recursive: true });
+    writeFileSync(join(thirdParty, 'SKILL.md'), '# Custom User Stage Skill\n');
+
+    const safe = installSkills({ home });
+    assert.deepEqual(safe.skipped, ['stage']);
+    assert.equal(readFileSync(join(thirdParty, 'SKILL.md'), 'utf8'), '# Custom User Stage Skill\n');
+
+    const forced = installSkills({ home, force: true });
+    assert.deepEqual(forced.skipped, []);
+    assert.equal(readFileSync(join(thirdParty, 'SKILL.md.bak'), 'utf8'), '# Custom User Stage Skill\n');
+    assert.ok(existsSync(join(thirdParty, '.webseidon-skill')));
   });
 });
 

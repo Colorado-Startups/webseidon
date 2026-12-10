@@ -113,7 +113,13 @@ function commitValidatedOverlay({ dataText, mediaEntries, dataDest, mediaDest, s
   mkdirSync(mediaParent, { recursive: true });
   const stageDir = mkdtempSync(path.join(mediaParent, '.overlay-stage-'));
   const backupDir = `${mediaDest}.overlay-backup-${process.pid}`;
-  let swapped = false;
+  const hadData = existsSync(dataDest);
+  const prevData = hadData ? readFileSync(dataDest) : null;
+  const hadMarker = existsSync(sourceMarkerDest);
+  const prevMarker = hadMarker ? readFileSync(sourceMarkerDest) : null;
+  let swappedMedia = false;
+  let wroteData = false;
+  let wroteMarker = false;
   try {
     for (const [name, raw] of mediaEntries) {
       writeFileSync(path.join(stageDir, name), raw);
@@ -123,15 +129,25 @@ function commitValidatedOverlay({ dataText, mediaEntries, dataDest, mediaDest, s
       renameSync(mediaDest, backupDir);
     }
     renameSync(stageDir, mediaDest);
-    swapped = true;
+    swappedMedia = true;
 
     mkdirSync(path.dirname(dataDest), { recursive: true });
     writeFileSync(dataDest, dataText, 'utf8');
+    wroteData = true;
     mkdirSync(path.dirname(sourceMarkerDest), { recursive: true });
     writeFileSync(sourceMarkerDest, `${sourceName}\n`, 'utf8');
+    wroteMarker = true;
     rmSync(backupDir, { recursive: true, force: true });
   } catch (err) {
-    if (swapped) {
+    if (wroteMarker) {
+      if (hadMarker) writeFileSync(sourceMarkerDest, prevMarker);
+      else rmSync(sourceMarkerDest, { force: true });
+    }
+    if (wroteData) {
+      if (hadData) writeFileSync(dataDest, prevData);
+      else rmSync(dataDest, { force: true });
+    }
+    if (swappedMedia) {
       rmSync(mediaDest, { recursive: true, force: true });
       if (existsSync(backupDir)) renameSync(backupDir, mediaDest);
     }

@@ -45,18 +45,6 @@ def tracked(repo):
     return [(e.split(" ", 1)[0], e.split("\t", 1)[1]) for e in out.decode("utf-8").split("\0") if e]
 
 
-def path_findings(path, rules):
-    """The rules a file's own path breaks, each printed with its match masked."""
-    found = []
-    for r in rules["refuse"]:
-        hits = [m for m in re.finditer(r["pattern"], path)
-                if not (r["id"] == "email" and m.group(1).lower() in rules["allow_email_domains"])]
-        if hits:
-            masked = re.sub(r["pattern"], "<" + r["id"] + ">", path)
-            found.append(f"{masked}: {r['id']} in its path ({r['why']})")
-    return found
-
-
 def kind(src, mode, path):
     """Why a tracked entry is never copied, or None for a regular file inside the repo. lstat: a link is not followed."""
     if mode == "160000":

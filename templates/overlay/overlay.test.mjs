@@ -124,6 +124,24 @@ test('resolveOverlay preserves previous data on invalid media and rejects overla
       () => resolveOverlay({ root, env: { SITE_OVERLAY_FIXTURES: '1', SITE_OVERLAY_MEDIA_DIR: 'data/private' } }),
       Refused,
     );
+
+    const blocker = join(root, 'data/private/locked-marker');
+    mkdirSync(join(blocker, 'nested'), { recursive: true });
+    const overwrite = JSON.stringify({
+      data: '- id: overwritten\n  name: Should Rollback\n',
+      media: { 'new.png': pngBytes.toString('base64') },
+    });
+    assert.throws(
+      () =>
+        resolveOverlay({
+          root,
+          env: { WORKERS_CI: '1', SITE_OVERLAY_SOURCE_MARKER: 'data/private/locked-marker' },
+          fetchObject: () => overwrite,
+        }),
+    );
+    assert.ok(readFileSync(join(root, 'data/private/records.yaml'), 'utf8').includes('Existing Good Entry'));
+    assert.ok(existsSync(join(root, 'site/src/assets/private/keep.png')));
+    assert.ok(!existsSync(join(root, 'site/src/assets/private/new.png')));
   });
 });
 

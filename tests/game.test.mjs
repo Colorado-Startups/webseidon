@@ -40,6 +40,14 @@ test('game worker serves /api/health, /mcp, and strict CSP asset headers', async
   });
   assert.equal(asset.headers.get('x-content-type-options'), 'nosniff');
   assert.match(asset.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+
+  const mcpGet = await gameWorker.fetch(new Request('https://example.org/mcp', { method: 'GET' }));
+  assert.equal(mcpGet.status, 405);
+  const mcpPing = await gameWorker.fetch(new Request('https://example.org/mcp', {
+    method: 'POST',
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  }));
+  assert.equal(mcpPing.status, 200);
 });
 
 test('upgraded webseidon.glb parses cleanly with AI provenance metadata and under-1.5MB budget', () => {

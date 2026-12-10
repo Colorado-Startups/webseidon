@@ -12,48 +12,38 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+const HARBOR_STATE_PROPERTIES = {
+  siteClass: { type: 'string', description: 'portfolio | startup | docs | waitlist' },
+  siteName: { type: 'string' },
+  workersUrl: { type: 'string' },
+  client: { type: 'string', description: 'claude | vscode | cursor | goose | opencode | zed | antigravity' },
+  expressMode: { type: 'boolean' },
+  completedNodes: { type: 'array', items: { type: 'string' } },
+  clearedBosses: { type: 'array', items: { type: 'string' } },
+  weeklyStreak: { type: 'integer' },
+  graceWeeksUsed: { type: 'integer' },
+};
+
 export const MCP_TOOLS = [
   {
     name: 'audit_harbor',
     description: 'Evaluate Webseidon 5 Hull Shields, Boss Audits, Tier, and Site Clocks from current Harbor state.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        clearedBosses: { type: 'array', items: { type: 'string' } },
-        completedNodes: { type: 'array', items: { type: 'string' } },
-        siteClass: { type: 'string' },
-      },
-    },
+    inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
   {
     name: 'get_voyage_status',
     description: 'Return 5-Node Setup Voyage progress (20% endowed base) and Express Mode status.',
-    inputSchema: {
-      type: 'object',
-      properties: { completedNodes: { type: 'array', items: { type: 'string' } } },
-    },
+    inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
   {
     name: 'suggest_next_node',
     description: 'Return the single highest-priority next Voyage node or Boss Audit.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        completedNodes: { type: 'array', items: { type: 'string' } },
-        clearedBosses: { type: 'array', items: { type: 'string' } },
-      },
-    },
+    inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
   {
     name: 'export_blueprint',
     description: 'Export .webseidon/harbor.json snapshot and desktop AI MCP client configuration.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        client: { type: 'string' },
-        workersUrl: { type: 'string' },
-      },
-    },
+    inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
 ];
 
@@ -63,10 +53,10 @@ export function withSecurityHeaders(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-function jsonResponse(data, status = 200) {
+function jsonResponse(data, status = 200, extraHeaders = {}) {
   return withSecurityHeaders(new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
+    headers: { 'content-type': 'application/json; charset=utf-8', ...extraHeaders },
   }));
 }
 
@@ -92,6 +82,9 @@ export function createMcpWorker(harbor) {
           capabilities: { tools: {} },
         },
       });
+    }
+    if (rpc.method === 'ping') {
+      return jsonResponse({ jsonrpc: '2.0', id, result: {} });
     }
     if (rpc.method === 'notifications/initialized') {
       return withSecurityHeaders(new Response(null, { status: 202 }));
@@ -150,20 +143,24 @@ export function createMcpWorker(harbor) {
         }
         return jsonResponse(evaluateHarbor(body));
       }
+      if (url.pathname === '/api/mcp' && request.method === 'GET') {
+        return jsonResponse({
+          protocol: 'mcp-streamable-http',
+          endpoint: '/mcp',
+          server: 'webseidon-mcp',
+          tools: MCP_TOOLS.map((t) => t.name),
+        });
+      }
       if (url.pathname === '/mcp') {
-        if (request.method === 'GET') {
-          return jsonResponse({
-            protocol: 'mcp-streamable-http',
-            server: 'webseidon-mcp',
-            tools: MCP_TOOLS.map((t) => t.name),
-          });
+        if (request.method === 'OPTIONS') {
+          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: 'POST, OPTIONS' } }));
         }
         if (request.method === 'POST') {
           let rpc;
           try { rpc = await request.json(); } catch { return jsonResponse({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
           return handleMcp(rpc);
         }
-        return jsonResponse({ error: 'Method not allowed' }, 405);
+        return jsonResponse({ error: 'Method not allowed; use POST /mcp or GET /api/mcp' }, 405, { allow: 'POST, OPTIONS' });
       }
       if (env.ASSETS?.fetch) {
         return withSecurityHeaders(await env.ASSETS.fetch(request));

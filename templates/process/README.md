@@ -1,18 +1,17 @@
 # Process starter for a website
 
-Your site's Process page: three maps from Bastion's library and the four maps of the Lighthouse pack, each step scored by a metric on your Quality page. [config.json](config.json) is the Process config and its maps file in one. It is Bastion's [process starter](https://github.com/Colorado-Startups/bastion/blob/main/templates/process/README.md) cut to the maps a site repo can score.
+Your site's Process page: three library maps from Bastion (`delivery`, `deploy`, and `code`), each step scored by a metric on your Quality page. [config.json](config.json) is the Process config and its maps file in one. It is Bastion's [process starter](https://github.com/SoulCraft-Org/bastion/blob/main/templates/process/README.md) cut to the maps a site repo can score cleanly out of the box.
 
 ```mermaid
 flowchart LR
   S[config.json] -->|copy, set placeholders| C[quality/process/config.json]
   Q[quality/config.json<br/>the quality starter] -->|metric ids| C
-  K[Lighthouse pack<br/>pinned in quality/config.json] -->|media, stage, reveal, open| C
   C --> A[actions/pages<br/>pages: process quality] --> P[Your Process page]
 ```
 
 | Step | Do |
 | --- | --- |
-| 1 | Set up the [quality starter](../quality/README.md) first: every step here reads one of its tabs, and its `packs` pin supplies the pack's maps |
+| 1 | Set up the [quality starter](../quality/README.md) first so every metric tab referenced here exists |
 | 2 | Copy `config.json` to `<your repo>/quality/process/config.json` |
 | 3 | Replace the placeholders below |
 | 4 | Push. Bastion's `pages.yml` draws both pages with built-in automatic failover across free pools and subsidized lanes (`ci-overflow.yml` and Pylon failover) |
@@ -31,12 +30,8 @@ flowchart LR
 | `delivery` | 5 | `pull-requests` | none |
 | `deploy` | 4 | `pages` | `wrangler-login`, or `platform: "pages"` |
 | `code` | 6 | `code`, `actions` | none |
-| `media` | 5 | `pages`, `pull-requests` | none |
-| `stage` | 6 | `pages`, `pull-requests`, `actions` | `wrangler-login` |
-| `reveal` | 6 | `pages`, `code` | none |
-| `open` | 5 | `pull-requests`, `issues`, `actions` | none |
 
-The first three are Bastion library maps (`delivery`, `deploy`, `code`); add custom workflow maps with `{ "use": "<id>" }` once configured ([Bastion pages/maps](https://github.com/SoulCraft-Org/bastion/blob/main/pages/maps/README.md)).
+These three are Bastion built-in library maps (`delivery`, `deploy`, `code`). Add custom workflow maps with `{ "use": "<id>" }` only alongside a SHA-pinned pack in `quality/config.json` ([Bastion pages/maps](https://github.com/SoulCraft-Org/bastion/blob/main/pages/maps/README.md)).
 
 ## Keys
 

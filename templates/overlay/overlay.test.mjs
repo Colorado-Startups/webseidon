@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { imageKind, isDeploy, Refused, resolveOverlay } from './overlay.mjs';
+import { defaultFetchR2, imageKind, isDeploy, Refused, resolveOverlay } from './overlay.mjs';
 
 function withRepo(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'site-overlay-'));
@@ -102,4 +102,40 @@ test('resolveOverlay rejects archive markers in foreign CI repos and symlinks', 
     symlinkSync(secret, join(root, 'data/private/records.yaml'));
     assert.throws(() => resolveOverlay({ root, env: { SITE_OVERLAY_FIXTURES: '1' } }), Refused);
   });
+});
+
+test('resolveOverlay preserves previous data on invalid media and rejects overlapping dirs', () => {
+  withRepo((root, pngBytes) => {
+    const good = JSON.stringify({
+      data: '- id: live\n  name: Existing Good Entry\n',
+      media: { 'keep.png': pngBytes.toString('base64') },
+    });
+    resolveOverlay({ root, env: { WORKERS_CI: '1' }, fetchObject: () => good });
+
+    const rejected = JSON.stringify({
+      data: '- id: overwritten\n',
+      media: { 'broken.jpg': Buffer.from('not-jpeg').toString('base64') },
+    });
+    assert.throws(() => resolveOverlay({ root, env: { WORKERS_CI: '1' }, fetchObject: () => rejected }), Refused);
+    assert.ok(readFileSync(join(root, 'data/private/records.yaml'), 'utf8').includes('Existing Good Entry'));
+    assert.ok(existsSync(join(root, 'site/src/assets/private/keep.png')));
+
+    assert.throws(
+      () => resolveOverlay({ root, env: { SITE_OVERLAY_FIXTURES: '1', SITE_OVERLAY_MEDIA_DIR: 'data/private' } }),
+      Refused,
+    );
+  });
+});
+
+test('defaultFetchR2 streams objects > 1 MiB to file without stdout truncation', () => {
+  const big = JSON.stringify({ data: 'ok\n'.repeat(400_000), media: {} });
+  assert.ok(big.length > 1_100_000);
+  const out = defaultFetchR2('site-private/overlay.json', {
+    runWrangler: (_ref, outFile) => writeFileSync(outFile, big, 'utf8'),
+  });
+  assert.equal(out.length, big.length);
+  assert.throws(
+    () => defaultFetchR2('site-private/overlay.json', { maxBytes: 1024, runWrangler: (_ref, outFile) => writeFileSync(outFile, big, 'utf8') }),
+    Refused,
+  );
 });

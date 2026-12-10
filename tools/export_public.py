@@ -125,17 +125,31 @@ def findings(path, data, rules):
     return found
 
 
+def _redact_path(path, rules):
+    """Mask sensitive path substrings and return (masked_path, findings_list)."""
+    masked = path
+    found = []
+    for r in rules["refuse"]:
+        hits = [m for m in re.finditer(r["pattern"], path)
+                if not (r["id"] == "email" and m.group(1).lower() in rules["allow_email_domains"])]
+        if hits:
+            masked = re.sub(r["pattern"], "<" + r["id"] + ">", masked)
+            found.append(f"{masked}: {r['id']} in its path ({r['why']})")
+    return masked, found
+
+
 def _scan_entries(src, entries, rules):
-    """Collect allowed file blobs and return (blobs, findings)."""
+    """Collect allowed file blobs and return (blobs, findings) without leaking sensitive filenames."""
     blobs, bad = {}, []
     for mode, p in entries:
-        bad += path_findings(p, rules)
+        masked, p_bad = _redact_path(p, rules)
+        bad += p_bad
         why = kind(src, mode, p)
         if why:
-            bad.append(f"{p}: {why}, never copied")
+            bad.append(f"{masked}: {why}, never copied")
             continue
         blobs[p] = (src / p).read_bytes()
-        bad += findings(p, blobs[p], rules)
+        bad += findings(masked, blobs[p], rules)
     return blobs, bad
 
 
@@ -179,7 +193,7 @@ def _seed_test_repo(tmp, mail, key):
     exif_chunk = b"EXIF" + struct.pack("<I", 6) + b"Exif\x00\x00"
     vp8_chunk = b"VP8 " + struct.pack("<I", 4) + b"\xff\x00\x00\x00"
     bad_webp = b"RIFF" + struct.pack("<I", 4 + len(vp8_chunk) + len(exif_chunk)) + b"WEBP" + vp8_chunk + exif_chunk
-    blobs = {"public/logo.png": logo, "public/brochure.pdf": b"%PDF-1.7\n\xff\xfe", "public/exif.webp": bad_webp}
+    blobs = {"public/logo.png": logo, "public/brochure.pdf": b"%PDF-1.7\n\xff\xfe", "public/exif.webp": bad_webp, f"src/team/{mail}.pdf": b"%PDF-1.7\n\xff\xfe"}
     for p, text in texts.items():
         (site / p).parent.mkdir(parents=True, exist_ok=True)
         (site / p).write_text(text, encoding="utf-8")
@@ -197,7 +211,7 @@ def _seed_test_repo(tmp, mail, key):
 
 def _check_clean_copy(site, out, allow, rules, logo, mail, git):
     """Remove refusing files and verify clean export + non-empty target refusal."""
-    for p in ("src/config.js", "src/contact.md", "src/notes.md", "src/link.md", f"src/team/{mail}.md", "public/brochure.pdf", "public/exif.webp"):
+    for p in ("src/config.js", "src/contact.md", "src/notes.md", "src/link.md", f"src/team/{mail}.md", f"src/team/{mail}.pdf", "public/brochure.pdf", "public/exif.webp"):
         subprocess.run(git + ["-C", str(site), "rm", "-q", p], check=True)
     subprocess.run(git + ["-C", str(site), "commit", "-q", "-m", "clean"], check=True)
     code2, _ = export(site, out, allow, rules)

@@ -100,6 +100,25 @@ test('buildMcpSnippet targets Streamable HTTP /mcp with client-specific shape an
   const claude = buildMcpSnippet('https://demo.workers.dev', 'claude');
   assert.equal(claude.config.mcpServers.webseidon.url, 'https://demo.workers.dev/mcp');
 
+  const cursor = buildMcpSnippet('https://demo.workers.dev', 'cursor');
+  assert.equal(cursor.config.mcpServers.webseidon.url, 'https://demo.workers.dev/mcp');
+
+  const opencode = buildMcpSnippet('https://demo.workers.dev', 'opencode');
+  assert.equal(opencode.config.mcp.webseidon.type, 'remote');
+  assert.equal(opencode.config.mcp.webseidon.url, 'https://demo.workers.dev/mcp');
+
+  const zed = buildMcpSnippet('https://demo.workers.dev', 'zed');
+  assert.equal(zed.config.context_servers.webseidon.url, 'https://demo.workers.dev/mcp');
+
+  const goose = buildMcpSnippet('https://demo.workers.dev', 'goose');
+  assert.equal(goose.format, 'yaml');
+  assert.equal(goose.config.extensions.webseidon.type, 'streamable_http');
+  assert.equal(goose.config.extensions.webseidon.uri, 'https://demo.workers.dev/mcp');
+  assert.match(goose.configText, /type: streamable_http/);
+
+  const antigravity = buildMcpSnippet('https://demo.workers.dev', 'antigravity');
+  assert.equal(antigravity.config.mcpServers.webseidon.serverUrl, 'https://demo.workers.dev/mcp');
+
   const t0 = performance.now();
   for (let i = 0; i < 100; i++) evaluateHarbor({ clearedBosses: ['siren-secrets', 'hydra-bloat'] });
   const elapsedMs = (performance.now() - t0) / 100;

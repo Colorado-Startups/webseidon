@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * overlay.mjs: public-fixture vs deploy-only private-data resolver for site builds.
- * Never falls back to fixtures on deploy; refuses symlinks and path escapes.
+ * Validates all destinations and payloads before modifying live build paths; refuses symlinks and path escapes.
  */
 import { execFileSync } from 'node:child_process';
 import {
@@ -9,16 +9,22 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MEDIA_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(webp|png|jpg)$/;
 const OBJECT_REF = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const MAX_R2_OVERLAY_BYTES = 16 * 1024 * 1024;
 
 export class Refused extends Error {}
 
@@ -37,10 +43,14 @@ export function imageKind(bytes) {
   return null;
 }
 
+function isSameOrAncestor(parent, child) {
+  return child === parent || child.startsWith(`${parent}${path.sep}`);
+}
+
 function assertInsideRoot(repoRoot, relPath) {
   const realRoot = realpathSync(repoRoot);
   const full = path.resolve(realRoot, relPath);
-  if (full !== realRoot && !full.startsWith(`${realRoot}${path.sep}`)) {
+  if (!isSameOrAncestor(realRoot, full)) {
     throw new Refused(`Path escapes repository root: ${relPath}`);
   }
   const parts = path.relative(realRoot, full).split(path.sep).filter(Boolean);
@@ -54,25 +64,84 @@ function assertInsideRoot(repoRoot, relPath) {
   return full;
 }
 
-function writeCleanMedia(mediaDest, mediaMap) {
-  rmSync(mediaDest, { recursive: true, force: true });
-  mkdirSync(mediaDest, { recursive: true });
-  for (const [name, b64] of Object.entries(mediaMap ?? {})) {
-    if (!MEDIA_NAME.test(name)) throw new Refused(`Invalid media filename: ${name}`);
-    const raw = Buffer.from(String(b64), 'base64');
-    if (!imageKind(raw)) throw new Refused(`Invalid image header for ${name}`);
-    writeFileSync(path.join(mediaDest, name), raw);
+function assertDedicatedMediaDir(realRoot, mediaDest, protectedPaths) {
+  if (mediaDest === realRoot) {
+    throw new Refused('Media directory cannot be the repository root');
+  }
+  for (const [label, target] of protectedPaths) {
+    if (isSameOrAncestor(mediaDest, target) || isSameOrAncestor(target, mediaDest)) {
+      throw new Refused(`Media directory must be dedicated and cannot overlap ${label}`);
+    }
   }
 }
 
-function defaultFetchR2(objectRef) {
-  return execFileSync('npx', ['wrangler', 'r2', 'object', 'get', objectRef, '--remote', '--pipe'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+export function defaultFetchR2(objectRef, { maxBytes = MAX_R2_OVERLAY_BYTES, runWrangler } = {}) {
+  const workDir = mkdtempSync(path.join(tmpdir(), 'overlay-r2-'));
+  const outFile = path.join(workDir, 'overlay.json');
+  try {
+    if (runWrangler) {
+      runWrangler(objectRef, outFile);
+    } else {
+      execFileSync('npx', ['wrangler', 'r2', 'object', 'get', objectRef, '--remote', '--file', outFile], {
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+    }
+    if (!existsSync(outFile)) throw new Refused(`R2 download produced no file for ${objectRef}`);
+    const size = statSync(outFile).size;
+    if (size > maxBytes) {
+      throw new Refused(`Overlay payload exceeds ${maxBytes} byte limit (${size} bytes)`);
+    }
+    return readFileSync(outFile, 'utf8');
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
 }
 
-function applyPayload(dataDest, mediaDest, payloadText) {
+function validateMediaEntries(entries) {
+  const staged = [];
+  for (const [name, rawBytes] of entries) {
+    if (!MEDIA_NAME.test(name)) throw new Refused(`Invalid media filename: ${name}`);
+    const raw = Buffer.isBuffer(rawBytes) ? rawBytes : Buffer.from(String(rawBytes), 'base64');
+    if (!imageKind(raw)) throw new Refused(`Invalid image header for ${name}`);
+    staged.push([name, raw]);
+  }
+  return staged;
+}
+
+function commitValidatedOverlay({ dataText, mediaEntries, dataDest, mediaDest, sourceMarkerDest, sourceName }) {
+  const mediaParent = path.dirname(mediaDest);
+  mkdirSync(mediaParent, { recursive: true });
+  const stageDir = mkdtempSync(path.join(mediaParent, '.overlay-stage-'));
+  const backupDir = `${mediaDest}.overlay-backup-${process.pid}`;
+  let swapped = false;
+  try {
+    for (const [name, raw] of mediaEntries) {
+      writeFileSync(path.join(stageDir, name), raw);
+    }
+    rmSync(backupDir, { recursive: true, force: true });
+    if (existsSync(mediaDest)) {
+      renameSync(mediaDest, backupDir);
+    }
+    renameSync(stageDir, mediaDest);
+    swapped = true;
+
+    mkdirSync(path.dirname(dataDest), { recursive: true });
+    writeFileSync(dataDest, dataText, 'utf8');
+    mkdirSync(path.dirname(sourceMarkerDest), { recursive: true });
+    writeFileSync(sourceMarkerDest, `${sourceName}\n`, 'utf8');
+    rmSync(backupDir, { recursive: true, force: true });
+  } catch (err) {
+    if (swapped) {
+      rmSync(mediaDest, { recursive: true, force: true });
+      if (existsSync(backupDir)) renameSync(backupDir, mediaDest);
+    }
+    throw err;
+  } finally {
+    rmSync(stageDir, { recursive: true, force: true });
+  }
+}
+
+function parsePayload(payloadText) {
   let payload;
   try {
     payload = JSON.parse(payloadText);
@@ -82,29 +151,28 @@ function applyPayload(dataDest, mediaDest, payloadText) {
   if (!payload || typeof payload.data !== 'string' || !payload.data.trim()) {
     throw new Refused('Overlay payload missing non-empty "data" string');
   }
-  mkdirSync(path.dirname(dataDest), { recursive: true });
-  writeFileSync(dataDest, payload.data, 'utf8');
-  writeCleanMedia(mediaDest, payload.media ?? {});
+  const mediaEntries = validateMediaEntries(Object.entries(payload.media ?? {}));
+  return { dataText: payload.data, mediaEntries };
 }
 
-function copyFixtures(fixturesSrc, dataDest, mediaDest, dataFilename) {
+function readValidatedFixtures(fixturesSrc, dataFilename) {
   const srcData = path.join(fixturesSrc, dataFilename);
   if (!existsSync(srcData)) throw new Refused(`Missing fixture data file: ${srcData}`);
-  mkdirSync(path.dirname(dataDest), { recursive: true });
-  copyFileSync(srcData, dataDest);
-  rmSync(mediaDest, { recursive: true, force: true });
-  mkdirSync(mediaDest, { recursive: true });
+  const dataText = readFileSync(srcData, 'utf8');
+  const rawEntries = [];
   const srcMediaDir = path.join(fixturesSrc, 'media');
   if (existsSync(srcMediaDir)) {
     for (const name of readdirSync(srcMediaDir)) {
       if (!MEDIA_NAME.test(name)) continue;
-      copyFileSync(path.join(srcMediaDir, name), path.join(mediaDest, name));
+      rawEntries.push([name, readFileSync(path.join(srcMediaDir, name))]);
     }
   }
+  return { dataText, mediaEntries: validateMediaEntries(rawEntries) };
 }
 
 /** Resolve either private R2 data or synthetic fixtures into target build paths. */
 export function resolveOverlay({ root = process.cwd(), env = process.env, fetchObject = defaultFetchR2 } = {}) {
+  const realRoot = realpathSync(root);
   const dataRel = env.SITE_OVERLAY_DATA_PATH || 'data/private/records.yaml';
   const mediaRel = env.SITE_OVERLAY_MEDIA_DIR || 'site/src/assets/private';
   const fixturesRel = env.SITE_OVERLAY_FIXTURES_DIR || 'data/fixtures/private';
@@ -113,11 +181,18 @@ export function resolveOverlay({ root = process.cwd(), env = process.env, fetchO
   const objectRef = env.SITE_OVERLAY_R2 || 'site-private/overlay.json';
   const archiveRepo = env.SITE_OVERLAY_ARCHIVE_REPO || '';
 
-  const markerFull = assertInsideRoot(root, markerRel);
-  const dataDest = assertInsideRoot(root, dataRel);
-  const mediaDest = assertInsideRoot(root, mediaRel);
-  const fixturesSrc = assertInsideRoot(root, fixturesRel);
-  const sourceMarkerDest = assertInsideRoot(root, sourceMarkerRel);
+  const markerFull = assertInsideRoot(realRoot, markerRel);
+  const dataDest = assertInsideRoot(realRoot, dataRel);
+  const mediaDest = assertInsideRoot(realRoot, mediaRel);
+  const fixturesSrc = assertInsideRoot(realRoot, fixturesRel);
+  const sourceMarkerDest = assertInsideRoot(realRoot, sourceMarkerRel);
+
+  assertDedicatedMediaDir(realRoot, mediaDest, [
+    ['records file', dataDest],
+    ['source marker', sourceMarkerDest],
+    ['archive marker', markerFull],
+    ['fixtures dir', fixturesSrc],
+  ]);
 
   const hasArchiveMarker = existsSync(markerFull);
   if (hasArchiveMarker && env.GITHUB_ACTIONS === 'true' && archiveRepo && env.GITHUB_REPOSITORY !== archiveRepo) {
@@ -130,10 +205,9 @@ export function resolveOverlay({ root = process.cwd(), env = process.env, fetchO
 
   if (isDeploy(env)) {
     if (!OBJECT_REF.test(objectRef)) throw new Refused(`Invalid R2 object ref: ${objectRef}`);
-    mkdirSync(path.dirname(sourceMarkerDest), { recursive: true });
-    writeFileSync(sourceMarkerDest, 'r2\n', 'utf8');
     const raw = fetchObject(objectRef);
-    applyPayload(dataDest, mediaDest, raw);
+    const { dataText, mediaEntries } = parsePayload(raw);
+    commitValidatedOverlay({ dataText, mediaEntries, dataDest, mediaDest, sourceMarkerDest, sourceName: 'r2' });
     return { source: 'r2', dataPath: dataRel };
   }
 
@@ -143,9 +217,8 @@ export function resolveOverlay({ root = process.cwd(), env = process.env, fetchO
 
   const useFixtures = env.SITE_OVERLAY_FIXTURES === '1' || env.GITHUB_ACTIONS === 'true';
   if (useFixtures) {
-    mkdirSync(path.dirname(sourceMarkerDest), { recursive: true });
-    writeFileSync(sourceMarkerDest, 'fixtures\n', 'utf8');
-    copyFixtures(fixturesSrc, dataDest, mediaDest, path.basename(dataRel));
+    const { dataText, mediaEntries } = readValidatedFixtures(fixturesSrc, path.basename(dataRel));
+    commitValidatedOverlay({ dataText, mediaEntries, dataDest, mediaDest, sourceMarkerDest, sourceName: 'fixtures' });
     return { source: 'fixtures', dataPath: dataRel };
   }
 

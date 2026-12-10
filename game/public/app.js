@@ -241,7 +241,10 @@ if (typeof document !== 'undefined') {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     initialPaused = stored === 'paused' || (stored === null && reduce);
   } catch {}
-  const state = { ...DEFAULT_HARBOR_STATE, mode: 'trident', angle: 0.4, pitch: -0.14, paused: initialPaused };
+  const liveOrigin = typeof location === 'object' && (location.protocol === 'https:' || (location.protocol === 'http:' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost')))
+    ? location.origin
+    : DEFAULT_HARBOR_STATE.workersUrl;
+  const state = { ...DEFAULT_HARBOR_STATE, workersUrl: liveOrigin, mode: 'trident', angle: 0.4, pitch: -0.14, paused: initialPaused };
   const canvas = document.getElementById('stageCanvas');
   const canvas2d = document.getElementById('stage2dCanvas');
   const motionBtn = document.getElementById('motionToggle');

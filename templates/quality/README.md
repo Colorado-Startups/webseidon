@@ -43,4 +43,4 @@ A metric whose token is missing reads not measured, never 0, so every tab here i
 | `deploy.waiting_merges` | `platform: "pages"` for GitHub Pages; a Worker sets `worker_dir` instead |
 | `tests.e2e_routes` | Where the unit and browser tests live, and where each page's source lives |
 
-Each entry's `comment` says what to change. Bastion merges these params key by key over its own ([CONFIG.md](https://github.com/Colorado-Startups/bastion/blob/main/quality/CONFIG.md)).
+Each entry's `comment` says what to change. Bastion merges these params key by key over its own ([CONFIG.md](https://github.com/SoulCraft-Org/bastion/blob/main/quality/CONFIG.md)).

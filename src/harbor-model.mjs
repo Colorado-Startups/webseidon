@@ -146,11 +146,64 @@ export function buildMcpSnippet(workersUrl, clientId) {
   if (client.id === 'vscode') {
     return {
       configPath: client.mcpConfigPath,
+      format: 'json',
       config: { servers: { webseidon: { type: 'http', url: endpoint } } },
+    };
+  }
+  if (client.id === 'opencode') {
+    return {
+      configPath: client.mcpConfigPath,
+      format: 'json',
+      config: {
+        $schema: 'https://opencode.ai/config.json',
+        mcp: { webseidon: { type: 'remote', url: endpoint, enabled: true } },
+      },
+    };
+  }
+  if (client.id === 'zed') {
+    return {
+      configPath: client.mcpConfigPath,
+      format: 'json',
+      config: { context_servers: { webseidon: { url: endpoint } } },
+    };
+  }
+  if (client.id === 'goose') {
+    const config = {
+      extensions: {
+        webseidon: {
+          name: 'Webseidon Harbor',
+          type: 'streamable_http',
+          uri: endpoint,
+          enabled: true,
+          timeout: 300,
+        },
+      },
+    };
+    return {
+      configPath: client.mcpConfigPath,
+      format: 'yaml',
+      config,
+      configText: [
+        'extensions:',
+        '  webseidon:',
+        '    name: Webseidon Harbor',
+        '    type: streamable_http',
+        `    uri: ${endpoint}`,
+        '    enabled: true',
+        '    timeout: 300',
+      ].join('\n'),
+    };
+  }
+  if (client.id === 'antigravity') {
+    return {
+      configPath: client.mcpConfigPath,
+      format: 'json',
+      config: { mcpServers: { webseidon: { serverUrl: endpoint } } },
     };
   }
   return {
     configPath: client.mcpConfigPath,
+    format: 'json',
     config: { mcpServers: { webseidon: { type: 'http', url: endpoint } } },
   };
 }

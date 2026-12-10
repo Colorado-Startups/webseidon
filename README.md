@@ -49,7 +49,7 @@ flowchart LR
 /plugin marketplace add Colorado-Startups/webseidon
 /plugin install webseidon@webseidon
 
-# Or install skills and scaffold templates across Antigravity, Claude Desktop, OpenCode, Zed, Goose, Ollama
+# Or install skills via install.mjs; pair /mcp across Antigravity, Claude Desktop, VS Code, Cursor, OpenCode, Zed, Goose
 node tools/install.mjs --dry-run
 
 # Run unit, Harbor, starter MCP, and security gates

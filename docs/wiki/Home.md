@@ -17,6 +17,14 @@ flowchart LR
   CF --> GAME["3D Harbor HUD & 5 Boss Audits"]
 ```
 
+## Live Surfaces
+
+| Surface | Status | Link |
+|---|---|---|
+| **3D Harbor Game (`webseidon-game`)** | Live (`HTTP 200`, `deploy-game.yml`) | [`webseidon-game.coloradostartups.workers.dev`](https://webseidon-game.coloradostartups.workers.dev) |
+| **Quality & Process Telemetry** | Live (`pages.yml`) | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
+| **Project Board #28** | Ordered (`#13` Done) | [`orgs/Colorado-Startups/projects/28`](https://github.com/orgs/Colorado-Startups/projects/28) |
+
 ## Wiki Map
 
 | Page | Covers |
@@ -30,18 +38,16 @@ flowchart LR
 
 ## Next-Session Pickup Sequence
 
+`#13` (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` deploy secrets) is closed and live on `https://webseidon-game.coloradostartups.workers.dev`. Pick up in strict priority order on [Project Board #28](https://github.com/orgs/Colorado-Startups/projects/28):
+
 ```mermaid
 flowchart LR
-  S1["1. #13 Add CF deploy secrets"] --> S2["2. #4 Live metrics in Boss Audit 4"]
-  S2 --> S3["3. #5 Workers Preview URL MCP tool"]
-  S3 --> S4["4. #6 Publish create CLI + Harbor export"]
+  S1["1. #4 (P2) Live Boss Audit 4 Metrics"] --> S2["2. #5 (P2) Workers Preview URL /mcp Tool"]
+  S2 --> S3["3. #6 (P3) Publish Create CLI + Harbor Export"]
 ```
 
-| Order | Issue | Unblocked? | Focus for Next Session |
-| :--- | :--- | :--- | :--- |
-| 1 | [`#13`](https://github.com/Colorado-Startups/webseidon/issues/13) | Needs Owner | Add `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` secrets so `deploy-game.yml` publishes `webseidon-game` |
-| 2 | [`#4`](https://github.com/Colorado-Startups/webseidon/issues/4) | Ready | Pull live Lighthouse + Cloudflare Web Analytics telemetry into Boss Audit 4 |
-| 3 | [`#5`](https://github.com/Colorado-Startups/webseidon/issues/5) | Ready | Add Workers Preview URL tool to `/mcp` for pre-merge AI visual verification |
-| 4 | [`#6`](https://github.com/Colorado-Startups/webseidon/issues/6) | Ready | Publish `@coloradostartups/webseidon` create CLI + `.webseidon/harbor.json` exporter |
-
-Live [Quality & Process telemetry](https://colorado-startups.github.io/webseidon/) is published via `pages.yml` and tracked on [Webseidon Project Board #28](https://github.com/orgs/Colorado-Startups/projects/28).
+| Order | Issue | Priority | Unblocked? | Focus for Next Session |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | [`#4`](https://github.com/Colorado-Startups/webseidon/issues/4) | `P2` | Ready | Pull live Lighthouse + Cloudflare Web Analytics telemetry into Boss Audit 4 |
+| 2 | [`#5`](https://github.com/Colorado-Startups/webseidon/issues/5) | `P2` | Ready | Add Workers Preview URL tool to `/mcp` for pre-merge AI visual verification |
+| 3 | [`#6`](https://github.com/Colorado-Startups/webseidon/issues/6) | `P3` | Ready | Publish `@coloradostartups/webseidon` create CLI + `.webseidon/harbor.json` exporter |

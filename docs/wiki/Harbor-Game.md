@@ -1,6 +1,6 @@
 # Harbor Game (`5-Node Setup Voyage` & `Citadel of the Tides`)
 
-Webseidon turns launching and hardening a production Cloudflare website into a fast, zero-fluff harbor progression loop (`src/harbor-model.mjs`).
+Webseidon turns launching and hardening a production Cloudflare website into a fast, zero-fluff harbor progression loop (`src/harbor-model.mjs`), live at [webseidon-game.coloradostartups.workers.dev](https://webseidon-game.coloradostartups.workers.dev).
 
 ## Loop & Tiers
 

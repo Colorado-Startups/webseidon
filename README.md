@@ -1,6 +1,7 @@
 # Webseidon (`web-SY-dun`)
 
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-005DE0.svg)](LICENSE)
+[![Live Harbor Game](https://img.shields.io/badge/Live%20Game-webseidon--game.workers.dev-005DE0.svg)](https://webseidon-game.coloradostartups.workers.dev)
 [![Cloudflare Free Edge](https://img.shields.io/badge/Cloudflare-%240%20Workers%20%2B%20Assets-001970.svg)](docs/wiki/Cloudflare-Edge.md)
 [![Brand Navy Gate](https://img.shields.io/badge/Brand%20Floor-%23001970%20Light%20Only-C3002F.svg)](templates/design/DESIGN.md)
 
@@ -65,7 +66,7 @@ bash tests/engine.sh
 |---|---|---|
 | Architecture & Spec | Nine skills, `starter/`, `/mcp` Worker, Harbor game, CI & fixture gates | [docs/SPEC.md](docs/SPEC.md) |
 | Threat Model | Python `-I` sandboxes, hook guards, scoped Workers, SHA-pinned workflows | [THREAT-MODEL.md](THREAT-MODEL.md) |
-| 3D Harbor Game | Interactive 5-Node Voyage, Boss Audits, `webseidon.glb` viewer | [game/README.md](game/README.md) |
+| 3D Harbor Game | Interactive 5-Node Voyage, Boss Audits, `webseidon.glb` viewer | [game/README.md](game/README.md) · [webseidon-game.coloradostartups.workers.dev](https://webseidon-game.coloradostartups.workers.dev) |
 | Starters Index | Design tokens, page roles, PR form, CSP, hooks, Playwright & Quality starters | [templates/README.md](templates/README.md) |
 | Token & Style Starter | Light-only Brand Navy floor (`#001970`), typography scale, motion cap | [templates/design/README.md](templates/design/README.md) |
 | Playwright Specs | Budget, same-origin, pausable motion, and words lint suites | [templates/tests/README.md](templates/tests/README.md) |

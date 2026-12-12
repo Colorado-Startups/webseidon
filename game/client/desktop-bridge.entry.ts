@@ -1,5 +1,4 @@
 import {
-  VOYAGE_NODES,
   exportHarborSnapshot,
 } from '../public/quests.js';
 
@@ -204,7 +203,6 @@ export async function initDesktopBridge(opts: {
     nameIn.oninput = () => {
       state.siteName = nameIn.value;
       refresh();
-      void persist();
     };
   }
 
@@ -271,7 +269,7 @@ export async function initDesktopBridge(opts: {
         state.telemetry = {};
         attachedOrLiveUrl = url;
         state.workersUrl = url;
-        state.completedNodes = VOYAGE_NODES.map((n) => n.id);
+        state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-cloudflare', 'node-live'])];
         const attachIn = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
         if (attachIn) attachIn.value = url;
         refresh();
@@ -321,7 +319,7 @@ export async function initDesktopBridge(opts: {
                 if (orgSel.value === '__unavailable__') return;
                 state.githubOwner = orgSel.value;
                 state.githubMode = orgSel.value ? 'organization' : 'personal';
-                void persist();
+                refresh();
               };
               orgLbl.hidden = false;
             }
@@ -372,16 +370,30 @@ export async function initDesktopBridge(opts: {
   if (auditBtn) {
     auditBtn.onclick = async () => {
       try {
-        const res = await tauri.invoke<AuditFetchResult>('audit_fetch_https', { url: attachedOrLiveUrl ?? state.workersUrl });
+        const target = attachedOrLiveUrl ?? state.workersUrl;
+        const origin = new URL(target).origin;
+        const res = await tauri.invoke<AuditFetchResult>('audit_fetch_https', { url: target });
+        if (res.status < 200 || res.status >= 300) {
+          setStatus(`Live audit failed on ${target} (HTTP ${res.status}); telemetry unchanged.`);
+          return;
+        }
+        let hasLlmsTxt = false;
+        try {
+          const llms = await tauri.invoke<AuditFetchResult>('audit_fetch_https', { url: `${origin}/llms.txt` });
+          const lower = llms.bodyPrefix.trimStart().toLowerCase();
+          hasLlmsTxt = llms.status >= 200 && llms.status < 300 && Boolean(lower) && !lower.startsWith('<!doctype') && !lower.startsWith('<html');
+        } catch {
+          hasLlmsTxt = false;
+        }
         state.telemetry = {
           ...(state.telemetry ?? {}),
           hasCspHeaders: res.hasCspHeaders,
-          hasLlmsTxt: res.bodyPrefix.includes('llms.txt'),
+          hasLlmsTxt,
           measuredAtIso: new Date().toISOString(),
         };
         refresh();
         await persist();
-        setStatus(`Audit HTTP ${res.status} (CSP=${res.hasCspHeaders ? 'present' : 'missing'}, ${res.bodyBytes} B)`);
+        setStatus(`Audit HTTP ${res.status} (CSP=${res.hasCspHeaders ? 'present' : 'missing'}, llms.txt=${hasLlmsTxt ? 'live' : 'missing'})`);
       } catch (e) {
         setStatus(formatErr(e));
       }

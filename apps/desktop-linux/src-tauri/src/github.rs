@@ -68,11 +68,21 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str) ->
         workers_url.trim_end_matches('/')
     );
 
-    let deploy_yml = "name: deploy\non:\n  push:\n    branches: [main]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - run: echo \"Static build ready\"\n".to_owned();
+    let index_html = format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>{}</title>\n</head>\n<body>\n  <main>\n    <h1>{}</h1>\n    <p>Scaffolded by Webseidon for Cloudflare Free Workers with Remote /mcp.</p>\n  </main>\n</body>\n</html>\n",
+        repo_name,
+        repo_name
+    );
+    let headers = "/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'\n";
+    let worker_mjs = crate::build_starter_worker_js(repo_name);
+    let deploy_yml = "name: deploy\non:\n  push:\n    branches: [main]\n  pull_request:\npermissions:\n  contents: read\nconcurrency:\n  group: deploy-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0\n        with:\n          wranglerVersion: \"4.169.0\"\n          command: deploy --dry-run\n".to_owned();
 
     vec![
         (String::from(".webseidon/harbor.json"), serde_json::to_string_pretty(&harbor).unwrap() + "\n"),
         (String::from("wrangler.jsonc"), wrangler),
+        (String::from("src/worker.mjs"), worker_mjs),
+        (String::from("dist/index.html"), index_html),
+        (String::from("dist/_headers"), headers),
         (String::from(".github/copilot-instructions.md"), copilot_md),
         (String::from(".github/workflows/deploy.yml"), deploy_yml),
     ]
@@ -122,15 +132,24 @@ pub async fn poll_device_token(http: &reqwest::Client, oauth_base: &str, client_
 }
 
 pub async fn list_orgs(http: &reqwest::Client, api_base: &str, gh_token: &str) -> Result<Vec<OrgEntry>, String> {
-    let resp = http.get(format!("{api_base}/user/orgs"))
-        .bearer_auth(gh_token)
-        .header("user-agent", "webseidon-desktop/1.0.0")
-        .header("accept", "application/vnd.github+json")
-        .send().await.map_err(|e| e.without_url().to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("GitHub org lookup returned HTTP {}", resp.status().as_u16()));
+    let mut all = Vec::new();
+    for page in 1..=20 {
+        let resp = http.get(format!("{api_base}/user/orgs?per_page=100&page={page}"))
+            .bearer_auth(gh_token)
+            .header("user-agent", "webseidon-desktop/1.0.0")
+            .header("accept", "application/vnd.github+json")
+            .send().await.map_err(|e| e.without_url().to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("GitHub org lookup returned HTTP {}", resp.status().as_u16()));
+        }
+        let batch = resp.json::<Vec<OrgEntry>>().await.map_err(|e| e.to_string())?;
+        let full_page = batch.len() == 100;
+        all.extend(batch);
+        if !full_page {
+            break;
+        }
     }
-    resp.json::<Vec<OrgEntry>>().await.map_err(|e| e.to_string())
+    Ok(all)
 }
 
 pub async fn create_and_seed_repo(
@@ -260,6 +279,11 @@ mod tests {
             let orgs = list_orgs(&http, &format!("http://127.0.0.1:{port}"), "tok").await.unwrap();
             assert_eq!(orgs.len(), 1);
             assert_eq!(orgs[0].login, "colorado-startups");
+
+            let seed = build_seed_files("my-harbor", "startup", "https://my-harbor.workers.dev");
+            assert!(seed.iter().any(|(p, _)| p == "src/worker.mjs"));
+            assert!(seed.iter().any(|(p, _)| p == "dist/index.html"));
+            assert!(seed.iter().any(|(p, _)| p == "wrangler.jsonc"));
         });
     }
 }

@@ -6,14 +6,18 @@ const tauri = (globalThis as { __TAURI__?: { core?: TauriCore } }).__TAURI__?.co
 
 window.addEventListener('DOMContentLoaded', async () => {
   const out = document.getElementById('payloadOut');
-  const approveBtn = document.getElementById('approveBtn');
-  const cancelBtn = document.getElementById('cancelBtn');
+  const approveBtn = document.getElementById('approveBtn') as HTMLButtonElement | null;
+  const cancelBtn = document.getElementById('cancelBtn') as HTMLButtonElement | null;
+  if (approveBtn) approveBtn.disabled = true;
   if (tauri) {
-    if (approveBtn) approveBtn.onclick = () => void tauri.invoke('approve_answer', { approved: true });
     if (cancelBtn) cancelBtn.onclick = () => void tauri.invoke('approve_answer', { approved: false });
     if (out) {
       try {
         out.textContent = await tauri.invoke<string>('approve_ready');
+        if (approveBtn) {
+          approveBtn.disabled = false;
+          approveBtn.onclick = () => void tauri.invoke('approve_answer', { approved: true });
+        }
       } catch (err) {
         out.textContent = `Could not load deploy summary (${err instanceof Error ? err.message : String(err)}).`;
       }

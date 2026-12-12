@@ -36,9 +36,11 @@ test('apps/desktop-linux configures Apache-2.0 Tauri 2 build, bidirectional ACLs
   assert.ok(existsSync(join(ROOT, 'game/public/desktop-bridge.js')));
 
   const approveJs = readFileSync(join(ROOT, 'game/public/approve.js'), 'utf8');
+  assert.ok(approveJs.includes('.disabled=!0') || approveJs.includes('.disabled=true'), 'approveBtn must start disabled until approve_ready resolves');
   const cancelIdx = approveJs.indexOf('approve_answer');
   const readyIdx = approveJs.indexOf('approve_ready');
-  assert.ok(cancelIdx > -1 && readyIdx > -1 && cancelIdx < readyIdx, 'approve handlers must attach before approve_ready');
+  const approveIdx = approveJs.lastIndexOf('approve_answer');
+  assert.ok(cancelIdx > -1 && readyIdx > -1 && cancelIdx < readyIdx && readyIdx < approveIdx, 'cancel must bind before approve_ready and approve only after');
 
   const libRs = readFileSync(join(TAURI_DIR, 'src/lib.rs'), 'utf8');
   assert.doesNotMatch(libRs, /prevent_close/);
@@ -88,4 +90,6 @@ test('desktop bridge resolves tauri://localhost to live Studio endpoint and enfo
   for (const cmd of ['harbor_state_load', 'harbor_state_save', 'cf_connect', 'cf_accounts', 'cf_deploy_site', 'gh_device_start', 'gh_device_poll', 'gh_orgs', 'gh_create_and_seed_repo', 'audit_fetch_https', 'save_download']) {
     assert.ok(bridgeJs.includes(cmd), `desktop-bridge.js missing Tauri command ${cmd}`);
   }
+  assert.ok(bridgeJs.includes('/llms.txt'), 'desktop-bridge.js live audit must probe /llms.txt directly');
+  assert.ok(bridgeJs.includes('status<200||') || bridgeJs.includes('status < 200'), 'desktop-bridge.js live audit must reject non-2xx responses');
 });

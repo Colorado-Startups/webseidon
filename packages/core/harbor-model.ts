@@ -260,7 +260,8 @@ export function normalizeState(raw: unknown = {}): NormalizedHarborState {
   const bosses = uniqueValid(src.clearedBosses, bossIds);
   const adventureSteps = uniqueValid(src.completedAdventureSteps, advStepIds);
 
-  const cleanName = sanitizeSiteSlug(src.siteName, DEFAULT_HARBOR_STATE.siteName);
+  const rawSiteName = typeof src.siteName === 'string' && src.siteName.trim() ? src.siteName : DEFAULT_HARBOR_STATE.siteName;
+  const cleanName = sanitizeSiteSlug(rawSiteName, DEFAULT_HARBOR_STATE.siteName);
 
   const githubMode = src.githubMode === 'organization' || src.githubMode === 'enterprise' ? src.githubMode : 'personal';
   const cloudflareMode = src.cloudflareMode === 'business' ? 'business' : 'personal';
@@ -437,7 +438,7 @@ export function exportHarborSnapshot(raw: unknown = {}) {
     expressMode: ev.state.expressMode,
     voyagePct: ev.voyagePct,
     completedNodes: ev.state.completedNodes,
-    clearedBosses: [...new Set(ev.bosses.filter((b) => b.cleared).map((b) => b.id))],
+    clearedBosses: ev.state.clearedBosses,
     completedAdventureSteps: ev.state.completedAdventureSteps,
     telemetry: ev.state.telemetry,
     hullShields: ev.hullShields,

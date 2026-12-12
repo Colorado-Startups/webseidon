@@ -13,8 +13,9 @@ const HEADER = '// GENERATED FROM packages/core/ via node packages/core/sync-tar
 
 export async function buildHarborModelBundle(): Promise<string> {
   const result = await esbuild.build({
-    entryPoints: [join(ROOT, 'packages/core/index.ts')],
+    entryPoints: [join(ROOT, 'packages/core/runtime-entry.ts')],
     bundle: true,
+    minify: true,
     format: 'esm',
     platform: 'neutral',
     target: 'es2022',

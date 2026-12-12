@@ -22,7 +22,7 @@ export const DESKTOP_CLIENTS: readonly DesktopClient[] = [
   { id: 'vscode', label: 'VS Code / Copilot', category: 'ide', mcpConfigPath: '.vscode/mcp.json', format: 'json', supportsLoopback: true },
   { id: 'claude', label: 'Claude Desktop / Code', category: 'desktop', mcpConfigPath: '.mcp.json', format: 'json', supportsLoopback: true },
   { id: 'grok', label: 'Grok Build / Cursor', category: 'ide', mcpConfigPath: '.cursor/mcp.json', format: 'json', supportsLoopback: true },
-  { id: 'devin', label: 'Devin Desktop / CLI', category: 'desktop', mcpConfigPath: '.devin/mcp.json', format: 'json', supportsLoopback: true },
+  { id: 'devin', label: 'Devin Desktop / CLI', category: 'desktop', mcpConfigPath: '.devin/mcp_config.json', format: 'json', supportsLoopback: true },
   { id: 'opencode', label: 'OpenCode', category: 'desktop', mcpConfigPath: 'opencode.json', format: 'json', supportsLoopback: true },
   { id: 'lmstudio', label: 'LM Studio', category: 'desktop', mcpConfigPath: 'mcp-configs/lmstudio/mcp.json', format: 'json', supportsLoopback: true },
   { id: 'antigravity', label: 'Antigravity', category: 'desktop', mcpConfigPath: 'mcp-configs/antigravity/mcp_config.json', format: 'json', supportsLoopback: true },
@@ -149,9 +149,12 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
 
   if (client.id === 'm365') {
     const config = {
-      $schema: 'https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.3/schema.json',
       name: 'Webseidon Harbor',
-      capabilities: [{ name: 'RemoteMcp', url: endpoint }],
+      version: '1.0.0',
+      description: 'Audit website structure, theme, SEO, AEO, and Cloudflare Free Edge over Remote /mcp.',
+      transport: 'streamable_http',
+      mcpEndpoint: endpoint,
+      actions: [{ id: 'webseidon', file: 'mcp-plugin.json' }],
     };
     return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
   }

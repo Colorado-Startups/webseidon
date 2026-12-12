@@ -18,6 +18,7 @@ import {
   buildSetupBundle,
   evaluateHarbor,
   exportHarborSnapshot,
+  normalizeState,
   parseHarborSnapshot,
   sanitizeWorkersUrl,
   toggleBossAudit,
@@ -94,6 +95,8 @@ test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty c
   assert.equal(nullCoerce.state.telemetry.initialJsGzipBytes, undefined);
   assert.equal(nullCoerce.state.telemetry.lighthouseScore, undefined);
   assert.equal(sanitizeWorkersUrl('bad-url', 'Bad Site!'), 'https://bad-site.workers.dev');
+  assert.equal(normalizeState({ siteName: false as unknown as string }).siteName, 'my-startup-site');
+  assert.equal(normalizeState({ siteName: 0 as unknown as string }).workersUrl, 'https://my-startup-site.workers.dev');
   const auto = evaluateHarbor({
     telemetry: {
       hasCspHeaders: true,
@@ -107,6 +110,12 @@ test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty c
   });
   assert.equal(auto.hullShields, 5);
   assert.equal(auto.tier.id, 'citadel');
+
+  const exportedAuto = exportHarborSnapshot(auto.state);
+  assert.deepEqual(exportedAuto.clearedBosses, []);
+  assert.equal(exportedAuto.hullShields, 5);
+  const reEvaluated = evaluateHarbor({ ...exportedAuto, telemetry: { initialJsGzipBytes: 18000 } });
+  assert.equal(reEvaluated.hullShields, 0);
 
   const v1Text = JSON.stringify({
     schemaVersion: 1,
@@ -157,7 +166,7 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   assert.equal(buildMcpSnippet('https://demo.workers.dev', 'cursor').configPath, '.cursor/mcp.json');
 
   const devin = buildMcpSnippet('https://demo.workers.dev', 'devin');
-  assert.equal(devin.configPath, '.devin/mcp.json');
+  assert.equal(devin.configPath, '.devin/mcp_config.json');
 
   const opencode = buildMcpSnippet('https://demo.workers.dev', 'opencode');
   assert.equal((opencode.config as { mcp: { webseidon: { type: string } } }).mcp.webseidon.type, 'remote');
@@ -179,7 +188,11 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   assert.equal((zed.config as { context_servers: { webseidon: { url: string } } }).context_servers.webseidon.url, 'https://demo.workers.dev/mcp');
 
   const m365 = buildMcpSnippet('https://demo.workers.dev', 'm365');
-  assert.match(m365.configText, /RemoteMcp/);
+  const m365Cfg = m365.config as { version?: string; description?: string; mcpEndpoint?: string; capabilities?: unknown };
+  assert.equal(m365Cfg.version, '1.0.0');
+  assert.ok(m365Cfg.description && m365Cfg.description.length > 10);
+  assert.equal(m365Cfg.mcpEndpoint, 'https://demo.workers.dev/mcp');
+  assert.equal(m365Cfg.capabilities, undefined);
 
   const generic = buildMcpSnippet('https://demo.workers.dev', 'generic');
   assert.match(generic.configText, /https:\/\/demo\.workers\.dev\/mcp/);

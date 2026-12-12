@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 
 import { parseGlbHeader } from '../game/public/app.js';
 import { parseGlbScene } from '../game/public/glb-viewer.js';
@@ -25,6 +26,10 @@ test('game wrangler config scopes run_worker_first and HTML/CSS satisfy Brand Li
   const css = readFileSync(join(ROOT, 'game/public/styles.css'), 'utf8');
   assert.doesNotMatch(css, /#0d1330|#090e24|#0f172a|#000000/i);
   assert.ok(css.includes('#001970'));
+
+  const totalStartupGzip = ['game/public/app.js', 'game/public/quests.js', 'game/public/harbor-model.mjs']
+    .reduce((sum, rel) => sum + gzipSync(readFileSync(join(ROOT, rel))).byteLength, 0);
+  assert.ok(totalStartupGzip <= 15_360, `game/public startup JS gzip ${totalStartupGzip} exceeds 15,360 B budget`);
 });
 
 test('game worker serves /api/health, /mcp, and strict CSP asset headers', async () => {

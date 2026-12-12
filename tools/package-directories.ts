@@ -24,7 +24,7 @@ export interface DirectoryPackage {
   readonly toolAnnotations: readonly {
     readonly name: string;
     readonly title: string;
-    readonly annotations: Record<string, boolean>;
+    readonly annotations: Record<string, boolean | string>;
   }[];
   readonly clientConfigs: Record<string, ClientConfigEntry>;
   readonly openaiAppsManifest: Record<string, unknown>;
@@ -88,7 +88,9 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
     remoteMcpUrl: endpoint,
     authentication: 'none',
     privacyPolicyUrl: `${safeOrigin.replace(/\/+$/, '')}/privacy`,
-    toolTitlesVerified: toolAnnotations.every((t) => typeof t.title === 'string' && t.title.length > 0),
+    toolTitlesVerified: toolAnnotations.every(
+      (t) => typeof t.title === 'string' && t.title.length > 0 && t.annotations.title === t.title,
+    ),
     toolHintsVerified: toolAnnotations.every(
       (t) =>
         t.annotations.readOnlyHint === true &&

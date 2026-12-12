@@ -1,8 +1,12 @@
+// GENERATED FROM game/client/ via node tools/build-studio.ts - DO NOT EDIT BY HAND.
+// game/client/quests.entry.ts
 import {
   ADVENTURES,
+  ADVENTURE_WINGS,
   BOSS_AUDITS,
   DEFAULT_HARBOR_STATE,
   DESKTOP_CLIENTS,
+  HARBOR_TIERS,
   SITE_CLASSES,
   VOYAGE_NODES,
   buildMcpSnippet,
@@ -10,39 +14,40 @@ import {
   exportHarborSnapshot,
   toggleAdventureStep,
   toggleBossAudit,
-  toggleVoyageNode,
-} from './harbor-model.mjs';
-
-export {
-  ADVENTURES,
-  BOSS_AUDITS,
-  DEFAULT_HARBOR_STATE,
-  DESKTOP_CLIENTS,
-  SITE_CLASSES,
-  VOYAGE_NODES,
-  buildMcpSnippet,
-  evaluateHarbor,
-  exportHarborSnapshot,
-  toggleAdventureStep,
-  toggleBossAudit,
-  toggleVoyageNode,
-};
-
-export const QUESTS = BOSS_AUDITS.map((b) => ({
+  toggleVoyageNode
+} from "./harbor-model.mjs";
+var QUESTS = BOSS_AUDITS.map((b) => ({
   id: b.id,
   prong: b.shield,
   title: b.monster,
   summary: b.summary,
-  pts: b.xp,
+  pts: b.xp
 }));
-
-export const INITIAL_STATE = DEFAULT_HARBOR_STATE;
-
-export function computeScore(clearedBosses = []) {
-  const ev = evaluateHarbor({ clearedBosses });
+var INITIAL_STATE = DEFAULT_HARBOR_STATE;
+function computeScore(clearedBosses = []) {
+  const ev = evaluateHarbor({ clearedBosses: [...clearedBosses] });
   return { xp: ev.xp, maxXp: ev.maxXp, tier: ev.tier.label, hullShields: ev.hullShields };
 }
-
-export function buildBlueprint(raw = {}) {
+function buildBlueprint(raw = {}) {
   return evaluateHarbor(raw);
 }
+export {
+  ADVENTURES,
+  ADVENTURE_WINGS,
+  BOSS_AUDITS,
+  DEFAULT_HARBOR_STATE,
+  DESKTOP_CLIENTS,
+  HARBOR_TIERS,
+  INITIAL_STATE,
+  QUESTS,
+  SITE_CLASSES,
+  VOYAGE_NODES,
+  buildBlueprint,
+  buildMcpSnippet,
+  computeScore,
+  evaluateHarbor,
+  exportHarborSnapshot,
+  toggleAdventureStep,
+  toggleBossAudit,
+  toggleVoyageNode
+};

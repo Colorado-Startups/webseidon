@@ -342,6 +342,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
           voyageNodes: VOYAGE_NODES.length,
           adventures: harbor.ADVENTURES.length,
           bossAudits: BOSS_AUDITS.length,
+          clients: harbor.DESKTOP_CLIENTS.length,
         });
       }
       if (url.pathname === '/api/blueprint' && request.method === 'POST') {

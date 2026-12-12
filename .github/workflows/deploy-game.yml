@@ -8,11 +8,15 @@ on:
   push:
     branches: [main]
     paths:
+      - "packages/**"
+      - "tools/build-studio.ts"
       - "game/**"
       - "tests/game.test.mjs"
       - ".github/workflows/deploy-game.yml"
   pull_request:
     paths:
+      - "packages/**"
+      - "tools/build-studio.ts"
       - "game/**"
       - "tests/game.test.mjs"
       - ".github/workflows/deploy-game.yml"
@@ -37,6 +41,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
+          cache: npm
+
+      - name: Install dependencies and verify generated studio targets
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+          npx tsc --noEmit -p game/tsconfig.json
+          node packages/core/sync-targets.ts --check
+          node tools/build-studio.ts --check
 
       - name: Run game and Worker unit tests
         run: node --test tests/game.test.mjs

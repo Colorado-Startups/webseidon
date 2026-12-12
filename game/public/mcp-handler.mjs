@@ -473,7 +473,8 @@ function createMcpWorker(harbor) {
           version: "2.0.0",
           voyageNodes: VOYAGE_NODES.length,
           adventures: harbor.ADVENTURES.length,
-          bossAudits: BOSS_AUDITS.length
+          bossAudits: BOSS_AUDITS.length,
+          clients: harbor.DESKTOP_CLIENTS.length
         });
       }
       if (url.pathname === "/api/blueprint" && request.method === "POST") {

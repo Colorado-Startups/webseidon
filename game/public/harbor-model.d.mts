@@ -1,0 +1,77 @@
+export const ADVENTURES: ReadonlyArray<{
+  readonly id: string;
+  readonly order: number;
+  readonly wing: 'craft' | 'reach' | 'fortress';
+  readonly requirement: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly bossId: string;
+  readonly xpReward: number;
+  readonly steps: ReadonlyArray<{ readonly id: string; readonly label: string; readonly outputFile: string; readonly done?: boolean }>;
+}>;
+export const ADVENTURE_WINGS: ReadonlyArray<{ readonly id: string; readonly label: string; readonly summary: string }>;
+export const BOSS_AUDITS: ReadonlyArray<{
+  readonly id: string;
+  readonly order: number;
+  readonly shield: string;
+  readonly monster: string;
+  readonly xp: number;
+  readonly hpMax: number;
+  readonly summary: string;
+  readonly weakSpotPrompt: string;
+}>;
+export const DESKTOP_CLIENTS: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+export const HARBOR_TIERS: ReadonlyArray<{ readonly id: string; readonly label: string; readonly minXp: number; readonly visualUpgrade: string }>;
+export const SITE_CLASSES: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+export const VOYAGE_NODES: ReadonlyArray<{ readonly id: string; readonly order: number; readonly requirement: string; readonly title: string; readonly summary: string }>;
+export const DEFAULT_HARBOR_STATE: Record<string, unknown> & {
+  siteClass: string;
+  siteName: string;
+  workersUrl: string;
+  client: string;
+  expressMode: boolean;
+  completedNodes: string[];
+  clearedBosses: string[];
+  completedAdventureSteps: string[];
+};
+export function buildMcpSnippet(workersUrl: string, clientId: string): unknown;
+export function evaluateHarbor(state: Record<string, unknown>): {
+  state: typeof DEFAULT_HARBOR_STATE;
+  voyagePct: number;
+  xp: number;
+  maxXp: number;
+  adventureXp: number;
+  totalScoreXp: number;
+  tier: { id: string; label: string };
+  hullShields: number;
+  adventures: ReadonlyArray<{
+    id: string;
+    order: number;
+    wing: string;
+    title: string;
+    summary: string;
+    xpReward: number;
+    completedCount: number;
+    totalCount: number;
+    completed: boolean;
+    steps: ReadonlyArray<{ id: string; label: string; outputFile: string; done?: boolean }>;
+  }>;
+  bosses: ReadonlyArray<{
+    id: string;
+    shield: string;
+    monster: string;
+    summary: string;
+    xp: number;
+    hpMax: number;
+    hpRemaining: number;
+    cleared: boolean;
+    weakSpotPrompt: string;
+  }>;
+  clocks: ReadonlyArray<{ id: string; label: string; filled: number; segments: number }>;
+  flame: { weeklyStreak: number };
+  mcp: unknown;
+};
+export function exportHarborSnapshot(state: Record<string, unknown>): Record<string, unknown> & { siteName: string; workersUrl: string };
+export function toggleAdventureStep(steps: readonly string[], id: string): string[];
+export function toggleBossAudit(bosses: readonly string[], id: string): string[];
+export function toggleVoyageNode(nodes: readonly string[], id: string): string[];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 
@@ -33,6 +33,10 @@ test('game wrangler config scopes run_worker_first and HTML/CSS satisfy Brand Li
   for (const legal of ['game/public/privacy/index.html', 'game/public/terms/index.html']) {
     const legalHtml = readFileSync(join(ROOT, legal), 'utf8');
     assert.ok(legalHtml.includes('href="../styles.css"'), `${legal} must link ../styles.css`);
+    for (const m of legalHtml.matchAll(/(?:src|href)="(\.\.[^"#?]+)"/g)) {
+      const resolved = resolve(ROOT, legal, '..', m[1]);
+      assert.ok(existsSync(resolved), `${legal}: asset link ${m[1]} must exist on disk`);
+    }
     assert.doesNotMatch(legalHtml, /<script|<style/i, `${legal} must satisfy strict CSP without inline script/style`);
     assert.doesNotMatch(legalHtml, /[\u2013\u2014]/, `${legal} must not use em or en dashes`);
   }

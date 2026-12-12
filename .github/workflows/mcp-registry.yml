@@ -1,7 +1,8 @@
 name: mcp-registry
 
 # Lists Colorado-Startups/webseidon in the Official MCP Registry (registry.modelcontextprotocol.io)
-# from server.json using keyless GitHub Actions OIDC authentication.
+# from server.json using keyless GitHub Actions OIDC authentication. Bump server.json "version"
+# before modifying metadata once a version is published.
 
 on:
   workflow_dispatch:
@@ -9,7 +10,6 @@ on:
     branches: [main]
     paths:
       - "server.json"
-      - ".github/workflows/mcp-registry.yml"
 
 permissions: {}
 
@@ -57,10 +57,24 @@ jobs:
       - name: Validate server.json
         run: ./mcp-publisher validate
 
+      - name: Check if server.json version is already published
+        id: registry
+        run: |
+          set -euo pipefail
+          ver=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("server.json", "utf8")).version)')
+          name=$(node -e 'process.stdout.write(encodeURIComponent(JSON.parse(require("fs").readFileSync("server.json", "utf8")).name))')
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 "https://registry.modelcontextprotocol.io/v0.1/servers/${name}/versions/${ver}")
+          if [ "$code" = "200" ]; then
+            echo "::notice::io.github.Colorado-Startups/webseidon@${ver} already exists in Official MCP Registry; bump server.json version to publish metadata changes."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Log in with GitHub OIDC
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.registry.outputs.exists != 'true'
         run: ./mcp-publisher login github-oidc
 
       - name: Publish to the MCP Registry
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.registry.outputs.exists != 'true'
         run: ./mcp-publisher publish

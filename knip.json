@@ -3,6 +3,7 @@
   "entry": [
     "packages/core/index.ts",
     "packages/core/sync-targets.ts",
+    "packages/cli/index.ts",
     "packages/mcp-worker/index.ts",
     "tools/package-directories.ts",
     "tests/*.mjs",

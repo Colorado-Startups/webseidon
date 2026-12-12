@@ -73,6 +73,8 @@ node tests/engine.ts
 | Claude Guard Hooks | Generated-file protection, safe git staging, deploy prompts | [templates/hooks/README.md](templates/hooks/README.md) |
 | Build CSP & Overlay | Deterministic SHA-256 script hashes & synthetic fixture overlays | [templates/csp/README.md](templates/csp/README.md) · [templates/overlay/README.md](templates/overlay/README.md) |
 | Quality & Process Packs | Six-tab scorecard, 4 Bastion Process maps (`media`, `stage`, `reveal`, `open`) | [templates/quality/README.md](templates/quality/README.md) · [templates/process/README.md](templates/process/README.md) · [maps/README.md](maps/README.md) |
+| Board & Visual Wiki Starters | Copyable Project v2 board & Mermaid Wiki Home templates (`templates/`) | [templates/board-template/README.md](templates/board-template/README.md) · [templates/wiki-starter/README.md](templates/wiki-starter/README.md) |
+| `@coloradostartups/webseidon` CLI | Scaffold `.webseidon/harbor.json`, pair 13+ AI clients, build ZIPs | [`packages/cli/index.ts`](packages/cli/index.ts) |
 | Live Telemetry | Public Quality, Speed, Consumption, and Process pages | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
 
 - **Roadmap & Issues**: [Webseidon Project Board #28](https://github.com/orgs/Colorado-Startups/projects/28) and [Issues](https://github.com/Colorado-Startups/webseidon/issues)

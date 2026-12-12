@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 
 import { parseGlbHeader } from '../game/public/app.js';
 import { parseGlbScene } from '../game/public/glb-viewer.js';
+import { buildSetupBundle } from '../game/public/studio-zip.js';
 import gameWorker from '../game/src/worker.js';
 import { ROOT } from './lib.mjs';
 
@@ -20,6 +21,8 @@ test('game wrangler config scopes run_worker_first and HTML/CSS satisfy Brand Li
   assert.ok(html.includes('Pause motion'));
   assert.ok(html.includes('Express Mode'));
   assert.ok(html.includes('<code>webseidon.glb</code>'));
+  assert.ok(html.includes('id="zipBtn"'));
+  assert.ok(html.includes('id="adventureList"') && !html.includes('id="adventureList" hidden'));
   assert.doesNotMatch(html, /`/);
   assert.doesNotMatch(html, /[\u2013\u2014]/);
 
@@ -30,6 +33,10 @@ test('game wrangler config scopes run_worker_first and HTML/CSS satisfy Brand Li
   const totalStartupGzip = ['game/public/app.js', 'game/public/quests.js', 'game/public/harbor-model.mjs']
     .reduce((sum, rel) => sum + gzipSync(readFileSync(join(ROOT, rel))).byteLength, 0);
   assert.ok(totalStartupGzip <= 15_360, `game/public startup JS gzip ${totalStartupGzip} exceeds 15,360 B budget`);
+
+  const zipBytes = buildSetupBundle({ siteName: 'studio-site', workersUrl: 'https://webseidon-game.coloradostartups.workers.dev' });
+  assert.equal(zipBytes[0], 0x50);
+  assert.equal(zipBytes[1], 0x4b);
 });
 
 test('game worker serves /api/health, /mcp, and strict CSP asset headers', async () => {
@@ -38,7 +45,9 @@ test('game worker serves /api/health, /mcp, and strict CSP asset headers', async
   const hJson = await health.json();
   assert.equal(hJson.character, 'Webseidon');
   assert.equal(hJson.voyageNodes, 5);
+  assert.equal(hJson.adventures, 8);
   assert.equal(hJson.bossAudits, 5);
+  assert.equal(hJson.clients, 13);
 
   const asset = await gameWorker.fetch(new Request('https://example.org/'), {
     ASSETS: { fetch: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) },

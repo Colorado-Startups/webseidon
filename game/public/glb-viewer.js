@@ -153,14 +153,15 @@ void main() {
 uniform sampler2D uTex;
 uniform float uHasTex;
 uniform vec4 uBaseFactor;
+uniform vec3 uRimTint;
 varying vec3 vNorm;
 varying vec2 vUv;
 void main() {
   vec4 albedo = mix(uBaseFactor, texture2D(uTex, vUv) * uBaseFactor, uHasTex);
   vec3 n = normalize(vNorm);
   float key = max(dot(n, normalize(vec3(0.55, 0.75, 0.85))), 0.0);
-  float rim = max(dot(n, normalize(vec3(-0.6, 0.3, 0.4))), 0.0) * 0.35;
-  vec3 lit = albedo.rgb * (0.36 + key * 0.72) + vec3(0.14, 0.18, 0.24) * rim;
+  float rim = max(dot(n, normalize(vec3(-0.6, 0.3, 0.4))), 0.0) * 0.42;
+  vec3 lit = albedo.rgb * (0.36 + key * 0.72) + uRimTint * rim;
   gl_FragColor = vec4(lit, albedo.a);
 }`;
   const prog = gl.createProgram();
@@ -254,14 +255,24 @@ export async function createGlbRenderer(canvas, buffer) {
   const span = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 0.001);
   const scale = 1.65 / span;
 
+  const TIER_RIMS = {
+    tidepool: [0.14, 0.20, 0.28],
+    cove: [0.10, 0.32, 0.56],
+    breakwater: [0.06, 0.42, 0.78],
+    drydock: [0.00, 0.48, 0.88],
+    bastion: [0.76, 0.08, 0.22],
+    citadel: [0.85, 0.58, 0.12],
+  };
+
   const uLoc = (n) => gl.getUniformLocation(prog, n);
   gl.uniform3fv(uLoc('uCenter'), center);
   gl.uniform1f(uLoc('uScale'), scale);
   gl.uniform1i(uLoc('uTex'), 0);
   gl.uniform1f(uLoc('uHasTex'), hasTex);
   gl.uniform4fv(uLoc('uBaseFactor'), scene.baseColorFactor);
+  gl.uniform3fv(uLoc('uRimTint'), TIER_RIMS.tidepool);
 
-  function render(angle, pitch = -0.14) {
+  function render(angle, pitch = -0.14, tierId = 'tidepool') {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
@@ -269,6 +280,7 @@ export async function createGlbRenderer(canvas, buffer) {
     gl.uniform1f(uLoc('uYaw'), angle);
     gl.uniform1f(uLoc('uPitch'), pitch);
     gl.uniform1f(uLoc('uAspect'), canvas.width / Math.max(canvas.height, 1));
+    gl.uniform3fv(uLoc('uRimTint'), TIER_RIMS[tierId] || TIER_RIMS.tidepool);
     if (scene.indices) {
       gl.drawElements(gl.TRIANGLES, scene.indices.length, indexType, 0);
     } else {

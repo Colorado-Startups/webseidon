@@ -51,7 +51,9 @@ jobs:
       short: |
         npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
         npx tsc --noEmit
+        npx tsc --noEmit -p game/tsconfig.json
         node packages/core/sync-targets.ts --check
+        node tools/build-studio.ts --check
         node tools/check_dashes.ts
         node tools/check_plugin.ts --self-test
         node tools/check_plugin.ts

@@ -134,6 +134,15 @@ select, input[type="file"] { padding: 6px 8px; border-radius: 6px; border: 1px s
 .prong-fill { height: 100%; background: var(--accent); transition: width 0.2s ease; }
 
 .quests { display: flex; flex-direction: column; gap: 8px; }
+.adventure-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.wing-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.adv-branch { border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.adv-branch.active { border-color: var(--accent); background: var(--mist); }
+.adv-step { font-size: 0.78rem; padding: 6px 8px; }
+.boss-card { display: flex; flex-direction: column; gap: 6px; cursor: default; }
+.boss-toggle { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-align: left; padding: 0; cursor: pointer; }
+.prompt-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn-xs { padding: 3px 8px; font-size: 0.72rem; }
 .quest-btn {
   text-align: left;
   padding: 10px 12px;

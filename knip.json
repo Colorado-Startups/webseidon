@@ -18,6 +18,7 @@
     "quality/enhance-pages.mjs",
     "quality/score-log.mjs",
     "tools/check_dashes.ts",
+    "tools/build-studio.ts",
     "tools/check_plugin.ts",
     "tools/export_public.ts",
     "tools/install.ts",

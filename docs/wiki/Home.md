@@ -50,4 +50,4 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | [`#4`](https://github.com/Colorado-Startups/webseidon/issues/4) | `P2` | Ready | Pull live Lighthouse + Cloudflare Web Analytics telemetry into Boss Audit 4 |
 | 2 | [`#5`](https://github.com/Colorado-Startups/webseidon/issues/5) | `P2` | Ready | Add Workers Preview URL tool to `/mcp` for pre-merge AI visual verification |
-| 3 | [`#6`](https://github.com/Colorado-Startups/webseidon/issues/6) | `P3` | Ready | Publish `@coloradostartups/webseidon` create CLI + `.webseidon/harbor.json` exporter |
+| 3 | [`#6`](https://github.com/Colorado-Startups/webseidon/issues/6) | `P3` | Ready | Publish `@colorado-startups/webseidon` create CLI + `.webseidon/harbor.json` exporter |

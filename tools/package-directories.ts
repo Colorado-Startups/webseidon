@@ -84,8 +84,8 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
   };
 
   const claudeDirectorySubmission = {
-    directoryUrl: 'https://claude.ai/directory/manage',
-    serverName: 'Webseidon Harbor',
+    directoryUrl: 'https://claude.ai/directory/manage/webseidon',
+    serverName: 'Webseidon',
     remoteMcpUrl: endpoint,
     authentication: 'none',
     privacyPolicyUrl: `${safeOrigin.replace(/\/+$/, '')}/privacy`,

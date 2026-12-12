@@ -41,33 +41,37 @@ const READ_ONLY_HINTS = {
   openWorldHint: false,
 } as const;
 
+function readOnlyAnnotations(title: string) {
+  return { title, ...READ_ONLY_HINTS } as const;
+}
+
 export const MCP_TOOLS = [
   {
     name: 'audit_harbor',
     title: 'Audit Harbor State',
     description: 'Evaluate Webseidon 5 Hull Shields, Boss HP Audits, Adventures, Tier, and Site Clocks from Harbor state.',
-    annotations: READ_ONLY_HINTS,
+    annotations: readOnlyAnnotations('Audit Harbor State'),
     inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
   {
     name: 'get_voyage_status',
     title: 'Get Voyage Status',
     description: 'Return AI-first 5-Node Setup Voyage progress (20% endowed base) and Express Mode status.',
-    annotations: READ_ONLY_HINTS,
+    annotations: readOnlyAnnotations('Get Voyage Status'),
     inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
   {
     name: 'suggest_next_node',
     title: 'Suggest Next Quest Step',
     description: 'Return the single highest-priority next Voyage node, Adventure step, or Boss Audit.',
-    annotations: READ_ONLY_HINTS,
+    annotations: readOnlyAnnotations('Suggest Next Quest Step'),
     inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
   {
     name: 'list_adventures',
     title: 'List 8-Branch Adventures',
     description: 'Return the 8-Branch Adventure Skill Tree (Structure, Theme, Brand, SEO, AEO, Security, Domain, Launch Loop).',
-    annotations: READ_ONLY_HINTS,
+    annotations: readOnlyAnnotations('List 8-Branch Adventures'),
     inputSchema: {
       type: 'object',
       properties: {
@@ -79,14 +83,14 @@ export const MCP_TOOLS = [
     name: 'export_blueprint',
     title: 'Export Harbor Blueprint & MCP Config',
     description: 'Export .webseidon/harbor.json snapshot and 13+ desktop AI MCP client configuration.',
-    annotations: READ_ONLY_HINTS,
+    annotations: readOnlyAnnotations('Export Harbor Blueprint & MCP Config'),
     inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
   {
     name: 'get_preview_url',
     title: 'Compute Cloudflare Workers Preview URL',
     description: 'Compute deterministic Cloudflare Workers Preview URL and pre-merge visual audit checklist.',
-    annotations: READ_ONLY_HINTS,
+    annotations: readOnlyAnnotations('Compute Cloudflare Workers Preview URL'),
     inputSchema: {
       type: 'object',
       properties: {
@@ -102,7 +106,7 @@ export const MCP_TOOLS = [
     name: 'ingest_boss_telemetry',
     title: 'Ingest Boss Audit Telemetry',
     description: 'Ingest Lighthouse LHR or Cloudflare Web Analytics summary JSON into Boss Audit HP evaluation.',
-    annotations: READ_ONLY_HINTS,
+    annotations: readOnlyAnnotations('Ingest Boss Audit Telemetry'),
     inputSchema: {
       type: 'object',
       properties: {

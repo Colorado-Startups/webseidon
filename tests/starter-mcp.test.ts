@@ -84,6 +84,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   for (const tool of listJson.result.tools) {
     assert.equal(typeof tool.title, 'string');
     assert.ok(tool.title.length > 0, `${tool.name} missing human-readable title`);
+    assert.equal(tool.annotations.title, tool.title, `${tool.name} annotations.title must match tool.title`);
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
     assert.equal(tool.annotations.idempotentHint, true);

@@ -13,10 +13,10 @@ Use the channels below to ask questions, report bugs, or propose new starter rul
 
 | Check | Command |
 |---|---|
-| Plugin manifest and skills | `python3 -I tools/check_plugin.py` |
-| Voice and dash rules | `bash tools/voice_lint.sh` |
-| Engine starters and maps | `bash tests/engine.sh` |
-| Hook guard rules | `python3 -I templates/hooks/guards.py --self-test` |
+| Plugin manifest and skills | `node tools/check_plugin.ts` |
+| Voice and dash rules | `node tools/voice_lint.ts` |
+| Engine starters and maps | `node tests/engine.ts` |
+| Hook guard rules | `node templates/hooks/guards.mts --self-test` |
 
 <details>
 <summary>What to include in a bug report</summary>

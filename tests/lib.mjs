@@ -14,7 +14,7 @@ export const json = (path) => JSON.parse(read(path));
 
 // A module of the engine, by its path in Git Crafter.
 export function engine(path) {
-  assert.ok(process.env.GIT_CRAFTER, 'GIT_CRAFTER names a Git Crafter checkout at the ci.yml pin: run bash tests/engine.sh');
+  assert.ok(process.env.GIT_CRAFTER, 'GIT_CRAFTER names a Git Crafter checkout at the ci.yml pin: run node tests/engine.ts');
   return import(pathToFileURL(join(process.env.GIT_CRAFTER, path)).href);
 }
 

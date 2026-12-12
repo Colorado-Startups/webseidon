@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { CLIENT_IDS, STARTER_MAP, detectClients, installSkills, runInstall, scaffoldSite } from '../tools/install.mjs';
+import { CLIENT_IDS, STARTER_MAP, detectClients, installSkills, runInstall, scaffoldSite } from '../tools/install.ts';
 
-function withTemp(fn) {
+function withTemp<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), 'wc-install-'));
   try {
     return fn(dir);
@@ -83,6 +83,7 @@ test('scaffoldSite copies starters, preserves numbered backups across edits, and
     writeFileSync(join(site, 'DESIGN.md'), '# First Custom Design\n');
 
     const dry = runInstall({ home, scaffold: site, dryRun: true, starters: 'design,tests' });
+    assert.ok(dry.scaffold);
     assert.equal(dry.scaffold.backedUp, 1);
     assert.equal(readFileSync(join(site, 'DESIGN.md'), 'utf8'), '# First Custom Design\n');
 
@@ -95,9 +96,13 @@ test('scaffoldSite copies starters, preserves numbered backups across edits, and
     assert.equal(readFileSync(join(site, 'DESIGN.md.bak'), 'utf8'), '# First Custom Design\n');
     assert.equal(readFileSync(join(site, 'DESIGN.md.bak.1'), 'utf8'), '# Second Custom Design\n');
 
+    const pkgBinDir = join(root, 'node_modules/webseidon/bin');
+    mkdirSync(pkgBinDir, { recursive: true });
+    const builtBin = fileURLToPath(new URL('../bin/webseidon-install.js', import.meta.url));
+    const installedBin = join(pkgBinDir, 'webseidon-install.js');
+    writeFileSync(installedBin, readFileSync(builtBin));
     const link = join(root, 'webseidon-install');
-    const targetScript = fileURLToPath(new URL('../tools/install.mjs', import.meta.url));
-    symlinkSync(targetScript, link);
+    symlinkSync(installedBin, link);
     const out = execFileSync(process.execPath, [link, '--help'], { encoding: 'utf8' });
     assert.ok(out.includes('Usage:'));
 
@@ -105,7 +110,7 @@ test('scaffoldSite copies starters, preserves numbered backups across edits, and
     assert.ok(existsSync(join(site, 'docs/page-roles.md')));
     assert.ok(existsSync(join(site, 'docs/art-record.md')));
     assert.ok(existsSync(join(site, '.github/PULL_REQUEST_TEMPLATE.md')));
-    assert.ok(existsSync(join(site, '.claude/hooks/guards.py')));
+    assert.ok(existsSync(join(site, '.claude/hooks/guards.mts')));
     assert.ok(existsSync(join(site, 'quality/config.json')));
     assert.ok(existsSync(join(site, 'quality/process/config.json')));
   });

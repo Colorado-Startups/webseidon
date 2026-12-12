@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: `http://127.0.0.1:${port}` },
   webServer: {
-    command: `python3 -m http.server ${port} --bind 127.0.0.1 --directory ${dir}`,
+    command: `node static-server.ts ${port} ${dir}`,
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
     timeout: 30_000,

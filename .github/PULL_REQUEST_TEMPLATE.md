@@ -1,8 +1,8 @@
 ## Summary
 
 ## Verification
-- [ ] `node --test tests/*.test.mjs`
-- [ ] `python3 -I tools/check_dashes.py`
+- [ ] `npm test`
+- [ ] `node tools/check_dashes.ts`
 - [ ] Visual docs / wiki updated if behavior or structure changed
 
 Agent-helped: yes/no

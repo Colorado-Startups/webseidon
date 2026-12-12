@@ -14,6 +14,6 @@ Dependabot updates action SHAs (`uses: ...@<sha>`), but it never updates `qualit
 | 2 | Resolve each full 40-hex commit SHA using `git ls-remote https://github.com/SoulCraft-Org/<repo> refs/tags/<tag>^{}` |
 | 3 | Update the Bastion engine SHA and comment in `.github/workflows/ci.yml`, `.github/workflows/pages.yml`, and `templates/` |
 | 4 | Update `SoulCraft-Org/pylon@<sha>`, `SoulCraft-Org/tekton@<sha>`, and `Colorado-Startups/webseidon@<sha>` across `quality/` and `templates/` |
-| 5 | Run `bash tests/engine.sh` and open one pull request confirming `pages.yml` builds cleanly |
+| 5 | Run `node tests/engine.ts` and open one pull request confirming `pages.yml` builds cleanly |
 
 Never pin a mutable branch name, short SHA, or unreviewed commit.

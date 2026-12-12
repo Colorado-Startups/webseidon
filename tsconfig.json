@@ -14,7 +14,8 @@
   "include": [
     "packages/**/*.ts",
     "tests/**/*.ts",
-    "tools/**/*.ts"
+    "tools/**/*.ts",
+    "templates/hooks/*.mts"
   ],
   "exclude": [
     "node_modules",

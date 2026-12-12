@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Cross-platform Webseidon setup for desktop AI coding clients and site repositories.
-// Installs skills into ~/.agents/skills/<skill> and optionally copies templates/ starters safely.
+/**
+ * Cross-platform Webseidon setup for desktop AI coding clients and site repositories.
+ * Installs skills into ~/.agents/skills/<skill> and optionally copies templates/ starters safely.
+ */
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,9 +10,15 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export const CLIENT_IDS = ['antigravity', 'claude-desktop', 'opencode', 'zed', 'goose', 'ollama'];
+export const CLIENT_IDS = ['antigravity', 'claude-desktop', 'opencode', 'zed', 'goose', 'ollama'] as const;
 
-export const STARTER_MAP = {
+export interface StarterSpec {
+  readonly src: string;
+  readonly dest: string;
+  readonly kind: 'file' | 'dir';
+}
+
+export const STARTER_MAP: Record<string, StarterSpec> = {
   design: { src: 'design/DESIGN.md', dest: 'DESIGN.md', kind: 'file' },
   pageRoles: { src: 'page-roles.md', dest: 'docs/page-roles.md', kind: 'file' },
   artRecord: { src: 'art-record.md', dest: 'docs/art-record.md', kind: 'file' },
@@ -23,13 +31,13 @@ export const STARTER_MAP = {
   process: { src: 'process', dest: 'quality/process', kind: 'dir' },
 };
 
-function claudeConfigPath(root, platform) {
+function claudeConfigPath(root: string, platform: NodeJS.Platform): string {
   if (platform === 'win32') return path.join(root, 'AppData', 'Roaming', 'Claude', 'claude_desktop_config.json');
   if (platform === 'darwin') return path.join(root, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json');
   return path.join(root, '.config', 'Claude', 'claude_desktop_config.json');
 }
 
-function buildClientSpecs(root, platform) {
+function buildClientSpecs(root: string, platform: NodeJS.Platform) {
   return [
     { id: 'antigravity', name: 'Antigravity', markers: [path.join(root, '.gemini')], configPath: path.join(root, '.gemini', 'config', 'mcp_config.json') },
     { id: 'claude-desktop', name: 'Claude Desktop', markers: [path.dirname(claudeConfigPath(root, platform))], configPath: claudeConfigPath(root, platform) },
@@ -40,8 +48,7 @@ function buildClientSpecs(root, platform) {
   ];
 }
 
-/** Probe home directory for supported desktop coding clients. */
-export function detectClients(home = os.homedir(), platform = process.platform) {
+export function detectClients(home = os.homedir(), platform: NodeJS.Platform = process.platform) {
   const root = path.resolve(home);
   return buildClientSpecs(root, platform).map((spec) => ({
     id: spec.id,
@@ -51,7 +58,7 @@ export function detectClients(home = os.homedir(), platform = process.platform) 
   }));
 }
 
-function nextBackupPath(destFile) {
+function nextBackupPath(destFile: string): string {
   const first = `${destFile}.bak`;
   if (!existsSync(first)) return first;
   let index = 1;
@@ -59,7 +66,7 @@ function nextBackupPath(destFile) {
   return `${first}.${index}`;
 }
 
-function copyFileSafe(srcFile, destFile, dryRun) {
+function copyFileSafe(srcFile: string, destFile: string, dryRun: boolean) {
   const existed = existsSync(destFile);
   if (existed && readFileSync(srcFile).equals(readFileSync(destFile))) {
     return { copied: 0, backedUp: 0, unchanged: 1 };
@@ -72,7 +79,7 @@ function copyFileSafe(srcFile, destFile, dryRun) {
   return { copied: 1, backedUp: existed ? 1 : 0, unchanged: 0 };
 }
 
-function copyTreeSafe(srcDir, destDir, dryRun, stats = { copied: 0, backedUp: 0, unchanged: 0 }) {
+function copyTreeSafe(srcDir: string, destDir: string, dryRun: boolean, stats = { copied: 0, backedUp: 0, unchanged: 0 }) {
   for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
@@ -88,24 +95,28 @@ function copyTreeSafe(srcDir, destDir, dryRun, stats = { copied: 0, backedUp: 0,
   return stats;
 }
 
-function readManagedMarker(destSkillDir) {
+function readManagedMarker(destSkillDir: string): boolean {
   return existsSync(path.join(destSkillDir, '.webseidon-skill'));
 }
 
-function writeManagedMarker(destSkillDir, dryRun) {
+function writeManagedMarker(destSkillDir: string, dryRun: boolean): void {
   if (!dryRun) {
     mkdirSync(destSkillDir, { recursive: true });
     writeFileSync(path.join(destSkillDir, '.webseidon-skill'), 'Colorado-Startups/webseidon\n', 'utf8');
   }
 }
 
-/** Copy portable Webseidon skills as direct children under <home>/.agents/skills/, skipping conflicting non-Webseidon skills unless force=true. */
-export function installSkills({ home = os.homedir(), dryRun = false, force = false, sourceDir = REPO_ROOT } = {}) {
+export function installSkills({
+  home = os.homedir(),
+  dryRun = false,
+  force = false,
+  sourceDir = REPO_ROOT,
+}: { home?: string; dryRun?: boolean; force?: boolean; sourceDir?: string } = {}) {
   const srcSkills = path.join(path.resolve(sourceDir), 'plugin', 'skills');
   if (!existsSync(srcSkills)) throw new Error(`Missing plugin/skills directory: ${srcSkills}`);
   const destSkills = path.join(path.resolve(home), '.agents', 'skills');
   const entries = readdirSync(srcSkills, { withFileTypes: true }).filter((e) => e.isDirectory());
-  const stats = { copied: 0, backedUp: 0, unchanged: 0, skipped: [] };
+  const stats = { copied: 0, backedUp: 0, unchanged: 0, skipped: [] as string[] };
 
   for (const entry of entries) {
     const srcSkillDir = path.join(srcSkills, entry.name);
@@ -120,12 +131,16 @@ export function installSkills({ home = os.homedir(), dryRun = false, force = fal
   return { destSkills, skillsCount: entries.length, dryRun, ...stats };
 }
 
-/** Copy selected Webseidon starters into a site repository without deleting user files. */
-export function scaffoldSite({ targetDir, dryRun = false, sourceDir = REPO_ROOT, starters = Object.keys(STARTER_MAP) } = {}) {
+export function scaffoldSite({
+  targetDir,
+  dryRun = false,
+  sourceDir = REPO_ROOT,
+  starters = Object.keys(STARTER_MAP),
+}: { targetDir: string; dryRun?: boolean; sourceDir?: string; starters?: readonly string[] }) {
   if (!targetDir) throw new Error('targetDir is required for scaffolding');
   const resolvedTarget = path.resolve(targetDir);
   const templatesRoot = path.join(path.resolve(sourceDir), 'templates');
-  const summary = { targetDir: resolvedTarget, dryRun, copied: 0, backedUp: 0, unchanged: 0, starters: [] };
+  const summary = { targetDir: resolvedTarget, dryRun, copied: 0, backedUp: 0, unchanged: 0, starters: [] as string[] };
 
   for (const key of starters) {
     const spec = STARTER_MAP[key];
@@ -141,17 +156,24 @@ export function scaffoldSite({ targetDir, dryRun = false, sourceDir = REPO_ROOT,
   return summary;
 }
 
-function resolveStarters(raw) {
+function resolveStarters(raw?: string | readonly string[]): string[] {
   if (!raw) return Object.keys(STARTER_MAP);
-  const list = Array.isArray(raw) ? raw : String(raw).split(',').map((s) => s.trim()).filter(Boolean);
+  const list = Array.isArray(raw) ? [...raw] : String(raw).split(',').map((s) => s.trim()).filter(Boolean);
   for (const item of list) {
     if (!STARTER_MAP[item]) throw new Error(`Unknown starter: ${item}`);
   }
   return list;
 }
 
-/** Run the full Webseidon skills + optional starter install and return structured state. */
-export function runInstall(options = {}) {
+export function runInstall(options: {
+  home?: string;
+  platform?: NodeJS.Platform;
+  dryRun?: boolean;
+  force?: boolean;
+  sourceDir?: string;
+  scaffold?: string;
+  starters?: string | readonly string[];
+} = {}) {
   const home = path.resolve(options.home ?? os.homedir());
   const platform = options.platform ?? process.platform;
   const dryRun = Boolean(options.dryRun);
@@ -175,14 +197,18 @@ export function runInstall(options = {}) {
   };
 }
 
-function readFlagValue(argv, index, flag) {
+function readFlagValue(argv: readonly string[], index: number, flag: string): string {
   const next = argv[index + 1];
   if (!next || next.startsWith('-')) throw new Error(`Missing value for ${flag}`);
   return next;
 }
 
-function parseArgs(argv) {
-  const opts = { dryRun: false, json: false, force: false };
+function parseArgs(argv: readonly string[]) {
+  const opts: { dryRun: boolean; json: boolean; force: boolean; help?: boolean; home?: string; scaffold?: string; starters?: string } = {
+    dryRun: false,
+    json: false,
+    force: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--dry-run') opts.dryRun = true;
@@ -197,10 +223,10 @@ function parseArgs(argv) {
   return opts;
 }
 
-function printSummary(summary) {
+function printSummary(summary: ReturnType<typeof runInstall>): void {
   const mode = summary.dryRun ? 'dry-run' : 'applied';
   console.log(`Webseidon install (${mode}): ${summary.skills.skillsCount} skills -> ${summary.skills.destSkills}`);
-  if (summary.skills.skipped?.length) {
+  if (summary.skills.skipped.length > 0) {
     console.log(`  ! skipped conflicting non-Webseidon skill(s): ${summary.skills.skipped.join(', ')} (pass --force to replace and back up)`);
   }
   for (const client of summary.clients) {
@@ -211,7 +237,7 @@ function printSummary(summary) {
   }
 }
 
-function isCliEntry() {
+function isCliEntry(): boolean {
   if (!process.argv[1]) return false;
   try {
     return realpathSync(path.resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
@@ -224,7 +250,7 @@ if (isCliEntry()) {
   try {
     const opts = parseArgs(process.argv.slice(2));
     if (opts.help) {
-      console.log('Usage: node tools/install.mjs [--dry-run] [--home <dir>] [--scaffold <site-dir>] [--starters a,b] [--json]');
+      console.log('Usage: node tools/install.ts [--dry-run] [--home <dir>] [--scaffold <site-dir>] [--starters a,b] [--json]');
       process.exit(0);
     }
     const result = runInstall(opts);

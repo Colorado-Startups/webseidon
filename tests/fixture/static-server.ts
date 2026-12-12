@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, resolve } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const port = Number(process.argv[2] ?? process.env.SITE_PORT ?? 3100);
 const dir = resolve(process.argv[3] ?? process.env.SITE_DIR ?? 'good');
@@ -19,9 +19,17 @@ const MIME: Record<string, string> = {
 };
 
 const server = createServer((req, res) => {
-  const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  let urlPath: string;
+  try {
+    urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  } catch {
+    res.statusCode = 400;
+    res.end('Bad Request');
+    return;
+  }
   let candidate = resolve(dir, `.${urlPath}`);
-  if (!candidate.startsWith(dir)) {
+  const rel = relative(dir, candidate);
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;

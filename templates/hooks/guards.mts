@@ -125,10 +125,6 @@ export function staging(event: ToolEvent): Verdict {
 }
 
 function compileRuleRegex(raw: string): RegExp {
-  if (raw.includes('(?i:')) {
-    const expanded = raw.replace(/\(\?i:([^)]+)\)/g, '(?:$1)');
-    return new RegExp(expanded, 'i');
-  }
   return new RegExp(raw);
 }
 
@@ -138,7 +134,7 @@ function bashDeployHit(command: string, rules: readonly GuardRule[]): readonly [
     for (let i = 0; i < rules.length; i += 1) {
       const r = rules[i];
       if (!r.pattern) continue;
-      const rx = compileRuleRegex(r.pattern.replace('{wrangler}', WRANGLER));
+      const rx = compileRuleRegex(r.pattern.replaceAll('{wrangler}', WRANGLER));
       const unlessOk = !(r.unless ?? []).some((f) => words.includes(f));
       const onlyWithOk = (r.only_with ?? []).every((f) => words.includes(f));
       if (rx.test(segment) && unlessOk && onlyWithOk) {
@@ -218,6 +214,10 @@ export function selfTest(): number {
   }
   for (let i = 0; i < STAGING.length; i += 1) {
     if (!hit.has(`staging:${i}`)) wrong.push(`staging rule ${STAGING[i][0]} has no sample that hits it`);
+  }
+  const scopedRx = compileRuleRegex('^(?i:foo)BAR$');
+  if (!scopedRx.test('FOOBAR') || scopedRx.test('foobar')) {
+    wrong.push('scoped (?i:...) modifier leaked case-insensitivity outside group');
   }
 
   for (const line of wrong) console.error(`::error::${line}`);

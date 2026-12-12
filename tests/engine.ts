@@ -53,7 +53,7 @@ try {
     env: { ...process.env, GIT_CRAFTER: gitCrafter },
     stdio: 'inherit',
   });
-  process.exit(run.status ?? 1);
+  process.exitCode = run.status ?? 1;
 } finally {
   if (createdTmp) {
     rmSync(createdTmp, { recursive: true, force: true });

@@ -96,9 +96,13 @@ test('scaffoldSite copies starters, preserves numbered backups across edits, and
     assert.equal(readFileSync(join(site, 'DESIGN.md.bak'), 'utf8'), '# First Custom Design\n');
     assert.equal(readFileSync(join(site, 'DESIGN.md.bak.1'), 'utf8'), '# Second Custom Design\n');
 
-    const link = join(root, 'webseidon-install.ts');
-    const targetScript = fileURLToPath(new URL('../tools/install.ts', import.meta.url));
-    symlinkSync(targetScript, link);
+    const pkgBinDir = join(root, 'node_modules/webseidon/bin');
+    mkdirSync(pkgBinDir, { recursive: true });
+    const builtBin = fileURLToPath(new URL('../bin/webseidon-install.js', import.meta.url));
+    const installedBin = join(pkgBinDir, 'webseidon-install.js');
+    writeFileSync(installedBin, readFileSync(builtBin));
+    const link = join(root, 'webseidon-install');
+    symlinkSync(installedBin, link);
     const out = execFileSync(process.execPath, [link, '--help'], { encoding: 'utf8' });
     assert.ok(out.includes('Usage:'));
 

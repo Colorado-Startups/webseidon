@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, relative, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -46,6 +46,11 @@ function tracked(repo: string): readonly [string, string][] {
   return result;
 }
 
+export function isInsideRoot(rootReal: string, targetReal: string, pathApi: Pick<typeof import('node:path'), 'relative' | 'isAbsolute' | 'sep'> = { relative, isAbsolute, sep }): boolean {
+  const rel = pathApi.relative(rootReal, targetReal);
+  return rel !== '..' && !rel.startsWith(`..${pathApi.sep}`) && !pathApi.isAbsolute(rel);
+}
+
 function entryKind(src: string, mode: string, relPath: string): string | null {
   if (mode === '160000') return 'a gitlink (submodule)';
   const full = join(src, relPath);
@@ -53,7 +58,7 @@ function entryKind(src: string, mode: string, relPath: string): string | null {
   if (mode === '120000' || st.isSymbolicLink()) return 'a symlink';
   const realSrc = realpathSync(src);
   const realFull = realpathSync(full);
-  if (!st.isFile() || (realFull !== realSrc && !realFull.startsWith(`${realSrc}/`))) {
+  if (!st.isFile() || !isInsideRoot(realSrc, realFull)) {
     return 'not a regular file inside the repo';
   }
   return null;
@@ -279,8 +284,12 @@ export function selfTest(): number {
       existsSync(join(out, '.git')) &&
       readFileSync(join(out, 'public/logo.png')).equals(logo);
     const [againCode] = exportPublicRepo(site, out, allow, rules);
-    const ok = refused && clean && againCode === 2;
-    console.log(`export_public self-test: refused ${refused}, clean copy ${clean}, not-empty refused ${againCode === 2}: ${ok ? 'PASS' : 'FAIL'}`);
+    const winOk =
+      isInsideRoot('C:\\repo', 'C:\\repo\\src\\index.html', win32) &&
+      !isInsideRoot('C:\\repo', 'C:\\outside\\secret.txt', win32) &&
+      !isInsideRoot('C:\\repo', 'D:\\repo\\src\\index.html', win32);
+    const ok = refused && clean && againCode === 2 && winOk;
+    console.log(`export_public self-test: refused ${refused}, clean copy ${clean}, not-empty refused ${againCode === 2}, win paths ${winOk}: ${ok ? 'PASS' : 'FAIL'}`);
     return ok ? 0 : 1;
   } finally {
     rmSync(tmp, { recursive: true, force: true });

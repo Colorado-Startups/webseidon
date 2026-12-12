@@ -21,6 +21,7 @@ jobs:
         .claude-plugin/**
         .claude/**
         .github/**
+        bin/**
         plugin/**
         tools/**
         templates/**

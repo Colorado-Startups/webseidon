@@ -99,11 +99,13 @@ function checkEntry(root: string, entry: MarketplaceEntry): string[] {
 export function findings(root: string): string[] {
   const market = loadJson<Marketplace>(join(root, '.claude-plugin', 'marketplace.json'));
   const bad: string[] = [];
-  for (const key of ['name', 'plugins'] as const) {
-    if (!market[key]) bad.push(`marketplace.json has no ${key}`);
+  if (!market.name) bad.push('marketplace.json has no name');
+  if (!Array.isArray(market.plugins) || market.plugins.length === 0) {
+    bad.push('marketplace.json has no plugins');
+    return !market.owner?.name ? [...bad, 'marketplace.json has no owner.name'] : bad;
   }
   if (!market.owner?.name) bad.push('marketplace.json has no owner.name');
-  for (const entry of market.plugins ?? []) {
+  for (const entry of market.plugins) {
     bad.push(...checkEntry(root, entry));
   }
   return bad;
@@ -127,18 +129,23 @@ export function selfTest(): number {
     const good = join(tmp, 'good');
     const bad = join(tmp, 'bad');
     const plain = join(tmp, 'plain');
+    const empty = join(tmp, 'empty');
     seedFixture(good, 's', 'good-one', '"Use it when: quoted"');
     seedFixture(bad, 'other', 'Bad One', 'd');
     seedFixture(plain, 's', 'good-one', 'Use it when: unquoted');
+    mkdirSync(join(empty, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(empty, '.claude-plugin', 'marketplace.json'), JSON.stringify({ name: 'm', owner: { name: 'o' }, plugins: [] }));
 
     const wrong = findings(bad);
     const plainRes = findings(plain);
+    const emptyRes = findings(empty);
     const ok =
       findings(good).length === 0 &&
       wrong.length === 2 &&
       wrong.some((f) => f.includes('plugin.json names')) &&
       plainRes.length > 0 &&
-      plainRes.every((f) => f.includes('not valid YAML'));
+      plainRes.every((f) => f.includes('not valid YAML')) &&
+      emptyRes.includes('marketplace.json has no plugins');
     console.log(`check_plugin self-test: ${ok ? 'PASS' : 'FAIL'}`);
     return ok ? 0 : 1;
   } finally {

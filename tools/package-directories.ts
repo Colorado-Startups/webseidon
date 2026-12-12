@@ -23,6 +23,7 @@ export interface DirectoryPackage {
   readonly serverJson: Record<string, unknown>;
   readonly toolAnnotations: readonly {
     readonly name: string;
+    readonly title: string;
     readonly annotations: Record<string, boolean>;
   }[];
   readonly clientConfigs: Record<string, ClientConfigEntry>;
@@ -50,6 +51,7 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
 
   const toolAnnotations = MCP_TOOLS.map((t) => ({
     name: t.name,
+    title: t.title,
     annotations: { ...t.annotations },
   }));
 
@@ -58,6 +60,8 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
     registryId: serverJson.name,
     mcpEndpoint: endpoint,
     transport: 'streamable-http',
+    privacyPolicyUrl: `${safeOrigin.replace(/\/+$/, '')}/privacy`,
+    termsOfServiceUrl: `${safeOrigin.replace(/\/+$/, '')}/terms`,
     toolAnnotations,
     testCases: [
       {
@@ -83,7 +87,8 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
     serverName: 'Webseidon Harbor',
     remoteMcpUrl: endpoint,
     authentication: 'none',
-    privacyPolicyUrl: 'https://github.com/Colorado-Startups/webseidon/blob/main/PRIVACY.md',
+    privacyPolicyUrl: `${safeOrigin.replace(/\/+$/, '')}/privacy`,
+    toolTitlesVerified: toolAnnotations.every((t) => typeof t.title === 'string' && t.title.length > 0),
     toolHintsVerified: toolAnnotations.every(
       (t) =>
         t.annotations.readOnlyHint === true &&

@@ -9,7 +9,7 @@ import { buildDirectoryPackage } from '../tools/package-directories.ts';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const starterWorker = (
   (await import(new URL('../starter/src/worker.mjs', import.meta.url).href)) as {
-    default: { fetch: (req: Request) => Promise<Response> };
+    default: { fetch: (req: Request, env?: { OPENAI_APPS_CHALLENGE?: string }) => Promise<Response> };
   }
 ).default;
 
@@ -82,11 +82,23 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     'ingest_boss_telemetry',
   ]);
   for (const tool of listJson.result.tools) {
+    assert.equal(typeof tool.title, 'string');
+    assert.ok(tool.title.length > 0, `${tool.name} missing human-readable title`);
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
     assert.equal(tool.annotations.idempotentHint, true);
     assert.equal(tool.annotations.openWorldHint, false);
   }
+
+  const noChallengeRes = await starterWorker.fetch(new Request('https://example.org/.well-known/openai-apps-challenge'));
+  assert.equal(noChallengeRes.status, 404);
+  const withChallengeRes = await starterWorker.fetch(
+    new Request('https://example.org/.well-known/openai-apps-challenge'),
+    { OPENAI_APPS_CHALLENGE: 'openai-challenge-sample-token' },
+  );
+  assert.equal(withChallengeRes.status, 200);
+  assert.equal(withChallengeRes.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(await withChallengeRes.text(), 'openai-challenge-sample-token');
 
   const callRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
@@ -251,6 +263,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
 test('server.json and directory packager cover all 13+ AI surfaces with valid annotations', () => {
   const server = JSON.parse(readFileSync(join(ROOT, 'server.json'), 'utf8'));
   assert.equal(server.name, 'io.github.Colorado-Startups/webseidon');
+  assert.equal(server.websiteUrl, 'https://webseidon-game.coloradostartups.workers.dev');
   assert.ok(server.description.length <= 100);
   assert.equal(server.remotes[0].type, 'streamable-http');
   assert.equal(server.remotes[0].url, 'https://webseidon-game.coloradostartups.workers.dev/mcp');
@@ -267,7 +280,11 @@ test('server.json and directory packager cover all 13+ AI surfaces with valid an
   assert.equal(m365Plugin.schema_version, 'v2.4');
   assert.equal(m365Plugin.runtimes[0].type, 'RemoteMCPServer');
   assert.deepEqual(m365Plugin.runtimes[0].auth, { type: 'None' });
+  assert.equal(pkg.claudeDirectorySubmission.toolTitlesVerified, true);
   assert.equal(pkg.claudeDirectorySubmission.toolHintsVerified, true);
+  assert.equal(pkg.claudeDirectorySubmission.privacyPolicyUrl, 'https://webseidon-game.coloradostartups.workers.dev/privacy');
+  assert.equal(pkg.openaiAppsManifest.privacyPolicyUrl, 'https://webseidon-game.coloradostartups.workers.dev/privacy');
+  assert.equal(pkg.openaiAppsManifest.termsOfServiceUrl, 'https://webseidon-game.coloradostartups.workers.dev/terms');
   assert.equal((pkg.openaiAppsManifest.testCases as unknown[]).length, 3);
 });
 

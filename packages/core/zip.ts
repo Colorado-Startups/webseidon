@@ -83,7 +83,7 @@ function mcpMergeGuide(endpoint: string): string {
 
 Remote Streamable HTTP endpoint: ${endpoint}
 
-Workspace configs at the ZIP root (\`.mcp.json\`, \`.vscode/mcp.json\`, \`.cursor/mcp.json\`, \`opencode.json\`, \`.devin/mcp.json\`, \`.codex/config.toml\`) load directly in project folders. Global clients merge cleanly without overwriting existing settings:
+Workspace configs at the ZIP root (\`.mcp.json\`, \`.vscode/mcp.json\`, \`.cursor/mcp.json\`, \`opencode.json\`, \`.devin/mcp_config.json\`, \`.codex/config.toml\`) load directly in project folders. Global clients merge cleanly without overwriting existing settings:
 
 - **ChatGPT / Codex**: Add \`${endpoint}\` in OpenAI Apps / Codex \`~/.codex/config.toml\`.
 - **Claude Desktop / Claude.ai**: Open **Settings -> Connectors -> Add custom connector** and enter \`${endpoint}\` (CLI uses \`.mcp.json\`).

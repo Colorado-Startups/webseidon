@@ -1,6 +1,6 @@
 /**
- * Deterministic generator syncing canonical packages/core/*.ts into standalone JS bundles
- * for starter/ and game/public/ so zero hand-edited duplicates remain.
+ * Deterministic generator syncing canonical packages/core/ and packages/mcp-worker/ into
+ * standalone JS bundles for starter/ and game/public/ so zero hand-edited duplicates remain.
  * Usage: node packages/core/sync-targets.ts [--check]
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,40 +9,43 @@ import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const HEADER = '// GENERATED FROM packages/core/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
+const CORE_HEADER = '// GENERATED FROM packages/core/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
+const MCP_HEADER = '// GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
 
-export async function buildHarborModelBundle(): Promise<string> {
+export async function buildBundle(entryRel: string, header: string, minify: boolean): Promise<string> {
   const result = await esbuild.build({
-    entryPoints: [join(ROOT, 'packages/core/runtime-entry.ts')],
+    entryPoints: [join(ROOT, entryRel)],
     bundle: true,
-    minify: true,
+    minify,
     format: 'esm',
     platform: 'neutral',
     target: 'es2022',
     write: false,
     legalComments: 'none',
   });
-  return HEADER + result.outputFiles[0].text;
+  return header + result.outputFiles[0].text;
 }
 
-const TARGETS = [
-  'game/public/harbor-model.mjs',
-  'starter/src/harbor-model.mjs',
+const TARGET_SPECS = [
+  { entry: 'packages/core/runtime-entry.ts', header: CORE_HEADER, minify: true, files: ['game/public/harbor-model.mjs', 'starter/src/harbor-model.mjs'] },
+  { entry: 'packages/mcp-worker/handler.ts', header: MCP_HEADER, minify: false, files: ['game/public/mcp-handler.mjs', 'starter/src/mcp-handler.mjs'] },
 ] as const;
 
 export async function syncTargets(checkOnly = false): Promise<{ updated: string[]; drifted: string[] }> {
-  const bundle = await buildHarborModelBundle();
   const updated: string[] = [];
   const drifted: string[] = [];
 
-  for (const rel of TARGETS) {
-    const abs = join(ROOT, rel);
-    const current = readFileSync(abs, 'utf8');
-    if (current !== bundle) {
-      if (checkOnly) drifted.push(rel);
-      else {
-        writeFileSync(abs, bundle, 'utf8');
-        updated.push(rel);
+  for (const spec of TARGET_SPECS) {
+    const bundle = await buildBundle(spec.entry, spec.header, spec.minify);
+    for (const rel of spec.files) {
+      const abs = join(ROOT, rel);
+      const current = readFileSync(abs, 'utf8');
+      if (current !== bundle) {
+        if (checkOnly) drifted.push(rel);
+        else {
+          writeFileSync(abs, bundle, 'utf8');
+          updated.push(rel);
+        }
       }
     }
   }

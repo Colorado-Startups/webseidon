@@ -1,15 +1,24 @@
 ---
 name: mcp-setup
-description: Wire a user's deployed Cloudflare site Remote Streamable HTTP /mcp endpoint into desktop AI clients without legacy file servers or secrets in git.
+description: "Wire a deployed Cloudflare site Remote Streamable HTTP /mcp endpoint into 13+ desktop and cloud AI surfaces with zero legacy file servers or secrets in git."
 ---
 
-# Remote MCP Pairing
+# Remote MCP Pairing (13+ Surfaces)
 
-Webseidon connects desktop AI tools (`Claude`, `Cursor`, `VS Code Copilot`, `Goose`, `OpenCode`, `Zed`, `Antigravity`) directly to the user's deployed Cloudflare Worker `/mcp` endpoint via Streamable HTTP JSON-RPC 2.0.
+Webseidon connects 13+ desktop, IDE, local, and cloud AI tools directly to your deployed Cloudflare Worker `/mcp` endpoint via Streamable HTTP JSON-RPC 2.0 (`io.github.Colorado-Startups/webseidon`), keeping PRC-hosted backends excluded for data sovereignty.
 
-| Tool exposed at `/mcp` | Output |
-|---|---|
-| `audit_harbor` | Deterministic 5-Shield Boss Audit status, tier, and next action |
-| `get_voyage_status` | Current 5-Node Setup Voyage progress (`20%` endowed base) |
-| `suggest_next_node` | Plain-word instruction for the next uncompleted setup node |
-| `export_blueprint` | Copyable desktop MCP JSON + GitHub workflow setup |
+| Client (`id`) | Config Target | Format |
+|---|---|---|
+| ChatGPT / Codex (`chatgpt`) | `.codex/config.toml` | TOML |
+| VS Code / Copilot (`vscode`) | `.vscode/mcp.json` | JSON |
+| Claude Desktop / Code (`claude`) | `.mcp.json` / Connectors | JSON |
+| Grok Build / Cursor (`grok`) | `.cursor/mcp.json` | JSON |
+| Devin Desktop / CLI (`devin`) | `.devin/mcp_config.json` | JSON |
+| OpenCode (`opencode`) | `opencode.json` | JSON |
+| LM Studio (`lmstudio`) | `mcp-configs/lmstudio/mcp.json` | JSON |
+| Antigravity (`antigravity`) | `mcp-configs/antigravity/mcp_config.json` | JSON |
+| AnythingLLM (`anythingllm`) | `mcp-configs/anythingllm/anythingllm_mcp_servers.json` | JSON |
+| Goose Desktop (`goose`) | `mcp-configs/goose/config.yaml` | YAML |
+| Zed Desktop (`zed`) | `mcp-configs/zed/settings.json` | JSON |
+| Microsoft 365 Copilot (`m365`) | `mcp-configs/m365/declarative-agent.json` | JSON |
+| Generic Streamable HTTP (`generic`) | `mcp-configs/generic/mcp.json` | JSON |

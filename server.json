@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Colorado-Startups/webseidon",
+  "title": "Webseidon Harbor MCP",
+  "description": "Audit website structure, theme, brand, SEO, AEO, and Cloudflare Free Edge via Remote /mcp.",
+  "repository": {
+    "url": "https://github.com/Colorado-Startups/webseidon",
+    "source": "github"
+  },
+  "version": "2.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://webseidon-game.coloradostartups.workers.dev/mcp"
+    }
+  ]
+}

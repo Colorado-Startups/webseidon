@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { test } from 'node:test';
@@ -28,14 +28,11 @@ import { syncTargets } from '../packages/core/sync-targets.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-test('canonical packages/core eliminates src/harbor-model.mjs duplicate and keeps mcp-handler parity', async () => {
+test('canonical packages eliminate src/ duplicates and sync targets cleanly', async () => {
   assert.equal(existsSync(join(ROOT, 'src/harbor-model.mjs')), false);
+  assert.equal(existsSync(join(ROOT, 'src/mcp-handler.mjs')), false);
   const res = await syncTargets(true);
   assert.deepEqual(res.drifted, []);
-
-  const canonicalMcp = readFileSync(join(ROOT, 'src/mcp-handler.mjs'), 'utf8');
-  assert.equal(readFileSync(join(ROOT, 'starter/src/mcp-handler.mjs'), 'utf8'), canonicalMcp);
-  assert.equal(readFileSync(join(ROOT, 'game/public/mcp-handler.mjs'), 'utf8'), canonicalMcp);
 });
 
 test('evaluateHarbor tolerates malformed inputs and blocks insecure http workersUrl', () => {

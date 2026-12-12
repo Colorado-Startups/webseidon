@@ -36,22 +36,29 @@ pub fn validate_repo_name(name: &str) -> Result<String, String> {
     Ok(trimmed)
 }
 
-/// Validate a GitHub default branch name for safe interpolation in YAML workflow files.
-pub fn sanitize_branch_name(branch: &str) -> String {
+/// Normalize and quote a GitHub default branch name as a literal YAML/Actions push filter.
+pub fn format_workflow_branch_filter(branch: &str) -> String {
     let trimmed = branch.trim();
     if trimmed.is_empty()
-        || trimmed.len() > 100
+        || trimmed.len() > 255
         || trimmed.contains("..")
         || trimmed.contains("//")
         || trimmed.starts_with('/')
         || trimmed.ends_with('/')
         || trimmed.starts_with('.')
         || trimmed.ends_with('.')
-        || !trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/'))
+        || trimmed.chars().any(|c| c.is_control() || matches!(c, ' ' | '~' | '^' | ':'))
     {
-        return String::from("main");
+        return String::from("\"main\"");
     }
-    trimmed.to_owned()
+    let mut escaped = String::with_capacity(trimmed.len());
+    for ch in trimmed.chars() {
+        if matches!(ch, '\\' | '*' | '?' | '+' | '[' | ']' | '!') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    serde_json::to_string(&escaped).unwrap_or_else(|_| String::from("\"main\""))
 }
 
 pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str, default_branch: &str) -> Vec<(String, String)> {
@@ -93,7 +100,7 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str, de
     );
     let headers = "/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'\n";
     let worker_mjs = crate::build_starter_worker_js(repo_name);
-    let branch = sanitize_branch_name(default_branch);
+    let branch = format_workflow_branch_filter(default_branch);
     let deploy_yml = format!(
         "name: deploy\non:\n  push:\n    branches: [{branch}]\n  pull_request:\npermissions:\n  contents: read\nconcurrency:\n  group: deploy-${{{{ github.ref }}}}\n  cancel-in-progress: true\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0\n        with:\n          wranglerVersion: \"4.169.0\"\n          command: deploy --dry-run\n"
     );
@@ -245,10 +252,15 @@ mod tests {
 
         let seeds = build_seed_files("my-site", "startup", "https://my-site.workers.dev", "trunk");
         let deploy = &seeds.iter().find(|(p, _)| p == ".github/workflows/deploy.yml").unwrap().1;
-        assert!(deploy.contains("branches: [trunk]"));
+        assert!(deploy.contains("branches: [\"trunk\"]"));
         assert!(deploy.contains("group: deploy-${{ github.ref }}"));
+        for edge in ["1.0", "null", "release/été"] {
+            let edge_seeds = build_seed_files("my-site", "startup", "https://my-site.workers.dev", edge);
+            let edge_deploy = &edge_seeds.iter().find(|(p, _)| p == ".github/workflows/deploy.yml").unwrap().1;
+            assert!(edge_deploy.contains(&format!("branches: [\"{edge}\"]")), "missing quoted {edge}: {edge_deploy}");
+        }
         let unsafe_seeds = build_seed_files("my-site", "startup", "https://my-site.workers.dev", "main\nevil");
-        assert!(unsafe_seeds.iter().find(|(p, _)| p == ".github/workflows/deploy.yml").unwrap().1.contains("branches: [main]"));
+        assert!(unsafe_seeds.iter().find(|(p, _)| p == ".github/workflows/deploy.yml").unwrap().1.contains("branches: [\"main\"]"));
         let harbor: serde_json::Value = serde_json::from_str(&seeds.iter().find(|(p, _)| p == ".webseidon/harbor.json").unwrap().1).unwrap();
         assert_eq!(harbor["schemaVersion"], 2);
         assert_eq!(harbor["completedNodes"], serde_json::json!(["node-ai", "node-github"]));

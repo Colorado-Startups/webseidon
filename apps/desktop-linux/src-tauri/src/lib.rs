@@ -350,7 +350,7 @@ async fn cf_deploy_site(
         return Err(format!("Worker '{script_name}' was created while approval was open. Pick a new name or explicitly check Replace existing live Worker."));
     }
 
-    let clean_name = cloudflare::validate_script_name(&script_name)?;
+    let clean_name = cloudflare::validate_script_name(&script_name).map_err(|e| format!("{e:?}"))?;
     let starter_html = format!("<!doctype html><html><head><meta charset='utf-8'><title>{clean_name}</title></head><body><h1>{clean_name}</h1><p>Deployed by Webseidon on Cloudflare Free Workers with Remote /mcp.</p></body></html>");
     let worker_js = build_starter_worker_js(&script_name);
     client.deploy_static_site(&account_id, &script_name, starter_html.as_bytes(), &worker_js)

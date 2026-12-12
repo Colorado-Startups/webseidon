@@ -112,40 +112,40 @@ function renderMeters(boxId, rows, maxVal) {
     return card;
   }));
 }
-function renderAdventureTree(state, ev, refresh) {
+function mountAdventureTree(state, refresh) {
   const host = el("adventureList");
   if (!host) return;
-  const doneNodes = new Set(ev.state.completedNodes);
-  const unlocked = doneNodes.has("node-adventures") || doneNodes.has("node-live");
   const cols = ADVENTURE_WINGS.map((wing) => {
     const col = document.createElement("div");
     col.className = "wing-card";
     const h = document.createElement("h3");
-    h.textContent = `${wing.label} \xB7 ${unlocked ? "Unlocked" : "Preview"}`;
+    h.dataset.wing = wing.id;
+    h.textContent = `${wing.label} \xB7 Preview`;
     const p = document.createElement("p");
     p.className = "muted";
     p.textContent = wing.summary;
     col.append(h, p);
-    for (const adv of ev.adventures.filter((a) => a.wing === wing.id)) {
+    for (const adv of evaluateHarbor(state).adventures.filter((a) => a.wing === wing.id)) {
       const wrap = document.createElement("div");
-      wrap.className = `adv-branch${adv.completed ? " active" : ""}`;
+      wrap.className = "adv-branch";
+      wrap.dataset.adv = adv.id;
       const head = document.createElement("div");
       head.className = "quest-title";
       const title = document.createElement("span");
       title.textContent = `${adv.order}. ${adv.title}`;
       const prog = document.createElement("span");
       prog.className = "pill";
-      prog.textContent = `${adv.completedCount}/${adv.totalCount} (+${adv.xpReward} XP)`;
+      prog.dataset.advProg = adv.id;
       head.append(title, prog);
       wrap.appendChild(head);
       for (const st of adv.steps) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.dataset.advStep = st.id;
-        btn.className = `quest-btn adv-step${st.done ? " active" : ""}`;
-        btn.setAttribute("aria-pressed", String(Boolean(st.done)));
-        btn.textContent = `${st.done ? "[Done]" : "[Todo]"} ${st.label} (${st.outputFile})`;
+        btn.dataset.advTitle = `${st.label} (${st.outputFile})`;
+        btn.className = "quest-btn adv-step";
         btn.onclick = () => {
+          if (!new Set(state.completedNodes).has("node-adventures")) return;
           state.completedAdventureSteps = toggleAdventureStep(state.completedAdventureSteps, st.id);
           refresh();
         };
@@ -157,32 +157,55 @@ function renderAdventureTree(state, ev, refresh) {
   });
   host.replaceChildren(...cols);
 }
-function renderBossCards(state, ev, refresh) {
+function updateAdventureTree(ev) {
+  const host = el("adventureList");
+  if (!host) return;
+  const unlocked = new Set(ev.state.completedNodes).has("node-adventures");
+  host.querySelectorAll("[data-wing]").forEach((h) => {
+    const wing = ADVENTURE_WINGS.find((w) => w.id === h.dataset.wing);
+    if (wing) h.textContent = `${wing.label} \xB7 ${unlocked ? "Unlocked" : "Preview (complete Node 5 to unlock)"}`;
+  });
+  for (const adv of ev.adventures) {
+    host.querySelector(`[data-adv="${adv.id}"]`)?.classList.toggle("active", adv.completed);
+    const prog = host.querySelector(`[data-adv-prog="${adv.id}"]`);
+    if (prog) prog.textContent = `${adv.completedCount}/${adv.totalCount} (+${adv.xpReward} XP)`;
+    for (const st of adv.steps) {
+      const btn = host.querySelector(`[data-adv-step="${st.id}"]`);
+      if (!btn) continue;
+      const done = Boolean(st.done);
+      btn.disabled = !unlocked;
+      btn.classList.toggle("active", done);
+      btn.setAttribute("aria-pressed", String(done));
+      btn.textContent = `${done ? "[Done]" : "[Todo]"} ${btn.dataset.advTitle ?? st.label}`;
+    }
+  }
+}
+function mountBossCards(state, refresh) {
   const host = el("questList");
   if (!host) return;
-  host.replaceChildren(...ev.bosses.map((b) => {
+  host.replaceChildren(...evaluateHarbor(state).bosses.map((b) => {
     const card = document.createElement("div");
-    card.className = `quest-btn boss-card${b.cleared ? " active" : ""}`;
+    card.className = "quest-btn boss-card";
+    card.dataset.bossCard = b.id;
     const head = document.createElement("div");
     head.className = "quest-title";
     const title = document.createElement("button");
     title.type = "button";
     title.className = "boss-toggle";
     title.dataset.q = b.id;
-    title.textContent = `${b.cleared ? "[Shield Lit]" : "[Boss Guarding]"} ${b.monster} (${b.shield})`;
     title.onclick = () => {
       state.clearedBosses = toggleBossAudit(state.clearedBosses, b.id);
       refresh();
     };
     const badge = document.createElement("span");
     badge.className = "pill";
-    badge.textContent = `HP ${b.hpRemaining}/${b.hpMax} \xB7 +${b.xp} XP`;
+    badge.dataset.bossBadge = b.id;
     head.append(title, badge);
     const track = document.createElement("div");
     track.className = "prong-track";
     const fill = document.createElement("div");
     fill.className = "prong-fill";
-    fill.style.width = `${Math.round(b.hpRemaining / Math.max(1, b.hpMax) * 100)}%`;
+    fill.dataset.bossFill = b.id;
     track.appendChild(fill);
     const summary = document.createElement("p");
     summary.className = "muted";
@@ -207,6 +230,22 @@ function renderBossCards(state, ev, refresh) {
     card.append(head, track, summary, promptRow);
     return card;
   }));
+}
+function updateBossCards(ev) {
+  const host = el("questList");
+  if (!host) return;
+  for (const b of ev.bosses) {
+    host.querySelector(`[data-boss-card="${b.id}"]`)?.classList.toggle("active", b.cleared);
+    const btn = host.querySelector(`[data-q="${b.id}"]`);
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(b.cleared));
+      btn.textContent = `${b.cleared ? "[Shield Lit]" : "[Boss Guarding]"} ${b.monster} (${b.shield})`;
+    }
+    const badge = host.querySelector(`[data-boss-badge="${b.id}"]`);
+    if (badge) badge.textContent = `HP ${b.hpRemaining}/${b.hpMax} \xB7 +${b.xp} XP`;
+    const fill = host.querySelector(`[data-boss-fill="${b.id}"]`);
+    if (fill) fill.style.width = `${Math.round(b.hpRemaining / Math.max(1, b.hpMax) * 100)}%`;
+  }
 }
 function triggerDownload(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
@@ -245,8 +284,8 @@ function syncUi(state, refresh) {
     const span = b.querySelector('[data-role="title"]');
     if (span && n) span.textContent = `${on ? "[Complete]" : "[Pending]"} ${n.order}. ${n.title}`;
   });
-  renderAdventureTree(state, ev, refresh);
-  renderBossCards(state, ev, refresh);
+  updateAdventureTree(ev);
+  updateBossCards(ev);
   const bossSet = new Set(ev.bosses.filter((b) => b.cleared).map((b) => b.id));
   renderMeters(
     "prongMeters",
@@ -352,6 +391,8 @@ if (typeof document !== "undefined") {
     };
     vList?.appendChild(b);
   }
+  mountAdventureTree(state, refresh);
+  mountBossCards(state, refresh);
   const classSel = el("classSelect");
   if (classSel) {
     for (const c of SITE_CLASSES) classSel.add(new Option(c.label, c.id));

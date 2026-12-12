@@ -38,8 +38,10 @@ export async function buildStudio(checkOnly = false): Promise<{ updated: string[
   const drifted: string[] = [];
 
   for (const spec of ENTRIES) {
-    const absIn = join(CLIENT_DIR, spec.inFile);
-    if (!existsSync(absIn)) continue;
+    const absIn = join(ROOT, 'game/client', spec.inFile);
+    if (!existsSync(absIn)) {
+      throw new Error(`Missing Studio entry: ${spec.inFile}`);
+    }
     const result = await esbuild.build({
       entryPoints: [absIn],
       bundle: true,

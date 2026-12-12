@@ -30,13 +30,31 @@ pub struct OrgEntry {
 
 pub fn validate_repo_name(name: &str) -> Result<String, String> {
     let trimmed = name.trim().to_ascii_lowercase();
-    if trimmed.is_empty() || trimmed.len() > 64 || !trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || trimmed.starts_with('-') || trimmed.ends_with('-') {
+    if trimmed.is_empty() || trimmed.len() > 63 || !trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || trimmed.starts_with('-') || trimmed.ends_with('-') {
         return Err(String::from("Repository name must use lowercase letters, digits, or hyphens"));
     }
     Ok(trimmed)
 }
 
-pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str) -> Vec<(String, String)> {
+/// Validate a GitHub default branch name for safe interpolation in YAML workflow files.
+pub fn sanitize_branch_name(branch: &str) -> String {
+    let trimmed = branch.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 100
+        || trimmed.contains("..")
+        || trimmed.contains("//")
+        || trimmed.starts_with('/')
+        || trimmed.ends_with('/')
+        || trimmed.starts_with('.')
+        || trimmed.ends_with('.')
+        || !trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/'))
+    {
+        return String::from("main");
+    }
+    trimmed.to_owned()
+}
+
+pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str, default_branch: &str) -> Vec<(String, String)> {
     let harbor = serde_json::json!({
         "schemaVersion": 2,
         "character": "Webseidon",
@@ -75,7 +93,10 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str) ->
     );
     let headers = "/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'\n";
     let worker_mjs = crate::build_starter_worker_js(repo_name);
-    let deploy_yml = "name: deploy\non:\n  push:\n    branches: [main]\n  pull_request:\npermissions:\n  contents: read\nconcurrency:\n  group: deploy-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0\n        with:\n          wranglerVersion: \"4.169.0\"\n          command: deploy --dry-run\n".to_owned();
+    let branch = sanitize_branch_name(default_branch);
+    let deploy_yml = format!(
+        "name: deploy\non:\n  push:\n    branches: [{branch}]\n  pull_request:\npermissions:\n  contents: read\nconcurrency:\n  group: deploy-${{{{ github.ref }}}}\n  cancel-in-progress: true\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0\n        with:\n          wranglerVersion: \"4.169.0\"\n          command: deploy --dry-run\n"
+    );
 
     vec![
         (String::from(".webseidon/harbor.json"), serde_json::to_string_pretty(&harbor).unwrap() + "\n"),
@@ -188,8 +209,9 @@ pub async fn create_and_seed_repo(
     let info: serde_json::Value = create.json().await.map_err(|e| e.to_string())?;
     let full_name = info["full_name"].as_str().ok_or_else(|| String::from("Missing repo full_name"))?.to_owned();
     let html_url = info["html_url"].as_str().unwrap_or("").to_owned();
+    let default_branch = info["default_branch"].as_str().unwrap_or("main");
 
-    for (path, content) in build_seed_files(&clean_name, site_class, workers_url) {
+    for (path, content) in build_seed_files(&clean_name, site_class, workers_url, default_branch) {
         let encoded = base64::engine::general_purpose::STANDARD.encode(content.as_bytes());
         let put = http.put(format!("{api_base}/repos/{full_name}/contents/{path}"))
             .bearer_auth(gh_token)
@@ -216,10 +238,17 @@ mod tests {
     #[test]
     fn repo_name_and_seed_files_are_strict_and_scoped() {
         assert_eq!(validate_repo_name("My-Site-1").unwrap(), "my-site-1");
+        assert!(validate_repo_name(&"a".repeat(63)).is_ok());
+        assert!(validate_repo_name(&"a".repeat(64)).is_err());
         assert!(validate_repo_name("-bad").is_err());
         assert!(validate_repo_name("bad/name").is_err());
 
-        let seeds = build_seed_files("my-site", "startup", "https://my-site.workers.dev");
+        let seeds = build_seed_files("my-site", "startup", "https://my-site.workers.dev", "trunk");
+        let deploy = &seeds.iter().find(|(p, _)| p == ".github/workflows/deploy.yml").unwrap().1;
+        assert!(deploy.contains("branches: [trunk]"));
+        assert!(deploy.contains("group: deploy-${{ github.ref }}"));
+        let unsafe_seeds = build_seed_files("my-site", "startup", "https://my-site.workers.dev", "main\nevil");
+        assert!(unsafe_seeds.iter().find(|(p, _)| p == ".github/workflows/deploy.yml").unwrap().1.contains("branches: [main]"));
         let harbor: serde_json::Value = serde_json::from_str(&seeds.iter().find(|(p, _)| p == ".webseidon/harbor.json").unwrap().1).unwrap();
         assert_eq!(harbor["schemaVersion"], 2);
         assert_eq!(harbor["completedNodes"], serde_json::json!(["node-ai", "node-github"]));
@@ -280,7 +309,7 @@ mod tests {
             assert_eq!(orgs.len(), 1);
             assert_eq!(orgs[0].login, "colorado-startups");
 
-            let seed = build_seed_files("my-harbor", "startup", "https://my-harbor.workers.dev");
+            let seed = build_seed_files("my-harbor", "startup", "https://my-harbor.workers.dev", "main");
             assert!(seed.iter().any(|(p, _)| p == "src/worker.mjs"));
             assert!(seed.iter().any(|(p, _)| p == "dist/index.html"));
             assert!(seed.iter().any(|(p, _)| p == "wrangler.jsonc"));

@@ -8,9 +8,15 @@ window.addEventListener('DOMContentLoaded', async () => {
   const out = document.getElementById('payloadOut');
   const approveBtn = document.getElementById('approveBtn');
   const cancelBtn = document.getElementById('cancelBtn');
-  if (tauri && out) {
-    out.textContent = await tauri.invoke<string>('approve_ready');
+  if (tauri) {
     if (approveBtn) approveBtn.onclick = () => void tauri.invoke('approve_answer', { approved: true });
     if (cancelBtn) cancelBtn.onclick = () => void tauri.invoke('approve_answer', { approved: false });
+    if (out) {
+      try {
+        out.textContent = await tauri.invoke<string>('approve_ready');
+      } catch (err) {
+        out.textContent = `Could not load deploy summary (${err instanceof Error ? err.message : String(err)}).`;
+      }
+    }
   }
 });

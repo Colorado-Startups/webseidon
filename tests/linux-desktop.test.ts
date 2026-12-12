@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { parseGlbHeader, resolveStudioOrigin } from '../game/public/app.js';
+import { DEFAULT_STUDIO_URL, normalizeAttachUrl } from '../game/public/desktop-bridge.js';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TAURI_DIR = join(ROOT, 'apps/desktop-linux/src-tauri');
 
-test('apps/desktop-linux configures Apache-2.0 Tauri 2 build for AppImage and deb on ubuntu-22.04', () => {
+test('apps/desktop-linux configures Apache-2.0 Tauri 2 build, bidirectional ACLs, and normal close on Linux', () => {
   const cargo = readFileSync(join(TAURI_DIR, 'Cargo.toml'), 'utf8');
   assert.match(cargo, /^name = "webseidon-desktop"$/m);
   assert.match(cargo, /^license = "Apache-2\.0"$/m);
@@ -30,15 +33,33 @@ test('apps/desktop-linux configures Apache-2.0 Tauri 2 build for AppImage and de
 
   assert.ok(existsSync(join(ROOT, 'game/public/approve.html')));
   assert.ok(existsSync(join(ROOT, 'game/public/approve.js')));
+  assert.ok(existsSync(join(ROOT, 'game/public/desktop-bridge.js')));
+
+  const approveJs = readFileSync(join(ROOT, 'game/public/approve.js'), 'utf8');
+  const cancelIdx = approveJs.indexOf('approve_answer');
+  const readyIdx = approveJs.indexOf('approve_ready');
+  assert.ok(cancelIdx > -1 && readyIdx > -1 && cancelIdx < readyIdx, 'approve handlers must attach before approve_ready');
+
+  const libRs = readFileSync(join(TAURI_DIR, 'src/lib.rs'), 'utf8');
+  assert.doesNotMatch(libRs, /prevent_close/);
 
   const buildRs = readFileSync(join(TAURI_DIR, 'build.rs'), 'utf8');
-  const cap = JSON.parse(readFileSync(join(TAURI_DIR, 'capabilities/default.json'), 'utf8')) as {
-    permissions: unknown[];
-  };
-  const allowPerms = cap.permissions.filter((p): p is string => typeof p === 'string' && p.startsWith('allow-'));
+  const buildCmds = [...buildRs.matchAll(/"([a-z0-9_]+)"/g)].map((m) => m[1]);
+  const capDir = join(TAURI_DIR, 'capabilities');
+  const allowPerms: string[] = [];
+  for (const f of readdirSync(capDir).filter((n) => n.endsWith('.json'))) {
+    const cap = JSON.parse(readFileSync(join(capDir, f), 'utf8')) as { permissions: unknown[] };
+    for (const p of cap.permissions) {
+      if (typeof p === 'string' && p.startsWith('allow-')) allowPerms.push(p);
+    }
+  }
   for (const perm of allowPerms) {
     const cmd = perm.replace(/^allow-/, '').replaceAll('-', '_');
-    assert.ok(buildRs.includes(`"${cmd}"`), `build.rs missing app_manifest command "${cmd}" for ${perm}`);
+    assert.ok(buildCmds.includes(cmd), `build.rs missing command "${cmd}" for ${perm}`);
+  }
+  for (const cmd of buildCmds) {
+    const perm = `allow-${cmd.replaceAll('_', '-')}`;
+    assert.ok(allowPerms.includes(perm), `capabilities/*.json missing permission "${perm}" for build.rs command ${cmd}`);
   }
 
   const releaseYml = readFileSync(join(ROOT, '.github/workflows/release-linux.yml'), 'utf8');
@@ -48,4 +69,23 @@ test('apps/desktop-linux configures Apache-2.0 Tauri 2 build for AppImage and de
   const ciYml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   assert.match(ciYml, /linux-desktop:/);
   assert.match(ciYml, /cargo test --locked --manifest-path apps\/desktop-linux\/src-tauri\/Cargo\.toml/);
+});
+
+test('desktop bridge resolves tauri://localhost to live Studio endpoint and enforces HTTPS origins', () => {
+  assert.equal(typeof parseGlbHeader, 'function');
+  assert.equal(
+    resolveStudioOrigin({ protocol: 'tauri:', hostname: 'localhost', origin: 'tauri://localhost' }),
+    DEFAULT_STUDIO_URL,
+  );
+  assert.equal(
+    resolveStudioOrigin({ protocol: 'https:', hostname: 'webseidon-game.coloradostartups.workers.dev', origin: DEFAULT_STUDIO_URL }),
+    DEFAULT_STUDIO_URL,
+  );
+  assert.equal(normalizeAttachUrl('https://my-live.workers.dev/'), 'https://my-live.workers.dev');
+  assert.throws(() => normalizeAttachUrl('http://insecure.workers.dev'), /https:/);
+
+  const bridgeJs = readFileSync(join(ROOT, 'game/public/desktop-bridge.js'), 'utf8');
+  for (const cmd of ['harbor_state_load', 'harbor_state_save', 'cf_connect', 'cf_accounts', 'cf_deploy_site', 'gh_device_start', 'gh_device_poll', 'gh_orgs', 'gh_create_and_seed_repo', 'audit_fetch_https', 'save_download']) {
+    assert.ok(bridgeJs.includes(cmd), `desktop-bridge.js missing Tauri command ${cmd}`);
+  }
 });

@@ -307,6 +307,12 @@ function syncUi(state, refresh) {
   }
   return ev.tier.id;
 }
+function resolveStudioOrigin(loc) {
+  if (loc && loc.origin && (loc.protocol === "https:" || loc.protocol === "http:" && (loc.hostname === "127.0.0.1" || loc.hostname === "localhost"))) {
+    return loc.origin;
+  }
+  return "https://webseidon-game.coloradostartups.workers.dev";
+}
 function applyMotionState(paused, btn) {
   if (paused) document.documentElement.dataset.motion = "paused";
   else document.documentElement.removeAttribute("data-motion");
@@ -323,7 +329,7 @@ if (typeof document !== "undefined") {
     initialPaused = stored === "paused" || stored === null && reduce;
   } catch {
   }
-  const liveOrigin = typeof location === "object" && (location.protocol === "https:" || location.protocol === "http:" && (location.hostname === "127.0.0.1" || location.hostname === "localhost")) ? location.origin : DEFAULT_HARBOR_STATE.workersUrl;
+  const liveOrigin = resolveStudioOrigin(typeof location === "object" ? location : void 0);
   const state = {
     ...DEFAULT_HARBOR_STATE,
     workersUrl: liveOrigin,
@@ -337,6 +343,8 @@ if (typeof document !== "undefined") {
   const motionBtn = el("motionToggle");
   let glRenderer = null;
   let currentTier = "tidepool";
+  let bridge = null;
+  let persistReady = false;
   const draw = () => {
     if (glRenderer && canvas) {
       canvas.hidden = false;
@@ -352,6 +360,7 @@ if (typeof document !== "undefined") {
   const refresh = () => {
     currentTier = syncUi(state, refresh);
     draw();
+    if (persistReady && bridge) void bridge.persist();
   };
   applyMotionState(state.paused, motionBtn);
   const modeBox = el("modeButtons");
@@ -422,15 +431,27 @@ if (typeof document !== "undefined") {
     void navigator.clipboard?.writeText(el("blueprintOut")?.textContent ?? "");
   });
   el("downloadBtn")?.addEventListener("click", () => {
-    triggerDownload("harbor.json", JSON.stringify(exportHarborSnapshot(state), null, 2), "application/json");
+    const jsonStr = JSON.stringify(exportHarborSnapshot(state), null, 2);
+    if (bridge) void bridge.saveFile("harbor.json", new TextEncoder().encode(jsonStr));
+    else triggerDownload("harbor.json", jsonStr, "application/json");
   });
   el("zipBtn")?.addEventListener("click", async () => {
     const snap = exportHarborSnapshot(state);
     const { buildSetupBundle } = await import("./studio-zip.js");
-    const bytes = buildSetupBundle({ siteName: snap.siteName, workersUrl: snap.workersUrl, harborSnapshot: snap });
-    triggerDownload(`Webseidon-Setup-${snap.siteName}.zip`, new Uint8Array(bytes), "application/zip");
+    const bytes = new Uint8Array(buildSetupBundle({ siteName: snap.siteName, workersUrl: snap.workersUrl, harborSnapshot: snap }));
+    if (bridge) await bridge.saveFile(`Webseidon-Setup-${snap.siteName}.zip`, bytes);
+    else triggerDownload(`Webseidon-Setup-${snap.siteName}.zip`, bytes, "application/zip");
   });
   refresh();
+  const tauriCore = globalThis.__TAURI__?.core;
+  if (tauriCore) {
+    void import("./desktop-bridge.js").then((m) => m.initDesktopBridge({ tauri: tauriCore, state, refresh })).then((h) => {
+      bridge = h;
+      persistReady = true;
+    }).catch((err) => {
+      console.warn("Desktop bridge init failed:", err);
+    });
+  }
   const loadGlbBuffer = async (buf, name, info) => {
     const out = el("glbStatus");
     glRenderer?.dispose();
@@ -503,5 +524,6 @@ if (typeof document !== "undefined") {
 }
 export {
   parseGlbHeader,
-  renderStageFrame
+  renderStageFrame,
+  resolveStudioOrigin
 };

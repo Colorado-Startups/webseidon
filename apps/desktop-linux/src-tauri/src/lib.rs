@@ -350,7 +350,8 @@ async fn cf_deploy_site(
         return Err(format!("Worker '{script_name}' was created while approval was open. Pick a new name or explicitly check Replace existing live Worker."));
     }
 
-    let starter_html = format!("<!doctype html><html><head><meta charset='utf-8'><title>{script_name}</title></head><body><h1>{script_name}</h1><p>Deployed by Webseidon on Cloudflare Free Workers with Remote /mcp.</p></body></html>");
+    let clean_name = cloudflare::validate_script_name(&script_name)?;
+    let starter_html = format!("<!doctype html><html><head><meta charset='utf-8'><title>{clean_name}</title></head><body><h1>{clean_name}</h1><p>Deployed by Webseidon on Cloudflare Free Workers with Remote /mcp.</p></body></html>");
     let worker_js = build_starter_worker_js(&script_name);
     client.deploy_static_site(&account_id, &script_name, starter_html.as_bytes(), &worker_js)
         .await
@@ -638,10 +639,6 @@ pub fn run() {
         .on_window_event(|window, event| {
             let label = window.label();
             match event {
-                WindowEvent::CloseRequested { api, .. } if label == "main" => {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
                 WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed if label.starts_with("approve-") => {
                     let state = window.state::<OAuthSession>();
                     state.pending_payload.lock().unwrap().remove(label);

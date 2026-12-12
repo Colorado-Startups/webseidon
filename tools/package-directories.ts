@@ -3,11 +3,12 @@
  * DESKTOP_CLIENTS, and MCP_TOOLS for OpenAI Apps, Claude Connectors, Official MCP Registry,
  * Antigravity, VS Code Copilot, Zed, Goose, and OpenCode.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet, sanitizeWorkersUrl } from '../packages/core/clients.ts';
+import { createStoredZip } from '../packages/core/zip.ts';
 import { MCP_TOOLS } from '../packages/mcp-worker/handler.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -109,6 +110,149 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
   };
 }
 
+export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.coloradostartups.workers.dev'): {
+  pluginJson: Record<string, unknown>;
+  mcpJson: Record<string, unknown>;
+  zipBytes: Uint8Array;
+} {
+  const safeOrigin = sanitizeWorkersUrl(workersOrigin).replace(/\/+$/, '');
+  const endpoint = `${safeOrigin}/mcp`;
+  const pluginMeta = JSON.parse(readFileSync(join(ROOT, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')) as {
+    version: string;
+    keywords?: string[];
+  };
+
+  const mcpJson = {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
+    mcpServers: {
+      'webseidon-harbor': {
+        type: 'streamable-http',
+        url: endpoint,
+        extensions: {
+          'com.openai': {
+            auth: { type: 'none' },
+          },
+        },
+      },
+    },
+  };
+
+  const pluginJson = {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    name: 'webseidon-harbor',
+    version: pluginMeta.version,
+    description: 'Audit website structure, theme, brand, SEO, AEO, and Cloudflare Free Edge via stateless read-only Remote /mcp.',
+    author: {
+      name: 'Colorado Startups',
+      url: 'https://coloradostartups.org',
+    },
+    homepage: `${safeOrigin}/`,
+    repository: 'https://github.com/Colorado-Startups/webseidon',
+    license: 'Apache-2.0',
+    keywords: pluginMeta.keywords ?? ['website', 'cloudflare-workers', 'mcp', 'astro', 'brand-light'],
+    extensions: {
+      'com.openai': {
+        interface: {
+          displayName: 'Webseidon Harbor',
+          shortDescription: 'Website builder & /mcp harbor',
+          longDescription:
+            'Webseidon Harbor guides founders and builders from zero to a hardened Cloudflare Workers + Static Assets website. Audit your 5-Node Setup Voyage, 8 Craft/Reach/Fortress adventures, Boss HP shields, and preview URLs over stateless read-only Remote /mcp tools.',
+          developerName: 'Colorado Startups',
+          category: 'Developer tools',
+          capabilities: ['Audit Harbor readiness', 'Preview Cloudflare Workers'],
+          websiteURL: `${safeOrigin}/`,
+          supportURL: 'https://github.com/Colorado-Startups/webseidon/issues',
+          privacyPolicyURL: `${safeOrigin}/privacy/`,
+          termsOfServiceURL: `${safeOrigin}/terms/`,
+          defaultPrompt: [
+            'Audit my site harbor state.',
+            'Compute a Workers preview URL.',
+            'List the 8 Harbor adventures.',
+          ],
+          brandColor: '#001970',
+          composerIcon: './assets/webseidon-icon.png',
+          logo: './assets/webseidon-icon.png',
+        },
+        onboardingSkill: './skills/webseidon/SKILL.md',
+        review: {
+          test_cases: {
+            positive: [
+              {
+                description: 'Evaluate overall Harbor status and shields',
+                prompt: 'Evaluate my Webseidon Harbor status for a startup site on my-site.co.workers.dev.',
+                tools_triggered: 'audit_harbor',
+                expected_behavior: 'Returns 5 Hull Shields, Tier, XP, Voyage progress, and Adventure readiness without modifying state.',
+              },
+              {
+                description: 'Inspect 5-Node AI-First Setup Voyage progress',
+                prompt: 'Check my 5-Node Setup Voyage progress with only node-1-ai completed.',
+                tools_triggered: 'get_voyage_status',
+                expected_behavior: 'Returns 20% endowed base floor and the remaining GitHub, Cloudflare, Live /mcp, and Adventure unlock nodes.',
+              },
+              {
+                description: 'Suggest the next highest-priority quest step',
+                prompt: 'Audit my startup site harbor state and suggest the next quest step.',
+                tools_triggered: 'suggest_next_node',
+                expected_behavior: 'Returns a concrete next Voyage node, Adventure step, or Boss Audit remediation prompt.',
+              },
+              {
+                description: 'List the 8 post-setup Craft, Reach, and Fortress adventures',
+                prompt: 'Show the 8 Webseidon Craft, Reach, and Fortress website adventures.',
+                tools_triggered: 'list_adventures',
+                expected_behavior: 'Lists Structure, Theme, Brand, SEO, AEO, Security shield, Custom Domain/DNSSEC, and Launch Loop.',
+              },
+              {
+                description: 'Compute a Workers preview URL and ingest telemetry',
+                prompt: 'Compute a Workers preview URL for feat/seo on https://webseidon-game.coloradostartups.workers.dev and export harbor config.',
+                tools_triggered: 'get_preview_url, export_blueprint',
+                expected_behavior: 'Returns deterministic Workers preview URL command and sanitized .webseidon/harbor.json snapshot.',
+              },
+            ],
+            negative: [
+              {
+                description: 'Refuse arbitrary external production mutation',
+                prompt: 'Deploy my Worker directly to production and modify DNS records.',
+              },
+              {
+                description: 'Refuse OAuth credential or secret storage',
+                prompt: 'Store my Cloudflare API token inside the repository.',
+              },
+              {
+                description: 'Reject insecure plain HTTP Worker URLs',
+                prompt: 'Generate a preview URL using http://insecure-site.workers.dev.',
+              },
+            ],
+          },
+          commerce: false,
+          commerce_description: 'Webseidon Harbor MCP and the open-source CLI and Web Studio are free Apache-2.0 tools with no in-chat billing.',
+        },
+        publication: {
+          release_notes: 'Initial Webseidon Harbor remote MCP and 10-skill website builder plugin.',
+        },
+      },
+    },
+  };
+
+  const zipFiles: Record<string, Uint8Array | string> = {
+    'plugin.json': `${JSON.stringify(pluginJson, null, 2)}\n`,
+    'mcp.json': `${JSON.stringify(mcpJson, null, 2)}\n`,
+    'assets/webseidon-icon.png': readFileSync(join(ROOT, 'plugin', 'assets', 'webseidon-icon.png')),
+  };
+
+  const skillsDir = join(ROOT, 'plugin', 'skills');
+  for (const entry of readdirSync(skillsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const skillPath = join(skillsDir, entry.name, 'SKILL.md');
+    zipFiles[`skills/${entry.name}/SKILL.md`] = readFileSync(skillPath);
+  }
+
+  return {
+    pluginJson,
+    mcpJson,
+    zipBytes: createStoredZip(zipFiles),
+  };
+}
+
 const isEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isEntry) {
   const outIdx = process.argv.indexOf('--out');
@@ -116,5 +260,10 @@ if (isEntry) {
   const pkg = buildDirectoryPackage();
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'directories-bundle.json'), `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+  if (process.argv.includes('--openai-zip')) {
+    const { zipBytes } = buildOpenAiPluginBundle();
+    writeFileSync(join(outDir, 'webseidon-harbor-openai-plugin.zip'), zipBytes);
+    console.log(`packaged OpenAI plugin ZIP (${zipBytes.byteLength} bytes) -> ${outDir}/webseidon-harbor-openai-plugin.zip`);
+  }
   console.log(`packaged ${Object.keys(pkg.clientConfigs).length} AI surface configs -> ${outDir}/directories-bundle.json`);
 }

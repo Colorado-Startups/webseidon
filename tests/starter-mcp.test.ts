@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildDirectoryPackage } from '../tools/package-directories.ts';
+import { buildDirectoryPackage, buildOpenAiPluginBundle } from '../tools/package-directories.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const starterWorker = (
@@ -287,6 +287,19 @@ test('server.json and directory packager cover all 13+ AI surfaces with valid an
   assert.equal(pkg.openaiAppsManifest.privacyPolicyUrl, 'https://webseidon-game.coloradostartups.workers.dev/privacy');
   assert.equal(pkg.openaiAppsManifest.termsOfServiceUrl, 'https://webseidon-game.coloradostartups.workers.dev/terms');
   assert.equal((pkg.openaiAppsManifest.testCases as unknown[]).length, 3);
+
+  const openaiZip = buildOpenAiPluginBundle();
+  assert.equal(openaiZip.zipBytes[0], 0x50);
+  assert.equal(openaiZip.zipBytes[1], 0x4b);
+  const ext = (openaiZip.pluginJson.extensions as Record<string, Record<string, unknown>>)['com.openai'];
+  const review = ext.review as { test_cases: { positive: unknown[]; negative: unknown[] } };
+  assert.equal(review.test_cases.positive.length, 5);
+  assert.equal(review.test_cases.negative.length, 3);
+  const iface = ext.interface as Record<string, unknown>;
+  assert.equal(iface.brandColor, '#001970');
+  assert.equal(iface.logo, './assets/webseidon-icon.png');
+  assert.equal(iface.privacyPolicyURL, 'https://webseidon-game.coloradostartups.workers.dev/privacy/');
+  assert.equal(iface.termsOfServiceURL, 'https://webseidon-game.coloradostartups.workers.dev/terms/');
 });
 
 test('get_preview_url preserves worker identity, normalizes digit branches, and rejects missing account', async () => {

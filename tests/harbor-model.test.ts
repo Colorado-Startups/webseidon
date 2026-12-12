@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { test } from 'node:test';
@@ -28,14 +28,11 @@ import { syncTargets } from '../packages/core/sync-targets.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-test('canonical packages/core eliminates src/harbor-model.mjs duplicate and keeps mcp-handler parity', async () => {
+test('canonical packages eliminate src/ duplicates and sync targets cleanly', async () => {
   assert.equal(existsSync(join(ROOT, 'src/harbor-model.mjs')), false);
+  assert.equal(existsSync(join(ROOT, 'src/mcp-handler.mjs')), false);
   const res = await syncTargets(true);
   assert.deepEqual(res.drifted, []);
-
-  const canonicalMcp = readFileSync(join(ROOT, 'src/mcp-handler.mjs'), 'utf8');
-  assert.equal(readFileSync(join(ROOT, 'starter/src/mcp-handler.mjs'), 'utf8'), canonicalMcp);
-  assert.equal(readFileSync(join(ROOT, 'game/public/mcp-handler.mjs'), 'utf8'), canonicalMcp);
 });
 
 test('evaluateHarbor tolerates malformed inputs and blocks insecure http workersUrl', () => {
@@ -188,11 +185,21 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   assert.equal((zed.config as { context_servers: { webseidon: { url: string } } }).context_servers.webseidon.url, 'https://demo.workers.dev/mcp');
 
   const m365 = buildMcpSnippet('https://demo.workers.dev', 'm365');
-  const m365Cfg = m365.config as { version?: string; description?: string; mcpEndpoint?: string; capabilities?: unknown };
-  assert.equal(m365Cfg.version, '1.0.0');
+  const m365Cfg = m365.config as {
+    $schema?: string;
+    version?: string;
+    description?: string;
+    instructions?: string;
+    actions?: { id: string; file: string }[];
+    capabilities?: unknown;
+  };
+  assert.match(m365Cfg.$schema ?? '', /declarative-agent\/v1\.4\/schema\.json$/);
+  assert.equal(m365Cfg.version, 'v1.4');
   assert.ok(m365Cfg.description && m365Cfg.description.length > 10);
-  assert.equal(m365Cfg.mcpEndpoint, 'https://demo.workers.dev/mcp');
+  assert.ok(m365Cfg.instructions && m365Cfg.instructions.length > 10);
+  assert.equal(m365Cfg.actions?.[0]?.file, 'mcp-plugin.json');
   assert.equal(m365Cfg.capabilities, undefined);
+  assert.equal(m365.endpoint, 'https://demo.workers.dev/mcp');
 
   const generic = buildMcpSnippet('https://demo.workers.dev', 'generic');
   assert.match(generic.configText, /https:\/\/demo\.workers\.dev\/mcp/);
@@ -202,6 +209,7 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   );
   assert.ok(!fallbackZip.includes('\nundefined\n'));
   assert.ok(fallbackZip.includes('"schemaVersion": 2'));
+  assert.ok(fallbackZip.includes('mcp-configs/m365/mcp-plugin.json'));
 
   const zipBytes = buildSetupBundle({
     siteName: 'Demo Launch!',

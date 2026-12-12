@@ -121,7 +121,7 @@
             "plugin/",
             "templates/",
             "starter/",
-            "src/",
+            "packages/",
             "maps/",
             "tools/"
           ]
@@ -132,7 +132,7 @@
             "plugin/",
             "templates/",
             "starter/",
-            "src/",
+            "packages/",
             "maps/",
             "tools/"
           ]

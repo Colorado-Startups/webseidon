@@ -36,7 +36,7 @@ test("no plugin skill names the site the skills came from, or its art direction"
   }
 });
 
-test('all nine Webseidon plugin skills exist with SKILL.md and clean metadata', () => {
+test('all Webseidon plugin skills exist with SKILL.md and clean metadata', () => {
   const expected = [
     'cloudflare-edge',
     'craft-site',
@@ -47,6 +47,7 @@ test('all nine Webseidon plugin skills exist with SKILL.md and clean metadata', 
     'prompt-voice',
     'site-preview',
     'stage',
+    'webseidon',
   ];
   for (const name of expected) assert.ok(SKILLS.includes(name), `Missing skill: ${name}`);
 });

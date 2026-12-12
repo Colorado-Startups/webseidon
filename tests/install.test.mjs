@@ -40,12 +40,12 @@ test('installSkills supports dry-run without writes, full flat install, and idem
   withTemp((home) => {
     const dry = installSkills({ home, dryRun: true });
     assert.equal(dry.dryRun, true);
-    assert.equal(dry.skillsCount, 9);
-    assert.ok(dry.copied >= 9);
+    assert.equal(dry.skillsCount, 10);
+    assert.ok(dry.copied >= 10);
     assert.equal(existsSync(join(home, '.agents', 'skills', 'craft-site')), false);
 
     const applied = installSkills({ home });
-    assert.equal(applied.skillsCount, 9);
+    assert.equal(applied.skillsCount, 10);
     assert.ok(existsSync(join(home, '.agents', 'skills', 'craft-site', 'SKILL.md')));
     assert.ok(existsSync(join(home, '.agents', 'skills', 'prompt-meshy', 'SKILL.md')));
 

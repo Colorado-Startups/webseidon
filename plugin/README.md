@@ -9,6 +9,7 @@ Install in Claude or Antigravity:
 
 | Skill | Purpose |
 |---|---|
+| `webseidon` | Unified cross-surface setup, 5-Node Voyage, 8 Adventures, and Boss Audit guide |
 | `craft-site` | Page roles, 15 KB JS budget, Brand Navy `#001970` light ground rules |
 | `cloudflare-edge` | `$0` No-Card Free Workers + Static Assets, scoped `run_worker_first` |
 | `mcp-setup` | Remote Streamable HTTP `/mcp` pairing for desktop AI clients |

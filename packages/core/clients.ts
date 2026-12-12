@@ -149,11 +149,12 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
 
   if (client.id === 'm365') {
     const config = {
+      $schema: 'https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json',
+      version: 'v1.4',
       name: 'Webseidon Harbor',
-      version: '1.0.0',
       description: 'Audit website structure, theme, SEO, AEO, and Cloudflare Free Edge over Remote /mcp.',
-      transport: 'streamable_http',
-      mcpEndpoint: endpoint,
+      instructions:
+        'Connect to the Webseidon Streamable HTTP /mcp action to inspect Voyage nodes, Adventure skills, Boss Audits, preview URLs, and blueprints without modifying user credentials.',
       actions: [{ id: 'webseidon', file: 'mcp-plugin.json' }],
     };
     return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
@@ -161,4 +162,28 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
 
   const config = { mcpServers: { webseidon: { type: 'http', url: endpoint } } };
   return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
+}
+
+export function buildM365PluginManifest(workersUrl: string): Record<string, unknown> {
+  const endpoint = `${sanitizeWorkersUrl(workersUrl).replace(/\/+$/, '')}/mcp`;
+  return {
+    $schema: 'https://developer.microsoft.com/json-schemas/copilot/plugin/v2.4/schema.json',
+    schema_version: 'v2.4',
+    name_for_human: 'Webseidon Harbor',
+    description_for_human: 'Read-only website Voyage, 8 Adventures, Boss Audits, and Cloudflare Workers preview links.',
+    namespace: 'webseidon',
+    functions: [
+      { name: 'audit_harbor', description: 'Evaluate Harbor state and boss readiness.' },
+      { name: 'suggest_next_node', description: 'Recommend the next Voyage, Adventure, or Boss step.' },
+      { name: 'get_preview_url', description: 'Build a Cloudflare Workers preview URL and audit checklist.' },
+    ],
+    runtimes: [
+      {
+        type: 'RemoteMCPServer',
+        auth: { type: 'None' },
+        spec: { url: endpoint },
+        run_for_functions: ['audit_harbor', 'suggest_next_node', 'get_preview_url'],
+      },
+    ],
+  };
 }

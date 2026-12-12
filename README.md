@@ -15,9 +15,9 @@ Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7
 
 ```mermaid
 flowchart LR
-  C["1. Anchor Class (20% Endowed)"] --> CF["2. Cloudflare PKCE ($0 Free Edge)"]
-  CF --> GH["3. GitHub Device Flow"]
-  GH --> MCP["4. Pair Desktop AI via /mcp"]
+  AI["1. Connect AI (13+ Clients · 20% Endowed)"] --> GH["2. GitHub Repo (Device Flow)"]
+  GH --> CF["3. Cloudflare Free Edge ($0 PKCE)"]
+  CF --> MCP["4. Live /mcp & 8 Adventures"]
   MCP --> BOSS["5. Defeat 5 Boss Audits (Shields 1..5)"]
   BOSS --> CIT["Citadel of the Tides (2200 XP)"]
 ```
@@ -29,7 +29,18 @@ flowchart LR
 | **Claudius** | Core engineering helper | `Colorado-Startups/claudius` | - | Live |
 | **Linken** | LinkedIn growth engine | [`Colorado-Startups/linken`](https://github.com/Colorado-Startups/linken) | `linken-pro` | Live |
 | **Legallas** | Legal startup helper | `Colorado-Startups/legallas` | `legallas-pro` | In build |
-| **Webseidon** | Website + Edge + `/mcp` | [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) | `webseidon-pro` (`Webseidon App`) | **v1 Shipping** |
+| **Webseidon** | Website + Edge + `/mcp` | [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) | `webseidon-pro` (`Webseidon App`) | **v2.0.0 Live** |
+
+## Live Surfaces & Directory Status
+
+| Surface | Status | Link |
+|---|---|---|
+| **3D Web Studio (`webseidon-game`)** | Live (`v2.0.0`, `HTTP 200`) | [`webseidon-game.coloradostartups.workers.dev`](https://webseidon-game.coloradostartups.workers.dev) |
+| **Official MCP Registry** | Live (`v2.0.0`, `active`) | [`io.github.Colorado-Startups/webseidon`](https://registry.modelcontextprotocol.io/v0/servers?search=Colorado-Startups%2Fwebseidon) |
+| **Free Linux Desktop (`v1.0.0`)** | `.AppImage`, `.deb`, `SHA256SUMS` | [`Colorado-Startups/webseidon/releases`](https://github.com/Colorado-Startups/webseidon/releases) |
+| **Claude Connectors Directory** | `Webseidon` (`In review`) | [`claude.ai/directory/manage/webseidon`](https://claude.ai/directory/manage/webseidon) |
+| **npm Scope** | `@colorado-startups` live (`bootstrap pending`) | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
+| **OpenAI Plugins** | Org Persona verification `In progress` | `node tools/package-directories.ts --openai-zip` |
 
 ## Harbor Progression & Boss Audits
 

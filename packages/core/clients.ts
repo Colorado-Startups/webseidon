@@ -122,7 +122,7 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
     const config = {
       extensions: {
         webseidon: {
-          name: 'Webseidon Harbor',
+          name: 'Webseidon',
           type: 'streamable_http',
           uri: endpoint,
           enabled: true,
@@ -133,7 +133,7 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
     const configText = [
       'extensions:',
       '  webseidon:',
-      '    name: Webseidon Harbor',
+      '    name: Webseidon',
       '    type: streamable_http',
       `    uri: ${endpoint}`,
       '    enabled: true',
@@ -151,7 +151,7 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
     const config = {
       $schema: 'https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json',
       version: 'v1.4',
-      name: 'Webseidon Harbor',
+      name: 'Webseidon',
       description: 'Audit website structure, theme, SEO, AEO, and Cloudflare Free Edge over Remote /mcp.',
       instructions:
         'Connect to the Webseidon Streamable HTTP /mcp action to inspect Voyage nodes, Adventure skills, Boss Audits, preview URLs, and blueprints without modifying user credentials.',
@@ -169,7 +169,7 @@ export function buildM365PluginManifest(workersUrl: string): Record<string, unkn
   return {
     $schema: 'https://developer.microsoft.com/json-schemas/copilot/plugin/v2.4/schema.json',
     schema_version: 'v2.4',
-    name_for_human: 'Webseidon Harbor',
+    name_for_human: 'Webseidon',
     description_for_human: 'Read-only website Voyage, 8 Adventures, Boss Audits, and Cloudflare Workers preview links.',
     namespace: 'webseidon',
     functions: [

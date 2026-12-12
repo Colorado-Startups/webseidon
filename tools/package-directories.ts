@@ -57,7 +57,7 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
   }));
 
   const openaiAppsManifest = {
-    name: 'Webseidon Harbor',
+    name: 'Webseidon',
     registryId: serverJson.name,
     mcpEndpoint: endpoint,
     transport: 'streamable-http',
@@ -125,7 +125,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
   const mcpJson = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
     mcpServers: {
-      'webseidon-harbor': {
+      webseidon: {
         type: 'streamable-http',
         url: endpoint,
         extensions: {
@@ -139,7 +139,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
 
   const pluginJson = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-    name: 'webseidon-harbor',
+    name: 'webseidon',
     version: pluginMeta.version,
     description: 'Audit website structure, theme, brand, SEO, AEO, and Cloudflare Free Edge via stateless read-only Remote /mcp.',
     author: {
@@ -153,10 +153,10 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
     extensions: {
       'com.openai': {
         interface: {
-          displayName: 'Webseidon Harbor',
+          displayName: 'Webseidon',
           shortDescription: 'Website builder & /mcp harbor',
           longDescription:
-            'Webseidon Harbor guides founders and builders from zero to a hardened Cloudflare Workers + Static Assets website. Audit your 5-Node Setup Voyage, 8 Craft/Reach/Fortress adventures, Boss HP shields, and preview URLs over stateless read-only Remote /mcp tools.',
+            'Webseidon guides founders and builders from zero to a hardened Cloudflare Workers + Static Assets website. Audit your 5-Node Setup Voyage, 8 Craft/Reach/Fortress adventures, Boss HP shields, and preview URLs over stateless read-only Remote /mcp tools.',
           developerName: 'Colorado Startups',
           category: 'Developer Tools',
           capabilities: ['Audit Harbor readiness', 'Preview Cloudflare Workers'],
@@ -179,7 +179,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
             positive: [
               {
                 description: 'Evaluate overall Harbor status and shields',
-                prompt: 'Evaluate my Webseidon Harbor status for a startup site on my-site.co.workers.dev.',
+                prompt: 'Evaluate my Webseidon status for a startup site on my-site.co.workers.dev.',
                 tools_triggered: 'audit_harbor',
                 expected_behavior: 'Returns 5 Hull Shields, Tier, XP, Voyage progress, and Adventure readiness without modifying state.',
               },
@@ -224,10 +224,10 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
             ],
           },
           commerce: false,
-          commerce_description: 'Webseidon Harbor MCP and the open-source CLI and Web Studio are free Apache-2.0 tools with no in-chat billing.',
+          commerce_description: 'Webseidon MCP and the open-source CLI and Web Studio are free Apache-2.0 tools with no in-chat billing.',
         },
         publication: {
-          release_notes: 'Initial Webseidon Harbor remote MCP and 10-skill website builder plugin.',
+          release_notes: 'Initial Webseidon remote MCP and 10-skill website builder plugin.',
         },
       },
     },
@@ -268,8 +268,8 @@ if (isEntry) {
   writeFileSync(join(outDir, 'directories-bundle.json'), `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
   if (process.argv.includes('--openai-zip')) {
     const { zipBytes } = buildOpenAiPluginBundle();
-    writeFileSync(join(outDir, 'webseidon-harbor-openai-plugin.zip'), zipBytes);
-    console.log(`packaged OpenAI plugin ZIP (${zipBytes.byteLength} bytes) -> ${outDir}/webseidon-harbor-openai-plugin.zip`);
+    writeFileSync(join(outDir, 'webseidon-openai-plugin.zip'), zipBytes);
+    console.log(`packaged OpenAI plugin ZIP (${zipBytes.byteLength} bytes) -> ${outDir}/webseidon-openai-plugin.zip`);
   }
   console.log(`packaged ${Object.keys(pkg.clientConfigs).length} AI surface configs -> ${outDir}/directories-bundle.json`);
 }

@@ -2,7 +2,7 @@
  * Zero-dependency stored PKZIP archive builder and 13-surface MCP setup ZIP generator.
  */
 import { DESKTOP_CLIENTS, buildMcpSnippet } from './clients.ts';
-import { normalizeState } from './harbor-model.ts';
+import { exportHarborSnapshot, normalizeState } from './harbor-model.ts';
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -116,10 +116,11 @@ export function buildSetupBundle({
 }: {
   siteName: string;
   workersUrl: string;
-  harborSnapshot: unknown;
+  harborSnapshot?: unknown;
 }): Uint8Array {
   const safe = normalizeState({ siteName, workersUrl });
   const endpoint = `${safe.workersUrl.replace(/\/+$/, '')}/mcp`;
+  const snapshotPayload = harborSnapshot ?? exportHarborSnapshot(safe);
   const entries: Record<string, string> = {};
 
   for (const client of DESKTOP_CLIENTS) {
@@ -131,6 +132,6 @@ export function buildSetupBundle({
   entries['.agents/skills/webseidon-site/SKILL.md'] = defaultSkillMd(safe.siteName, endpoint);
   entries['.github/copilot-instructions.md'] =
     `# Webseidon Site (${safe.siteName})\n\n- Remote /mcp: ${endpoint}\n- Light-only floor: #001970\n- Scoped run_worker_first: ["/mcp", "/api/*"]\n`;
-  entries['.webseidon/harbor.json'] = `${JSON.stringify(harborSnapshot, null, 2)}\n`;
+  entries['.webseidon/harbor.json'] = `${JSON.stringify(snapshotPayload, null, 2)}\n`;
   return createStoredZip(entries);
 }

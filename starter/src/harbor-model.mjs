@@ -26,8 +26,12 @@ function resolveClientId(rawClient) {
   const mapped = CLIENT_ALIASES[key] ?? key;
   return DESKTOP_CLIENTS.some((c) => c.id === mapped) ? mapped : "claude";
 }
+function sanitizeSiteSlug(rawName, fallback = "my-startup-site") {
+  const clean = String(rawName ?? fallback).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
+  return clean || fallback;
+}
 function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
-  const fallback = `https://${fallbackSiteName}.workers.dev`;
+  const fallback = `https://${sanitizeSiteSlug(fallbackSiteName)}.workers.dev`;
   if (typeof rawUrl !== "string" || !rawUrl.trim()) return fallback;
   try {
     const parsed = new URL(rawUrl);
@@ -386,6 +390,7 @@ function clampTelemetry(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const src = raw;
   const num = (v, min, max) => {
+    if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return void 0;
     const n = Number(v);
     return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
   };
@@ -412,7 +417,7 @@ function normalizeState(raw = {}) {
   const nodes = uniqueValid(["node-ai", ...Array.isArray(src.completedNodes) ? src.completedNodes : []], nodeIds, V1_NODE_MAP);
   const bosses = uniqueValid(src.clearedBosses, bossIds);
   const adventureSteps = uniqueValid(src.completedAdventureSteps, advStepIds);
-  const cleanName = String(src.siteName || DEFAULT_HARBOR_STATE.siteName).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "") || DEFAULT_HARBOR_STATE.siteName;
+  const cleanName = sanitizeSiteSlug(src.siteName, DEFAULT_HARBOR_STATE.siteName);
   const githubMode = src.githubMode === "organization" || src.githubMode === "enterprise" ? src.githubMode : "personal";
   const cloudflareMode = src.cloudflareMode === "business" ? "business" : "personal";
   const githubOwner = typeof src.githubOwner === "string" ? src.githubOwner.trim().replace(/[^a-zA-Z0-9-]/g, "").slice(0, 39) : "";
@@ -688,6 +693,7 @@ function buildSetupBundle({
 }) {
   const safe = normalizeState({ siteName, workersUrl });
   const endpoint = `${safe.workersUrl.replace(/\/+$/, "")}/mcp`;
+  const snapshotPayload = harborSnapshot ?? exportHarborSnapshot(safe);
   const entries = {};
   for (const client of DESKTOP_CLIENTS) {
     const snippet = buildMcpSnippet(safe.workersUrl, client.id);
@@ -702,7 +708,7 @@ function buildSetupBundle({
 - Light-only floor: #001970
 - Scoped run_worker_first: ["/mcp", "/api/*"]
 `;
-  entries[".webseidon/harbor.json"] = `${JSON.stringify(harborSnapshot, null, 2)}
+  entries[".webseidon/harbor.json"] = `${JSON.stringify(snapshotPayload, null, 2)}
 `;
   return createStoredZip(entries);
 }
@@ -728,6 +734,7 @@ export {
   normalizeState,
   parseHarborSnapshot,
   resolveClientId,
+  sanitizeSiteSlug,
   sanitizeWorkersUrl,
   toggleAdventureStep,
   toggleBossAudit,

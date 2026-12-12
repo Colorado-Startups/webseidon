@@ -4,7 +4,14 @@
  * 5 Sea-Monster Boss HP Audits, Diegetic 6-Tier Harbor, White-Hat Weekly Flame, and $0 snapshot state.
  */
 import { ADVENTURES, evaluateAdventures, validAdventureStepIds } from './adventures.ts';
-import { DESKTOP_CLIENTS, buildMcpSnippet, resolveClientId, sanitizeWorkersUrl, type McpSnippet } from './clients.ts';
+import {
+  DESKTOP_CLIENTS,
+  buildMcpSnippet,
+  resolveClientId,
+  sanitizeSiteSlug,
+  sanitizeWorkersUrl,
+  type McpSnippet,
+} from './clients.ts';
 
 export { ADVENTURES, DESKTOP_CLIENTS, buildMcpSnippet };
 
@@ -223,6 +230,7 @@ function clampTelemetry(raw: unknown): TelemetryReport {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const src = raw as Record<string, unknown>;
   const num = (v: unknown, min: number, max: number): number | undefined => {
+    if (typeof v !== 'number' && (typeof v !== 'string' || v.trim() === '')) return undefined;
     const n = Number(v);
     return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
   };
@@ -252,11 +260,7 @@ export function normalizeState(raw: unknown = {}): NormalizedHarborState {
   const bosses = uniqueValid(src.clearedBosses, bossIds);
   const adventureSteps = uniqueValid(src.completedAdventureSteps, advStepIds);
 
-  const cleanName =
-    String(src.siteName || DEFAULT_HARBOR_STATE.siteName)
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, '-')
-      .replace(/^-+|-+$/g, '') || DEFAULT_HARBOR_STATE.siteName;
+  const cleanName = sanitizeSiteSlug(src.siteName, DEFAULT_HARBOR_STATE.siteName);
 
   const githubMode = src.githubMode === 'organization' || src.githubMode === 'enterprise' ? src.githubMode : 'personal';
   const cloudflareMode = src.cloudflareMode === 'business' ? 'business' : 'personal';

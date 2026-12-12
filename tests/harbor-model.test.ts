@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { test } from 'node:test';
@@ -19,6 +19,7 @@ import {
   evaluateHarbor,
   exportHarborSnapshot,
   parseHarborSnapshot,
+  sanitizeWorkersUrl,
   toggleBossAudit,
   toggleVoyageNode,
 } from '../packages/core/index.ts';
@@ -26,10 +27,14 @@ import { syncTargets } from '../packages/core/sync-targets.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-test('canonical packages/core eliminates src/harbor-model.mjs duplicate and syncs targets cleanly', async () => {
+test('canonical packages/core eliminates src/harbor-model.mjs duplicate and keeps mcp-handler parity', async () => {
   assert.equal(existsSync(join(ROOT, 'src/harbor-model.mjs')), false);
   const res = await syncTargets(true);
   assert.deepEqual(res.drifted, []);
+
+  const canonicalMcp = readFileSync(join(ROOT, 'src/mcp-handler.mjs'), 'utf8');
+  assert.equal(readFileSync(join(ROOT, 'starter/src/mcp-handler.mjs'), 'utf8'), canonicalMcp);
+  assert.equal(readFileSync(join(ROOT, 'game/public/mcp-handler.mjs'), 'utf8'), canonicalMcp);
 });
 
 test('evaluateHarbor tolerates malformed inputs and blocks insecure http workersUrl', () => {
@@ -81,7 +86,14 @@ test('5 Sea-Monster Boss Audits unlock Hull Shields, 10 Deck cards, and Citadel 
   assert.ok(citadel.bosses.every((b) => b.hpRemaining === 0));
 });
 
-test('telemetry metrics auto-clear matching Boss HP shields and harbor.json v1/v2 round-trips', () => {
+test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty coercions, and round-trip harbor.json', () => {
+  const nullCoerce = evaluateHarbor({
+    telemetry: { initialJsGzipBytes: null as unknown as number, lighthouseScore: '' as unknown as number },
+  });
+  assert.equal(nullCoerce.hullShields, 0);
+  assert.equal(nullCoerce.state.telemetry.initialJsGzipBytes, undefined);
+  assert.equal(nullCoerce.state.telemetry.lighthouseScore, undefined);
+  assert.equal(sanitizeWorkersUrl('bad-url', 'Bad Site!'), 'https://bad-site.workers.dev');
   const auto = evaluateHarbor({
     telemetry: {
       hasCspHeaders: true,
@@ -137,13 +149,46 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   const vscode = buildMcpSnippet('https://demo.workers.dev/', 'vscode');
   assert.equal((vscode.config as { servers: { webseidon: { url: string } } }).servers.webseidon.url, 'https://demo.workers.dev/mcp');
 
+  const claude = buildMcpSnippet('https://demo.workers.dev', 'claude');
+  assert.equal((claude.config as { mcpServers: { webseidon: { url: string } } }).mcpServers.webseidon.url, 'https://demo.workers.dev/mcp');
+
   const grok = buildMcpSnippet('https://demo.workers.dev', 'grok');
   assert.equal(grok.configPath, '.cursor/mcp.json');
   assert.equal(buildMcpSnippet('https://demo.workers.dev', 'cursor').configPath, '.cursor/mcp.json');
 
+  const devin = buildMcpSnippet('https://demo.workers.dev', 'devin');
+  assert.equal(devin.configPath, '.devin/mcp.json');
+
+  const opencode = buildMcpSnippet('https://demo.workers.dev', 'opencode');
+  assert.equal((opencode.config as { mcp: { webseidon: { type: string } } }).mcp.webseidon.type, 'remote');
+
+  const lmstudio = buildMcpSnippet('https://demo.workers.dev', 'lmstudio');
+  assert.match(lmstudio.configText, /https:\/\/demo\.workers\.dev\/mcp/);
+
+  const antigravity = buildMcpSnippet('https://demo.workers.dev', 'antigravity');
+  assert.equal((antigravity.config as { mcpServers: { webseidon: { serverUrl: string } } }).mcpServers.webseidon.serverUrl, 'https://demo.workers.dev/mcp');
+
+  const anythingllm = buildMcpSnippet('https://demo.workers.dev', 'anythingllm');
+  assert.match(anythingllm.configText, /https:\/\/demo\.workers\.dev\/mcp/);
+
   const goose = buildMcpSnippet('https://demo.workers.dev', 'goose');
   assert.equal(goose.format, 'yaml');
   assert.match(goose.configText, /type: streamable_http/);
+
+  const zed = buildMcpSnippet('https://demo.workers.dev', 'zed');
+  assert.equal((zed.config as { context_servers: { webseidon: { url: string } } }).context_servers.webseidon.url, 'https://demo.workers.dev/mcp');
+
+  const m365 = buildMcpSnippet('https://demo.workers.dev', 'm365');
+  assert.match(m365.configText, /RemoteMcp/);
+
+  const generic = buildMcpSnippet('https://demo.workers.dev', 'generic');
+  assert.match(generic.configText, /https:\/\/demo\.workers\.dev\/mcp/);
+
+  const fallbackZip = new TextDecoder().decode(
+    buildSetupBundle({ siteName: 'Demo Launch!', workersUrl: 'https://demo-launch.co-acct.workers.dev/' }),
+  );
+  assert.ok(!fallbackZip.includes('\nundefined\n'));
+  assert.ok(fallbackZip.includes('"schemaVersion": 2'));
 
   const zipBytes = buildSetupBundle({
     siteName: 'Demo Launch!',

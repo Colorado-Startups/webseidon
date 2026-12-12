@@ -45,8 +45,16 @@ export function resolveClientId(rawClient?: string): string {
   return DESKTOP_CLIENTS.some((c) => c.id === mapped) ? mapped : 'claude';
 }
 
+export function sanitizeSiteSlug(rawName: unknown, fallback = 'my-startup-site'): string {
+  const clean = String(rawName ?? fallback)
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return clean || fallback;
+}
+
 export function sanitizeWorkersUrl(rawUrl: unknown, fallbackSiteName = 'my-startup-site'): string {
-  const fallback = `https://${fallbackSiteName}.workers.dev`;
+  const fallback = `https://${sanitizeSiteSlug(fallbackSiteName)}.workers.dev`;
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return fallback;
   try {
     const parsed = new URL(rawUrl);

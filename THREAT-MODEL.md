@@ -13,8 +13,8 @@ flowchart LR
 
 | Asset | Boundary | Threat | Mitigation |
 |---|---|---|---|
-| `tools/check_plugin.py` & `tools/export_public.py` | Local and CI Python (`python3 -I`) | Malformed YAML, path traversal, or leaking matched private patterns | Isolated `-I` execution, strict allowlist globs, redacted findings (`tests/privacy.test.mjs`) |
-| `templates/hooks/guards.py` | Agent shell & deploy hooks | Bypassing deploy or staging checks via chained commands | Rule table in `guards.json`, `--self-test` sample validation, force-push denies in `.claude/settings.json` |
+| `tools/check_plugin.ts` & `tools/export_public.ts` | Strict TypeScript (Node 26) | Malformed YAML, path traversal, or leaking matched private patterns | Typed YAML parsing, strict allowlist globs, redacted findings (`tests/privacy.test.mjs`) |
+| `templates/hooks/guards.mts` | Agent shell & deploy hooks | Bypassing deploy or staging checks via chained commands | Rule table in `guards.json`, `--self-test` sample validation, force-push denies in `.claude/settings.json` |
 | `plugin/skills/` & `plugin/evals/` | Cross-client AI prompt loading | Prompt injection or leaky site branding in reusable skills | Plain Markdown prompts, redacted public examples, tested by `tests/skills.test.mjs` |
 | `starter/` & `game/` Workers | Cloudflare Edge (`workers.dev`) | Exceeding Free plan subrequests or inline-script XSS | `run_worker_first` scoped to `["/mcp", "/api/*"]`, strict `'self'` CSP, zero external origins |
 | `.github/workflows/` | GitHub Actions runners | Mutable tag hijack, PR token write escalation, secret leaks in Pages | Full 40-hex SHA pins, read-only default token, `tests/privacy.mjs` pre-deploy gate |

@@ -13,7 +13,7 @@ const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
 const pin = /SoulCraft-Org\/bastion\/\.github\/workflows\/ci-standard\.yml@([0-9a-f]{40})/.exec(ci)?.[1];
 
 test('GIT_CRAFTER is the commit ci.yml pins', () => {
-  assert.ok(ENGINE, 'GIT_CRAFTER names a Git Crafter checkout at the ci.yml pin: run bash tests/engine.sh');
+  assert.ok(ENGINE, 'GIT_CRAFTER names a Git Crafter checkout at the ci.yml pin: run node tests/engine.ts');
   assert.ok(pin, 'ci.yml pins ci-standard.yml at a full SHA');
   assert.equal(execFileSync('git', ['-C', ENGINE, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), pin);
 });

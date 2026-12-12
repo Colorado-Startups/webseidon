@@ -147,7 +147,7 @@
           "doc": "plugin/skills/**",
           "area": [
             "plugin/.claude-plugin/plugin.json",
-            "tools/check_plugin.py",
+            "tools/check_plugin.ts",
             "tests/skills.test.mjs"
           ]
         },

@@ -55,9 +55,9 @@ node tools/install.mjs --dry-run
 
 # Run unit, Harbor, starter MCP, and security gates
 npm test
-python3 -I tools/check_dashes.py
-python3 -I tools/check_plugin.py --self-test && python3 -I tools/check_plugin.py
-bash tests/engine.sh
+node tools/check_dashes.ts
+node tools/check_plugin.ts --self-test && node tools/check_plugin.ts
+node tests/engine.ts
 ```
 
 ## Starters, Quality, and Governance

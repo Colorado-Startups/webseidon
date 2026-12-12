@@ -1,5 +1,5 @@
 {
- "comment": "What tools/export_public.py refuses in a file it would copy into a public repo. refuse: one regex per shape of private data, matched per line; a match prints only the file, the line and the id, never the text. allow_email_domains: addresses at these domains are examples, not people. binary_ok: binary files by extension that are copied without a text scan; any other binary file is refused.",
+ "comment": "What tools/export_public.ts refuses in a file it would copy into a public repo. refuse: one regex per shape of private data, matched per line; a match prints only the file, the line and the id, never the text. allow_email_domains: addresses at these domains are examples, not people. binary_ok: binary files by extension that are copied without a text scan; any other binary file is refused.",
  "refuse": [
   { "id": "email", "pattern": "[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,})", "why": "an email address" },
   { "id": "home-path", "pattern": "(?:/Users/|/home/)[^/\\s\"'`]+|[A-Za-z]:\\\\Users\\\\", "why": "a path inside someone's home folder" },

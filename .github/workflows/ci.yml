@@ -47,17 +47,17 @@ jobs:
         .github/workflows/ci.yml
       node-version: "26"
       python-version: "3.14"
-      pip-requirements: tools/requirements.txt
       short: |
+        npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
         npx tsc --noEmit
         node packages/core/sync-targets.ts --check
-        python3 -I tools/check_dashes.py
-        python3 -I tools/check_plugin.py --self-test
-        python3 -I tools/check_plugin.py
-        bash tools/voice_lint.sh
-        python3 -I templates/hooks/guards.py --self-test
-        python3 -I tools/export_public.py --self-test
-        bash tests/engine.sh
+        node tools/check_dashes.ts
+        node tools/check_plugin.ts --self-test
+        node tools/check_plugin.ts
+        node tools/voice_lint.ts
+        node templates/hooks/guards.mts --self-test
+        node tools/export_public.ts --self-test
+        node tests/engine.ts
       standard: |
         npx playwright install --with-deps chromium
         SITE_PAGES=/,/about/ npx playwright test -c tests/fixture/playwright.config.ts

@@ -1,5 +1,5 @@
 // The website starters in templates/quality and templates/process, against Git Crafter's engine at the ci.yml pin
-// (GIT_CRAFTER; tests/engine.sh sets it). The Quality starter builds a page with its six tabs and reads the example site;
+// (GIT_CRAFTER; tests/engine.ts sets it). The Quality starter builds a page with its six tabs and reads the example site;
 // every Process step scores a metric on that page; each README's tables match its config; and no starter file holds a
 // dash, a home path or the reserved name.
 import assert from 'node:assert/strict';

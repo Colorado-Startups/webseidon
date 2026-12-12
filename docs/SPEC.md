@@ -6,9 +6,9 @@ Webseidon (`Colorado-Startups/webseidon`) ships an Apache-2.0 Astro starter, Rem
 |---|---|
 | Purpose | Package website engineering rules, Astro + `/mcp` starter, Harbor game, and Quality/Process packs (`README.md`) |
 | Inputs | Built site pages, `starter/`, `templates/*/config.json`, `templates/hooks/guards.json`, `maps/*.json`, `tools/export_rules.json` |
-| Outputs | Installable plugin `webseidon@webseidon`, CLI `tools/install.mjs`, Astro + `/mcp` Worker starter, `pack.json` + 4 Process maps |
-| Interfaces | Ten skills (`plugin/skills/`), 23 eval specs (`plugin/evals/`), 4 Playwright specs, `guards.py`, and `tools/*.py` |
-| Verification | Run `npm test`, `tools/check_dashes.py`, `tools/check_plugin.py`, `tools/voice_lint.sh`, `templates/hooks/guards.py --self-test`, `tools/export_public.py --self-test`, and `bash tests/engine.sh` |
+| Outputs | Installable plugin `webseidon@webseidon`, CLI `tools/install.ts`, Astro + `/mcp` Worker starter, `pack.json` + 4 Process maps |
+| Interfaces | Ten skills (`plugin/skills/`), 23 eval specs (`plugin/evals/`), 4 Playwright specs, `guards.mts`, and `tools/*.ts` |
+| Verification | Run `npm test`, `node tools/check_dashes.ts`, `node tools/check_plugin.ts`, `node tools/voice_lint.ts`, `node templates/hooks/guards.mts --self-test`, `node tools/export_public.ts --self-test`, and `node tests/engine.ts` |
 | Fixture CI | Standard CI verifies `templates/tests/*.spec.ts` pass against `tests/fixture/good` and fail against `tests/fixture/bad` via `check-bad.mjs` |
 | Companion Desktop App | Private `Colorado-Startups/webseidon-pro` packages the Tauri 2 `$99` Mac App Store & Microsoft Store launcher (`coloradostartups.org/webseidon-app/`) |
 
@@ -20,7 +20,7 @@ flowchart LR
   MP["maps/ + pack.json"] --> QP["Quality & Process"]
   SR --> CI["CI: budget, origin, motion, words"]
   CI --> ST["staged previews"] -->|owner ships| LV["live site"]
-  SR -->|tools/export_public.py| PUB["clean public export"]
+  SR -->|tools/export_public.ts| PUB["clean public export"]
 ```
 
 ## Authoritative files
@@ -31,8 +31,8 @@ flowchart LR
 | `plugin/skills/` | Ten portable agent skills (`webseidon`, `craft-site`, `cloudflare-edge`, `mcp-setup`, `prompt-fibo`, `prompt-ltx`, `prompt-meshy`, `prompt-voice`, `site-preview`, `stage`) |
 | `starter/` | Astro 7 + Cloudflare Free Static Assets + scoped `run_worker_first` `/mcp` Worker |
 | `templates/tests/*.spec.ts` | Start-up budget, same-origin requests, pausable motion, and word lint checks |
-| `templates/hooks/guards.py` | Hook rule evaluator and self-test harness |
-| `tools/` | Cross-platform setup CLI (`tools/install.mjs`), manifest/frontmatter check, voice lint wrapper, dash gate, and public exporter |
+| `templates/hooks/guards.mts` | Hook rule evaluator and self-test harness |
+| `tools/` | Cross-platform setup CLI (`tools/install.ts`), manifest/frontmatter check, voice lint wrapper, dash gate, and public exporter |
 | `game/` | Interactive in-repo 3D Harbor game and `/mcp` Worker (`game/README.md`) |
 | `.github/workflows/` | Short checks, standard fixture Playwright tests, GitHub Pages Q/S/C telemetry, and keyless Wrangler dry-run |
 

@@ -186,13 +186,15 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
 
   const m365 = buildMcpSnippet('https://demo.workers.dev', 'm365');
   const m365Cfg = m365.config as {
+    $schema?: string;
     version?: string;
     description?: string;
     instructions?: string;
     actions?: { id: string; file: string }[];
     capabilities?: unknown;
   };
-  assert.equal(m365Cfg.version, '1.0.0');
+  assert.match(m365Cfg.$schema ?? '', /declarative-agent\/v1\.4\/schema\.json$/);
+  assert.equal(m365Cfg.version, 'v1.4');
   assert.ok(m365Cfg.description && m365Cfg.description.length > 10);
   assert.ok(m365Cfg.instructions && m365Cfg.instructions.length > 10);
   assert.equal(m365Cfg.actions?.[0]?.file, 'mcp-plugin.json');

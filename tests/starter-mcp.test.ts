@@ -258,9 +258,15 @@ test('server.json and directory packager cover all 13+ AI surfaces with valid an
   const pkg = buildDirectoryPackage();
   assert.equal(Object.keys(pkg.clientConfigs).length, 13);
   const m365 = JSON.parse(pkg.clientConfigs.m365.content);
+  assert.equal(m365.version, 'v1.4');
   assert.equal(typeof m365.instructions, 'string');
   assert.ok(m365.instructions.length > 10);
-  assert.ok(pkg.clientConfigs.m365.companionFiles?.['mcp-configs/m365/mcp-plugin.json']);
+  const m365PluginRaw = pkg.clientConfigs.m365.companionFiles?.['mcp-configs/m365/mcp-plugin.json'];
+  assert.ok(m365PluginRaw);
+  const m365Plugin = JSON.parse(m365PluginRaw);
+  assert.equal(m365Plugin.schema_version, 'v2.4');
+  assert.equal(m365Plugin.runtimes[0].type, 'RemoteMCPServer');
+  assert.deepEqual(m365Plugin.runtimes[0].auth, { type: 'None' });
   assert.equal(pkg.claudeDirectorySubmission.toolHintsVerified, true);
   assert.equal((pkg.openaiAppsManifest.testCases as unknown[]).length, 3);
 });

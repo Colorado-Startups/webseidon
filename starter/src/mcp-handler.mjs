@@ -21,34 +21,47 @@ function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
 
 // packages/mcp-worker/preview.ts
 function cleanAliasPart(raw) {
-  return String(raw ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28);
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
+  if (!cleaned) return "";
+  return /^[a-z]/.test(cleaned) ? cleaned : `b-${cleaned}`;
 }
 function buildWorkersPreviewUrl(input = {}) {
-  const siteName = sanitizeSiteSlug(typeof input.siteName === "string" ? input.siteName : "", "my-startup-site");
-  const baseOrigin = sanitizeWorkersUrl(input.workersUrl, siteName);
-  const parsedBase = new URL(baseOrigin);
-  const host = parsedBase.hostname;
-  const prNum = Number(input.prNumber);
-  const branchSlug = cleanAliasPart(input.branch);
-  const previewAlias = Number.isInteger(prNum) && prNum > 0 ? `pr-${prNum}` : branchSlug || "preview";
-  const accountSub = cleanAliasPart(input.accountSubdomain);
-  const subLabel = `${previewAlias}-${siteName}`.slice(0, 63).replace(/-+$/, "") || "preview";
-  let previewHost;
-  if (host.endsWith(".workers.dev")) {
-    const labels = host.split(".");
-    if (labels.length >= 4) {
-      previewHost = `${subLabel}.${labels.slice(1).join(".")}`;
-    } else if (accountSub) {
-      previewHost = `${subLabel}.${accountSub}.workers.dev`;
-    } else {
-      previewHost = `${subLabel}.workers.dev`;
+  const explicitWorkersUrl = typeof input.workersUrl === "string" && input.workersUrl.trim() !== "" ? sanitizeWorkersUrl(input.workersUrl, "placeholder") : "";
+  let workerName = "";
+  let accountSub = "";
+  if (explicitWorkersUrl && !explicitWorkersUrl.startsWith("https://placeholder.")) {
+    const parsedHost = new URL(explicitWorkersUrl).hostname.toLowerCase();
+    const labels = parsedHost.split(".");
+    if (parsedHost.endsWith(".workers.dev") && labels.length === 4 && /^[a-z0-9-]+$/.test(labels[1])) {
+      workerName = sanitizeSiteSlug(labels[0], "");
+      accountSub = labels[1];
     }
-  } else {
-    previewHost = `${subLabel}.${accountSub ? `${accountSub}.` : ""}workers.dev`;
   }
-  const previewUrl = `https://${previewHost}/`;
+  if (!workerName && typeof input.siteName === "string" && input.siteName.trim() !== "") {
+    workerName = sanitizeSiteSlug(input.siteName, "");
+  }
+  if (!accountSub && typeof input.accountSubdomain === "string" && input.accountSubdomain.trim() !== "") {
+    accountSub = input.accountSubdomain.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  if (!workerName || !accountSub) {
+    throw new Error("Provide either a valid https://<worker>.<subdomain>.workers.dev URL or both siteName and accountSubdomain.");
+  }
+  const maxAliasLen = 63 - 1 - workerName.length;
+  if (maxAliasLen < 1) {
+    throw new Error(`Worker name "${workerName}" leaves no space for a preview alias within Cloudflare's 63-character label limit.`);
+  }
+  const hasPrInput = typeof input.prNumber === "number" || typeof input.prNumber === "string" && input.prNumber.trim() !== "";
+  const prNum = hasPrInput ? Number(input.prNumber) : NaN;
+  const branchSlug = cleanAliasPart(input.branch);
+  const rawAlias = Number.isSafeInteger(prNum) && prNum > 0 && prNum <= 999999999 ? `pr-${prNum}` : branchSlug || "preview";
+  const previewAlias = rawAlias.slice(0, maxAliasLen).replace(/-+$/, "");
+  if (!previewAlias || !/^[a-z]/.test(previewAlias)) {
+    throw new Error(`Preview alias "${rawAlias}" could not fit within ${maxAliasLen} characters with a leading lowercase letter.`);
+  }
+  const previewUrl = `https://${previewAlias}-${workerName}.${accountSub}.workers.dev/`;
   return {
-    siteName,
+    siteName: workerName,
     previewAlias,
     previewUrl,
     workersCommand: `npx wrangler versions upload --preview-alias ${previewAlias}`,
@@ -69,6 +82,21 @@ function finiteInRange(raw, min, max) {
   const n = Number(raw);
   return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
 }
+function assembleTelemetry(input, lighthouseScore, cls) {
+  const initialJsGzipBytes = finiteInRange(input.initialJsGzipBytes, 0, 5e6);
+  const pageViewsMonthly = finiteInRange(input.pageViewsMonthly ?? input.monthlyPageViews, 0, 1e8);
+  return {
+    ...lighthouseScore !== void 0 ? { lighthouseScore } : {},
+    ...cls !== void 0 ? { cls } : {},
+    ...initialJsGzipBytes !== void 0 ? { initialJsGzipBytes } : {},
+    ...pageViewsMonthly !== void 0 ? { pageViewsMonthly } : {},
+    ...typeof input.hasLlmsTxt === "boolean" ? { hasLlmsTxt: input.hasLlmsTxt } : {},
+    ...typeof input.hasServerJson === "boolean" ? { hasServerJson: input.hasServerJson } : {},
+    ...typeof input.hasCspHeaders === "boolean" ? { hasCspHeaders: input.hasCspHeaders } : {},
+    ...typeof input.scopedWorker === "boolean" ? { scopedWorker: input.scopedWorker } : {},
+    measuredAtIso: typeof input.measuredAtIso === "string" && input.measuredAtIso ? input.measuredAtIso.slice(0, 64) : (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
 function ingestBossTelemetryPayload(raw) {
   const input = asObject(raw);
   if (!input) {
@@ -81,46 +109,22 @@ function ingestBossTelemetryPayload(raw) {
   if (lhr && categories) {
     const perfCat = asObject(categories.performance);
     const rawScore = finiteInRange(perfCat?.score, 0, 1);
-    const lighthouseScore2 = rawScore !== void 0 ? Math.round(rawScore * 100) : finiteInRange(input.lighthouseScore, 0, 100);
+    const lighthouseScore2 = rawScore !== void 0 ? Math.round(rawScore * 100) : finiteInRange(input.lighthouseScore ?? input.performanceScore, 0, 100);
     const clsAudit = audits ? asObject(audits["cumulative-layout-shift"]) : null;
     const cls2 = finiteInRange(clsAudit?.numericValue, 0, 10) ?? finiteInRange(input.cls, 0, 10);
-    const bootAudit = audits ? asObject(audits["total-byte-weight"]) : null;
-    const jsBytes = finiteInRange(input.initialJsGzipBytes, 0, 5e6) ?? finiteInRange(bootAudit?.numericValue, 0, 5e6);
     if (lighthouseScore2 === void 0) warnings.push("Missing categories.performance.score in Lighthouse LHR");
     return {
       source: "lighthouse-lhr",
       warnings,
-      normalized: {
-        ...lighthouseScore2 !== void 0 ? { lighthouseScore: lighthouseScore2 } : {},
-        ...cls2 !== void 0 ? { cls: cls2 } : {},
-        ...jsBytes !== void 0 ? { initialJsGzipBytes: jsBytes } : {},
-        ...finiteInRange(input.pageViewsMonthly, 0, 1e8) !== void 0 ? { pageViewsMonthly: finiteInRange(input.pageViewsMonthly, 0, 1e8) } : {},
-        ...typeof input.hasLlmsTxt === "boolean" ? { hasLlmsTxt: input.hasLlmsTxt } : {},
-        ...typeof input.hasServerJson === "boolean" ? { hasServerJson: input.hasServerJson } : {},
-        ...typeof input.hasCspHeaders === "boolean" ? { hasCspHeaders: input.hasCspHeaders } : {},
-        ...typeof input.scopedWorker === "boolean" ? { scopedWorker: input.scopedWorker } : {},
-        measuredAtIso: typeof input.measuredAtIso === "string" && input.measuredAtIso ? input.measuredAtIso.slice(0, 64) : (/* @__PURE__ */ new Date()).toISOString()
-      }
+      normalized: assembleTelemetry(input, lighthouseScore2, cls2)
     };
   }
   const lighthouseScore = finiteInRange(input.lighthouseScore ?? input.performanceScore, 0, 100);
   const cls = finiteInRange(input.cls, 0, 10);
-  const initialJsGzipBytes = finiteInRange(input.initialJsGzipBytes, 0, 5e6);
-  const pageViewsMonthly = finiteInRange(input.pageViewsMonthly ?? input.monthlyPageViews, 0, 1e8);
   return {
     source: "structured-summary",
     warnings,
-    normalized: {
-      ...lighthouseScore !== void 0 ? { lighthouseScore } : {},
-      ...cls !== void 0 ? { cls } : {},
-      ...initialJsGzipBytes !== void 0 ? { initialJsGzipBytes } : {},
-      ...pageViewsMonthly !== void 0 ? { pageViewsMonthly } : {},
-      ...typeof input.hasLlmsTxt === "boolean" ? { hasLlmsTxt: input.hasLlmsTxt } : {},
-      ...typeof input.hasServerJson === "boolean" ? { hasServerJson: input.hasServerJson } : {},
-      ...typeof input.hasCspHeaders === "boolean" ? { hasCspHeaders: input.hasCspHeaders } : {},
-      ...typeof input.scopedWorker === "boolean" ? { scopedWorker: input.scopedWorker } : {},
-      measuredAtIso: typeof input.measuredAtIso === "string" && input.measuredAtIso ? input.measuredAtIso.slice(0, 64) : (/* @__PURE__ */ new Date()).toISOString()
-    }
+    normalized: assembleTelemetry(input, lighthouseScore, cls)
   };
 }
 
@@ -288,29 +292,79 @@ function buildLlmsTxt(harbor, origin, full) {
   return `${lines.join("\n")}
 `;
 }
+var SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"];
+var DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 function createMcpWorker(harbor) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
-  function handleMcp(rpc, protocolVersion) {
+  function negotiateProtocolVersion(requested) {
+    if (typeof requested === "string" && SUPPORTED_PROTOCOL_VERSIONS.includes(requested)) {
+      return requested;
+    }
+    return DEFAULT_PROTOCOL_VERSION;
+  }
+  function buildRecommendation(ev) {
+    if (ev.nextNode) {
+      return {
+        kind: "voyage",
+        nodeId: ev.nextNode.id,
+        title: ev.nextNode.title,
+        summary: ev.nextNode.summary,
+        prompt: `Complete Voyage step ${ev.nextNode.title}: ${ev.nextNode.summary}`
+      };
+    }
+    const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
+    if (nextAdv) {
+      const nextStep = nextAdv.steps.find((s) => !s.done) ?? nextAdv.steps[0];
+      return {
+        kind: "adventure-step",
+        adventureId: nextAdv.id,
+        adventureTitle: nextAdv.title,
+        stepId: nextStep.id,
+        stepTitle: nextStep.label,
+        outputFile: nextStep.outputFile,
+        prompt: `Complete Adventure step "${nextStep.label}" (${nextStep.outputFile}) for ${nextAdv.title}: ${nextAdv.summary}`
+      };
+    }
+    if (ev.nextBoss) {
+      return {
+        kind: "boss",
+        bossId: ev.nextBoss.id,
+        monster: ev.nextBoss.monster,
+        shield: ev.nextBoss.shield,
+        summary: ev.nextBoss.summary,
+        prompt: ev.nextBoss.weakSpotPrompt
+      };
+    }
+    return {
+      kind: "complete",
+      title: ev.tier.label,
+      summary: "Harbor Voyage, Adventures, and Boss Audits complete."
+    };
+  }
+  function handleMcp(rpc, headerVersion) {
     const id = isPlainObject(rpc) ? rpc.id ?? null : null;
-    const mcpHeaders = { "mcp-protocol-version": protocolVersion };
+    const defaultHeaders = { "mcp-protocol-version": headerVersion };
     if (!isPlainObject(rpc) || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
-      return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid JSON-RPC request" } }, 400, mcpHeaders);
+      return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid JSON-RPC request" } }, 400, defaultHeaders);
     }
     if (rpc.method === "initialize") {
+      const reqVersion = isPlainObject(rpc.params) ? rpc.params.protocolVersion : void 0;
+      const negotiated = negotiateProtocolVersion(typeof reqVersion === "string" ? reqVersion : headerVersion);
       return jsonResponse(
         {
           jsonrpc: "2.0",
           id,
           result: {
-            protocolVersion: "2025-03-26",
+            protocolVersion: negotiated,
             serverInfo: { name: "webseidon-mcp", version: "2.0.0" },
             capabilities: { tools: {} }
           }
         },
         200,
-        mcpHeaders
+        { "mcp-protocol-version": negotiated }
       );
     }
+    const mcpHeaders = defaultHeaders;
     if (rpc.method === "ping") {
       return jsonResponse({ jsonrpc: "2.0", id, result: {} }, 200, mcpHeaders);
     }
@@ -330,6 +384,7 @@ function createMcpWorker(harbor) {
       }
       const name = rpc.params.name;
       let payload;
+      let isError = false;
       if (name === "audit_harbor") {
         payload = evaluateHarbor(rawArgs);
       } else if (name === "get_voyage_status") {
@@ -338,14 +393,25 @@ function createMcpWorker(harbor) {
       } else if (name === "suggest_next_node") {
         const ev = evaluateHarbor(rawArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
-        payload = { nextNode: ev.nextNode, nextAdventure: nextAdv, nextBoss: ev.nextBoss, tier: ev.tier };
+        payload = {
+          recommendation: buildRecommendation(ev),
+          nextNode: ev.nextNode,
+          nextAdventure: nextAdv,
+          nextBoss: ev.nextBoss,
+          tier: ev.tier
+        };
       } else if (name === "list_adventures") {
         const ev = evaluateHarbor(rawArgs);
         payload = { completedAdventures: ev.completedAdventures, totalAdventures: ev.totalAdventures, adventureXp: ev.adventureXp, adventures: ev.adventures };
       } else if (name === "export_blueprint") {
         payload = { snapshot: exportHarborSnapshot(rawArgs), mcp: evaluateHarbor(rawArgs).mcp };
       } else if (name === "get_preview_url") {
-        payload = buildWorkersPreviewUrl(rawArgs);
+        try {
+          payload = buildWorkersPreviewUrl(rawArgs);
+        } catch (err) {
+          isError = true;
+          payload = { error: err instanceof Error ? err.message : "Invalid preview request" };
+        }
       } else if (name === "ingest_boss_telemetry") {
         try {
           const ingested = ingestBossTelemetryPayload(rawArgs);
@@ -362,7 +428,10 @@ function createMcpWorker(harbor) {
         {
           jsonrpc: "2.0",
           id,
-          result: { content: [{ type: "text", text: JSON.stringify(payload) }] }
+          result: {
+            content: [{ type: "text", text: JSON.stringify(payload) }],
+            ...isError ? { isError: true } : {}
+          }
         },
         200,
         mcpHeaders
@@ -411,20 +480,32 @@ function createMcpWorker(harbor) {
         return textResponse(buildLlmsTxt(harbor, url.origin, true));
       }
       if (url.pathname === "/mcp") {
-        const protocolVersion = request.headers.get("mcp-protocol-version") || "2025-03-26";
+        const rawHeaderVersion = request.headers.get("mcp-protocol-version");
+        const hasExplicitHeader = rawHeaderVersion !== null && rawHeaderVersion.trim() !== "";
+        const isSupportedHeader = hasExplicitHeader && SUPPORTED_PROTOCOL_VERSIONS.includes(rawHeaderVersion.trim());
+        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : DEFAULT_PROTOCOL_VERSION;
+        const mcpHeaders = { "mcp-protocol-version": protocolVersion };
         if (request.method === "OPTIONS") {
-          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: "POST, OPTIONS", "mcp-protocol-version": protocolVersion } }));
+          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: "POST, OPTIONS", ...mcpHeaders } }));
         }
         if (request.method === "POST") {
           let rpc;
           try {
             rpc = await request.json();
           } catch {
-            return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+            return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, mcpHeaders);
+          }
+          const isInit = isPlainObject(rpc) && rpc.method === "initialize";
+          if (hasExplicitHeader && !isSupportedHeader && !isInit) {
+            return jsonResponse(
+              { jsonrpc: "2.0", id: isPlainObject(rpc) ? rpc.id ?? null : null, error: { code: -32600, message: `Unsupported Mcp-Protocol-Version: ${rawHeaderVersion}` } },
+              400,
+              mcpHeaders
+            );
           }
           return handleMcp(rpc, protocolVersion);
         }
-        return jsonResponse({ error: "Method not allowed; use POST /mcp or GET /api/mcp" }, 405, { allow: "POST, OPTIONS" });
+        return jsonResponse({ error: "Method not allowed; use POST /mcp or GET /api/mcp" }, 405, { allow: "POST, OPTIONS", ...mcpHeaders });
       }
       if (env.ASSETS?.fetch) {
         return withSecurityHeaders(await env.ASSETS.fetch(request));
@@ -434,7 +515,9 @@ function createMcpWorker(harbor) {
   };
 }
 export {
+  DEFAULT_PROTOCOL_VERSION,
   MCP_TOOLS,
+  SUPPORTED_PROTOCOL_VERSIONS,
   createMcpWorker,
   withSecurityHeaders
 };

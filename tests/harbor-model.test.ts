@@ -185,11 +185,19 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   assert.equal((zed.config as { context_servers: { webseidon: { url: string } } }).context_servers.webseidon.url, 'https://demo.workers.dev/mcp');
 
   const m365 = buildMcpSnippet('https://demo.workers.dev', 'm365');
-  const m365Cfg = m365.config as { version?: string; description?: string; mcpEndpoint?: string; capabilities?: unknown };
+  const m365Cfg = m365.config as {
+    version?: string;
+    description?: string;
+    instructions?: string;
+    actions?: { id: string; file: string }[];
+    capabilities?: unknown;
+  };
   assert.equal(m365Cfg.version, '1.0.0');
   assert.ok(m365Cfg.description && m365Cfg.description.length > 10);
-  assert.equal(m365Cfg.mcpEndpoint, 'https://demo.workers.dev/mcp');
+  assert.ok(m365Cfg.instructions && m365Cfg.instructions.length > 10);
+  assert.equal(m365Cfg.actions?.[0]?.file, 'mcp-plugin.json');
   assert.equal(m365Cfg.capabilities, undefined);
+  assert.equal(m365.endpoint, 'https://demo.workers.dev/mcp');
 
   const generic = buildMcpSnippet('https://demo.workers.dev', 'generic');
   assert.match(generic.configText, /https:\/\/demo\.workers\.dev\/mcp/);
@@ -199,6 +207,7 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   );
   assert.ok(!fallbackZip.includes('\nundefined\n'));
   assert.ok(fallbackZip.includes('"schemaVersion": 2'));
+  assert.ok(fallbackZip.includes('mcp-configs/m365/mcp-plugin.json'));
 
   const zipBytes = buildSetupBundle({
     siteName: 'Demo Launch!',

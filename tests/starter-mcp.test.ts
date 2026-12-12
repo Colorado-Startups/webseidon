@@ -26,15 +26,43 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     new Request('https://example.org/mcp', {
       method: 'POST',
       headers: { 'mcp-protocol-version': '2025-06-18' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }),
     }),
   );
   assert.equal(initRes.status, 200);
   assert.equal(initRes.headers.get('mcp-protocol-version'), '2025-06-18');
   const initJson = await initRes.json();
+  assert.equal(initJson.result.protocolVersion, '2025-06-18');
   assert.equal(initJson.result.serverInfo.name, 'webseidon-mcp');
   assert.equal(initJson.result.serverInfo.version, '2.0.0');
   assert.match(initRes.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+
+  const badVerRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      headers: { 'mcp-protocol-version': '1999-01-01' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'tools/list' }),
+    }),
+  );
+  assert.equal(badVerRes.status, 400);
+
+  const infoRes = await starterWorker.fetch(new Request('https://example.org/api/mcp'));
+  assert.equal(infoRes.status, 200);
+  const infoJson = await infoRes.json();
+  assert.equal(infoJson.registryName, 'io.github.Colorado-Startups/webseidon');
+
+  const getMcpRes = await starterWorker.fetch(new Request('https://example.org/mcp'));
+  assert.equal(getMcpRes.status, 405);
+  assert.equal(getMcpRes.headers.get('allow'), 'POST, OPTIONS');
+
+  const optRes = await starterWorker.fetch(new Request('https://example.org/mcp', { method: 'OPTIONS' }));
+  assert.equal(optRes.status, 204);
+
+  const pingRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'ping' }) }),
+  );
+  assert.equal(pingRes.status, 200);
+  assert.deepEqual((await pingRes.json()).result, {});
 
   const listRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
@@ -57,6 +85,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
     assert.equal(tool.annotations.idempotentHint, true);
+    assert.equal(tool.annotations.openWorldHint, false);
   }
 
   const callRes = await starterWorker.fetch(
@@ -119,6 +148,73 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   assert.equal(telePayload.telemetry.lighthouseScore, 98);
   assert.equal(telePayload.evaluation.hullShields, 2);
 
+  const pageWeightRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 13,
+        method: 'tools/call',
+        params: {
+          name: 'ingest_boss_telemetry',
+          arguments: {
+            lighthouseResult: {
+              categories: { performance: { score: 0.99 } },
+              audits: { 'total-byte-weight': { numericValue: 250_000 } },
+            },
+          },
+        },
+      }),
+    }),
+  );
+  const pwPayload = JSON.parse((await pageWeightRes.json()).result.content[0].text);
+  assert.equal(pwPayload.telemetry.initialJsGzipBytes, undefined);
+
+  const badTeleRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 14, method: 'tools/call', params: { name: 'ingest_boss_telemetry', arguments: 'not-an-object' } }),
+    }),
+  );
+  assert.equal(badTeleRes.status, 400);
+
+  const voyageRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 15, method: 'tools/call', params: { name: 'get_voyage_status', arguments: { completedNodes: ['node-ai'] } } }),
+    }),
+  );
+  assert.equal(JSON.parse((await voyageRes.json()).result.content[0].text).voyagePct, 20);
+
+  const advRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 16, method: 'tools/call', params: { name: 'list_adventures', arguments: {} } }),
+    }),
+  );
+  assert.equal(JSON.parse((await advRes.json()).result.content[0].text).totalAdventures, 8);
+
+  const suggestRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 17,
+        method: 'tools/call',
+        params: {
+          name: 'suggest_next_node',
+          arguments: {
+            completedNodes: ['node-ai', 'node-github', 'node-cloudflare', 'node-live', 'node-adventures'],
+            completedAdventureSteps: ['struct-roles'],
+          },
+        },
+      }),
+    }),
+  );
+  const suggestPayload = JSON.parse((await suggestRes.json()).result.content[0].text);
+  assert.equal(suggestPayload.recommendation.kind, 'adventure-step');
+  assert.equal(suggestPayload.recommendation.stepId, 'struct-nav');
+
   const exportRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
       method: 'POST',
@@ -161,11 +257,67 @@ test('server.json and directory packager cover all 13+ AI surfaces with valid an
 
   const pkg = buildDirectoryPackage();
   assert.equal(Object.keys(pkg.clientConfigs).length, 13);
+  const m365 = JSON.parse(pkg.clientConfigs.m365.content);
+  assert.equal(typeof m365.instructions, 'string');
+  assert.ok(m365.instructions.length > 10);
+  assert.ok(pkg.clientConfigs.m365.companionFiles?.['mcp-configs/m365/mcp-plugin.json']);
   assert.equal(pkg.claudeDirectorySubmission.toolHintsVerified, true);
   assert.equal((pkg.openaiAppsManifest.testCases as unknown[]).length, 3);
 });
 
-test('get_preview_url caps DNS subdomain label at 63 chars without trailing hyphen', async () => {
+test('get_preview_url preserves worker identity, normalizes digit branches, and rejects missing account', async () => {
+  const fromUrlRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 18,
+        method: 'tools/call',
+        params: {
+          name: 'get_preview_url',
+          arguments: { workersUrl: 'https://webseidon-game.coloradostartups.workers.dev', prNumber: 22 },
+        },
+      }),
+    }),
+  );
+  assert.equal(
+    JSON.parse((await fromUrlRes.json()).result.content[0].text).previewUrl,
+    'https://pr-22-webseidon-game.coloradostartups.workers.dev/',
+  );
+
+  const digitBranchRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 19,
+        method: 'tools/call',
+        params: {
+          name: 'get_preview_url',
+          arguments: { workersUrl: 'https://my-site.co-acct.workers.dev', branch: '123-fix' },
+        },
+      }),
+    }),
+  );
+  const digitPayload = JSON.parse((await digitBranchRes.json()).result.content[0].text);
+  assert.equal(digitPayload.previewAlias, 'b-123-fix');
+  assert.equal(digitPayload.previewUrl, 'https://b-123-fix-my-site.co-acct.workers.dev/');
+  assert.equal(digitPayload.workersCommand, 'npx wrangler versions upload --preview-alias b-123-fix');
+
+  const missingAcctRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 20,
+        method: 'tools/call',
+        params: { name: 'get_preview_url', arguments: { siteName: 'only-site' } },
+      }),
+    }),
+  );
+  const missingResult = (await missingAcctRes.json()).result;
+  assert.equal(missingResult.isError, true);
+
   const longBranch = 'feat/' + 'very-long-branch-name-segment-'.repeat(3);
   const res = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
@@ -186,7 +338,10 @@ test('get_preview_url caps DNS subdomain label at 63 chars without trailing hyph
     }),
   );
   const payload = JSON.parse((await res.json()).result.content[0].text);
-  const label = new URL(payload.previewUrl).hostname.split('.')[0];
+  const host = new URL(payload.previewUrl).hostname;
+  const label = host.split('.')[0];
   assert.ok(label.length <= 63);
   assert.ok(!label.endsWith('-'));
+  assert.ok(label.endsWith('-colorado-startups-flagship-portal-site'));
+  assert.ok(payload.workersCommand.endsWith(`--preview-alias ${payload.previewAlias}`));
 });

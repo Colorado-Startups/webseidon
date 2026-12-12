@@ -178,31 +178,84 @@ function buildLlmsTxt(harbor: typeof HarborModule, origin: string, full: boolean
   return `${lines.join('\n')}\n`;
 }
 
+export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'] as const;
+export const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
+
 export function createMcpWorker(harbor: typeof HarborModule) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
 
-  function handleMcp(rpc: unknown, protocolVersion: string): Response {
+  function negotiateProtocolVersion(requested: unknown): string {
+    if (typeof requested === 'string' && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)) {
+      return requested;
+    }
+    return DEFAULT_PROTOCOL_VERSION;
+  }
+
+  function buildRecommendation(ev: ReturnType<typeof evaluateHarbor>) {
+    if (ev.nextNode) {
+      return {
+        kind: 'voyage' as const,
+        nodeId: ev.nextNode.id,
+        title: ev.nextNode.title,
+        summary: ev.nextNode.summary,
+        prompt: `Complete Voyage step ${ev.nextNode.title}: ${ev.nextNode.summary}`,
+      };
+    }
+    const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
+    if (nextAdv) {
+      const nextStep = nextAdv.steps.find((s) => !s.done) ?? nextAdv.steps[0];
+      return {
+        kind: 'adventure-step' as const,
+        adventureId: nextAdv.id,
+        adventureTitle: nextAdv.title,
+        stepId: nextStep.id,
+        stepTitle: nextStep.label,
+        outputFile: nextStep.outputFile,
+        prompt: `Complete Adventure step "${nextStep.label}" (${nextStep.outputFile}) for ${nextAdv.title}: ${nextAdv.summary}`,
+      };
+    }
+    if (ev.nextBoss) {
+      return {
+        kind: 'boss' as const,
+        bossId: ev.nextBoss.id,
+        monster: ev.nextBoss.monster,
+        shield: ev.nextBoss.shield,
+        summary: ev.nextBoss.summary,
+        prompt: ev.nextBoss.weakSpotPrompt,
+      };
+    }
+    return {
+      kind: 'complete' as const,
+      title: ev.tier.label,
+      summary: 'Harbor Voyage, Adventures, and Boss Audits complete.',
+    };
+  }
+
+  function handleMcp(rpc: unknown, headerVersion: string): Response {
     const id = isPlainObject(rpc) ? (rpc.id ?? null) : null;
-    const mcpHeaders = { 'mcp-protocol-version': protocolVersion };
+    const defaultHeaders = { 'mcp-protocol-version': headerVersion };
 
     if (!isPlainObject(rpc) || rpc.jsonrpc !== '2.0' || typeof rpc.method !== 'string') {
-      return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32600, message: 'Invalid JSON-RPC request' } }, 400, mcpHeaders);
+      return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32600, message: 'Invalid JSON-RPC request' } }, 400, defaultHeaders);
     }
     if (rpc.method === 'initialize') {
+      const reqVersion = isPlainObject(rpc.params) ? rpc.params.protocolVersion : undefined;
+      const negotiated = negotiateProtocolVersion(typeof reqVersion === 'string' ? reqVersion : headerVersion);
       return jsonResponse(
         {
           jsonrpc: '2.0',
           id,
           result: {
-            protocolVersion: '2025-03-26',
+            protocolVersion: negotiated,
             serverInfo: { name: 'webseidon-mcp', version: '2.0.0' },
             capabilities: { tools: {} },
           },
         },
         200,
-        mcpHeaders,
+        { 'mcp-protocol-version': negotiated },
       );
     }
+    const mcpHeaders = defaultHeaders;
     if (rpc.method === 'ping') {
       return jsonResponse({ jsonrpc: '2.0', id, result: {} }, 200, mcpHeaders);
     }
@@ -222,6 +275,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
       }
       const name = rpc.params.name;
       let payload: unknown;
+      let isError = false;
       if (name === 'audit_harbor') {
         payload = evaluateHarbor(rawArgs);
       } else if (name === 'get_voyage_status') {
@@ -230,14 +284,25 @@ export function createMcpWorker(harbor: typeof HarborModule) {
       } else if (name === 'suggest_next_node') {
         const ev = evaluateHarbor(rawArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
-        payload = { nextNode: ev.nextNode, nextAdventure: nextAdv, nextBoss: ev.nextBoss, tier: ev.tier };
+        payload = {
+          recommendation: buildRecommendation(ev),
+          nextNode: ev.nextNode,
+          nextAdventure: nextAdv,
+          nextBoss: ev.nextBoss,
+          tier: ev.tier,
+        };
       } else if (name === 'list_adventures') {
         const ev = evaluateHarbor(rawArgs);
         payload = { completedAdventures: ev.completedAdventures, totalAdventures: ev.totalAdventures, adventureXp: ev.adventureXp, adventures: ev.adventures };
       } else if (name === 'export_blueprint') {
         payload = { snapshot: exportHarborSnapshot(rawArgs), mcp: evaluateHarbor(rawArgs).mcp };
       } else if (name === 'get_preview_url') {
-        payload = buildWorkersPreviewUrl(rawArgs);
+        try {
+          payload = buildWorkersPreviewUrl(rawArgs);
+        } catch (err) {
+          isError = true;
+          payload = { error: err instanceof Error ? err.message : 'Invalid preview request' };
+        }
       } else if (name === 'ingest_boss_telemetry') {
         try {
           const ingested = ingestBossTelemetryPayload(rawArgs);
@@ -254,7 +319,10 @@ export function createMcpWorker(harbor: typeof HarborModule) {
         {
           jsonrpc: '2.0',
           id,
-          result: { content: [{ type: 'text', text: JSON.stringify(payload) }] },
+          result: {
+            content: [{ type: 'text', text: JSON.stringify(payload) }],
+            ...(isError ? { isError: true } : {}),
+          },
         },
         200,
         mcpHeaders,
@@ -304,20 +372,33 @@ export function createMcpWorker(harbor: typeof HarborModule) {
         return textResponse(buildLlmsTxt(harbor, url.origin, true));
       }
       if (url.pathname === '/mcp') {
-        const protocolVersion = request.headers.get('mcp-protocol-version') || '2025-03-26';
+        const rawHeaderVersion = request.headers.get('mcp-protocol-version');
+        const hasExplicitHeader = rawHeaderVersion !== null && rawHeaderVersion.trim() !== '';
+        const isSupportedHeader =
+          hasExplicitHeader && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(rawHeaderVersion.trim());
+        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : DEFAULT_PROTOCOL_VERSION;
+        const mcpHeaders = { 'mcp-protocol-version': protocolVersion };
         if (request.method === 'OPTIONS') {
-          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: 'POST, OPTIONS', 'mcp-protocol-version': protocolVersion } }));
+          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: 'POST, OPTIONS', ...mcpHeaders } }));
         }
         if (request.method === 'POST') {
           let rpc: unknown;
           try {
             rpc = await request.json();
           } catch {
-            return jsonResponse({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400);
+            return jsonResponse({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400, mcpHeaders);
+          }
+          const isInit = isPlainObject(rpc) && rpc.method === 'initialize';
+          if (hasExplicitHeader && !isSupportedHeader && !isInit) {
+            return jsonResponse(
+              { jsonrpc: '2.0', id: isPlainObject(rpc) ? (rpc.id ?? null) : null, error: { code: -32600, message: `Unsupported Mcp-Protocol-Version: ${rawHeaderVersion}` } },
+              400,
+              mcpHeaders,
+            );
           }
           return handleMcp(rpc, protocolVersion);
         }
-        return jsonResponse({ error: 'Method not allowed; use POST /mcp or GET /api/mcp' }, 405, { allow: 'POST, OPTIONS' });
+        return jsonResponse({ error: 'Method not allowed; use POST /mcp or GET /api/mcp' }, 405, { allow: 'POST, OPTIONS', ...mcpHeaders });
       }
       if (env.ASSETS?.fetch) {
         return withSecurityHeaders(await env.ASSETS.fetch(request));

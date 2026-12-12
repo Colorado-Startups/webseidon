@@ -7,10 +7,17 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DESKTOP_CLIENTS, buildMcpSnippet } from '../packages/core/clients.ts';
+import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet, sanitizeWorkersUrl } from '../packages/core/clients.ts';
 import { MCP_TOOLS } from '../packages/mcp-worker/handler.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+export interface ClientConfigEntry {
+  readonly path: string;
+  readonly format: string;
+  readonly content: string;
+  readonly companionFiles?: Readonly<Record<string, string>>;
+}
 
 export interface DirectoryPackage {
   readonly serverJson: Record<string, unknown>;
@@ -18,22 +25,26 @@ export interface DirectoryPackage {
     readonly name: string;
     readonly annotations: Record<string, boolean>;
   }[];
-  readonly clientConfigs: Record<string, { readonly path: string; readonly format: string; readonly content: string }>;
+  readonly clientConfigs: Record<string, ClientConfigEntry>;
   readonly openaiAppsManifest: Record<string, unknown>;
   readonly claudeDirectorySubmission: Record<string, unknown>;
 }
 
 export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.coloradostartups.workers.dev'): DirectoryPackage {
   const serverJson = JSON.parse(readFileSync(join(ROOT, 'server.json'), 'utf8')) as Record<string, unknown>;
-  const endpoint = `${workersOrigin.replace(/\/+$/, '')}/mcp`;
+  const safeOrigin = sanitizeWorkersUrl(workersOrigin);
+  const endpoint = `${safeOrigin.replace(/\/+$/, '')}/mcp`;
 
-  const clientConfigs: Record<string, { readonly path: string; readonly format: string; readonly content: string }> = {};
+  const clientConfigs: Record<string, ClientConfigEntry> = {};
   for (const client of DESKTOP_CLIENTS) {
     const snippet = buildMcpSnippet(workersOrigin, client.id);
     clientConfigs[client.id] = {
       path: client.mcpConfigPath,
       format: snippet.format,
       content: snippet.configText,
+      ...(client.id === 'm365'
+        ? { companionFiles: { 'mcp-configs/m365/mcp-plugin.json': JSON.stringify(buildM365PluginManifest(workersOrigin), null, 2) } }
+        : {}),
     };
   }
 
@@ -56,7 +67,7 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
       },
       {
         kind: 'positive',
-        prompt: 'Compute a Workers preview URL for branch feat/seo on my-startup-site.',
+        prompt: 'Compute a Workers preview URL for branch feat/seo using https://my-site.my-account.workers.dev.',
         expectedTool: 'get_preview_url',
       },
       {
@@ -73,7 +84,13 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
     remoteMcpUrl: endpoint,
     authentication: 'none',
     privacyPolicyUrl: 'https://github.com/Colorado-Startups/webseidon/blob/main/PRIVACY.md',
-    toolHintsVerified: toolAnnotations.every((t) => t.annotations.readOnlyHint === true && t.annotations.destructiveHint === false),
+    toolHintsVerified: toolAnnotations.every(
+      (t) =>
+        t.annotations.readOnlyHint === true &&
+        t.annotations.destructiveHint === false &&
+        t.annotations.idempotentHint === true &&
+        t.annotations.openWorldHint === false,
+    ),
   };
 
   return {

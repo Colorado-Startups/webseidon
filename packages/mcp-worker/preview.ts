@@ -21,48 +21,72 @@ export interface PreviewUrlResult {
 }
 
 function cleanAliasPart(raw: unknown): string {
-  return String(raw ?? '')
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 28);
+    .replace(/^-+|-+$/g, '');
+  if (!cleaned) return '';
+  return /^[a-z]/.test(cleaned) ? cleaned : `b-${cleaned}`;
 }
 
 export function buildWorkersPreviewUrl(input: PreviewUrlRequest = {}): PreviewUrlResult {
-  const siteName = sanitizeSiteSlug(typeof input.siteName === 'string' ? input.siteName : '', 'my-startup-site');
-  const baseOrigin = sanitizeWorkersUrl(input.workersUrl, siteName);
-  const parsedBase = new URL(baseOrigin);
-  const host = parsedBase.hostname;
+  const explicitWorkersUrl = typeof input.workersUrl === 'string' && input.workersUrl.trim() !== ''
+    ? sanitizeWorkersUrl(input.workersUrl, 'placeholder')
+    : '';
 
-  const prNum = Number(input.prNumber);
+  let workerName = '';
+  let accountSub = '';
+
+  if (explicitWorkersUrl && !explicitWorkersUrl.startsWith('https://placeholder.')) {
+    const parsedHost = new URL(explicitWorkersUrl).hostname.toLowerCase();
+    const labels = parsedHost.split('.');
+    if (parsedHost.endsWith('.workers.dev') && labels.length === 4 && /^[a-z0-9-]+$/.test(labels[1])) {
+      workerName = sanitizeSiteSlug(labels[0], '');
+      accountSub = labels[1];
+    }
+  }
+
+  if (!workerName && typeof input.siteName === 'string' && input.siteName.trim() !== '') {
+    workerName = sanitizeSiteSlug(input.siteName, '');
+  }
+  if (!accountSub && typeof input.accountSubdomain === 'string' && input.accountSubdomain.trim() !== '') {
+    accountSub = input.accountSubdomain
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  if (!workerName || !accountSub) {
+    throw new Error('Provide either a valid https://<worker>.<subdomain>.workers.dev URL or both siteName and accountSubdomain.');
+  }
+
+  const maxAliasLen = 63 - 1 - workerName.length;
+  if (maxAliasLen < 1) {
+    throw new Error(`Worker name "${workerName}" leaves no space for a preview alias within Cloudflare's 63-character label limit.`);
+  }
+
+  const hasPrInput =
+    typeof input.prNumber === 'number' ||
+    (typeof input.prNumber === 'string' && input.prNumber.trim() !== '');
+  const prNum = hasPrInput ? Number(input.prNumber) : NaN;
   const branchSlug = cleanAliasPart(input.branch);
-  const previewAlias =
-    Number.isInteger(prNum) && prNum > 0
+  const rawAlias =
+    Number.isSafeInteger(prNum) && prNum > 0 && prNum <= 999_999_999
       ? `pr-${prNum}`
       : branchSlug || 'preview';
 
-  const accountSub = cleanAliasPart(input.accountSubdomain);
-  const subLabel = `${previewAlias}-${siteName}`.slice(0, 63).replace(/-+$/, '') || 'preview';
-  let previewHost: string;
-  if (host.endsWith('.workers.dev')) {
-    const labels = host.split('.');
-    if (labels.length >= 4) {
-      // <script>.<subdomain>.workers.dev -> <alias>-<script>.<subdomain>.workers.dev
-      previewHost = `${subLabel}.${labels.slice(1).join('.')}`;
-    } else if (accountSub) {
-      previewHost = `${subLabel}.${accountSub}.workers.dev`;
-    } else {
-      previewHost = `${subLabel}.workers.dev`;
-    }
-  } else {
-    previewHost = `${subLabel}.${accountSub ? `${accountSub}.` : ''}workers.dev`;
+  const previewAlias = rawAlias.slice(0, maxAliasLen).replace(/-+$/, '');
+  if (!previewAlias || !/^[a-z]/.test(previewAlias)) {
+    throw new Error(`Preview alias "${rawAlias}" could not fit within ${maxAliasLen} characters with a leading lowercase letter.`);
   }
 
-  const previewUrl = `https://${previewHost}/`;
+  const previewUrl = `https://${previewAlias}-${workerName}.${accountSub}.workers.dev/`;
 
   return {
-    siteName,
+    siteName: workerName,
     previewAlias,
     previewUrl,
     workersCommand: `npx wrangler versions upload --preview-alias ${previewAlias}`,

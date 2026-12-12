@@ -64,7 +64,7 @@ bash tests/engine.sh
 
 | Resource | Covers | Link |
 |---|---|---|
-| Architecture & Spec | Nine skills, `starter/`, `/mcp` Worker, Harbor game, CI & fixture gates | [docs/SPEC.md](docs/SPEC.md) |
+| Architecture & Spec | Ten skills, `starter/`, `/mcp` Worker, Harbor game, CI & fixture gates | [docs/SPEC.md](docs/SPEC.md) |
 | Threat Model | Python `-I` sandboxes, hook guards, scoped Workers, SHA-pinned workflows | [THREAT-MODEL.md](THREAT-MODEL.md) |
 | 3D Harbor Game | Interactive 5-Node Voyage, Boss Audits, `webseidon.glb` viewer | [game/README.md](game/README.md) · [webseidon-game.coloradostartups.workers.dev](https://webseidon-game.coloradostartups.workers.dev) |
 | Starters Index | Design tokens, page roles, PR form, CSP, hooks, Playwright & Quality starters | [templates/README.md](templates/README.md) |

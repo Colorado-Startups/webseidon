@@ -1,7 +1,7 @@
 /**
  * Zero-dependency stored PKZIP archive builder and 13-surface MCP setup ZIP generator.
  */
-import { DESKTOP_CLIENTS, buildMcpSnippet } from './clients.ts';
+import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet } from './clients.ts';
 import { exportHarborSnapshot, normalizeState } from './harbor-model.ts';
 
 const CRC_TABLE = (() => {
@@ -126,6 +126,9 @@ export function buildSetupBundle({
   for (const client of DESKTOP_CLIENTS) {
     const snippet = buildMcpSnippet(safe.workersUrl, client.id);
     entries[client.mcpConfigPath] = `${snippet.configText}\n`;
+    if (client.id === 'm365') {
+      entries['mcp-configs/m365/mcp-plugin.json'] = `${JSON.stringify(buildM365PluginManifest(safe.workersUrl), null, 2)}\n`;
+    }
   }
 
   entries['mcp-configs/README.md'] = mcpMergeGuide(endpoint);

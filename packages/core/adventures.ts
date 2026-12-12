@@ -148,7 +148,7 @@ export function validAdventureStepIds(): Set<string> {
 }
 
 export function evaluateAdventures(completedSteps: readonly string[]): {
-  readonly adventures: readonly (Adventure & {
+  readonly adventures: readonly (Omit<Adventure, 'steps'> & {
     readonly completedCount: number;
     readonly totalCount: number;
     readonly completed: boolean;

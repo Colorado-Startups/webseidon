@@ -1,17 +1,81 @@
 ---
-const title = "Webseidon Harbor Starter";
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const faq = [
+  {
+    question: 'How does Webseidon connect to desktop AI apps?',
+    answer:
+      'Every starter site runs a stateless Streamable HTTP /mcp endpoint on Cloudflare Free Workers with zero database required on day one.',
+  },
+  {
+    question: 'What is .webseidon/harbor.json?',
+    answer:
+      'A portable schemaVersion 2 blueprint recording your site class, AI client setup, setup voyage progress, and post-launch adventure completion.',
+  },
+  {
+    question: 'How much does hosting cost for a static Harbor starter?',
+    answer:
+      'Cloudflare Workers static assets serve unlimited static requests for $0 when run_worker_first only matches /mcp and /api/*.',
+  },
+] as const;
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-  </head>
-  <body>
-    <main>
-      <h1>{title}</h1>
-      <p>Built on the Colorado Startups Light-first template with a Remote Streamable HTTP /mcp Worker.</p>
-    </main>
-  </body>
-</html>
+<BaseLayout
+  title="Webseidon Harbor Starter"
+  description="Colorado Light-first Astro starter with semantic SEO, AEO /llms.txt routes, strict CSP headers, and Streamable HTTP /mcp."
+  faq={faq}
+>
+  <section class="section">
+    <div class="wrap">
+      <h1>Webseidon Harbor Starter</h1>
+      <p>
+        Built on the Colorado Light-first Astro 7 template (<code>#001970</code> ink floor) with a scoped
+        <code>/mcp</code> Streamable HTTP Worker on Cloudflare Free Workers.
+      </p>
+    </div>
+  </section>
+
+  <section class="section section--band" id="features">
+    <div class="wrap">
+      <h2>Three Adventure Wings</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Craft Wing (F, G, H)</h3>
+          <p>Semantic Astro routes, Colorado Light palette (<code>#001970</code> floor), Pause motion toggle, and AI-assisted content disclosure.</p>
+        </article>
+        <article class="card">
+          <h3>Reach Wing (I, J)</h3>
+          <p>Technical SEO, inline CSS, <code>robots.txt</code>, <code>/llms.txt</code>, <code>Organization</code> + <code>FAQPage</code> JSON-LD, and <code>/mcp</code> discovery.</p>
+        </article>
+        <article class="card">
+          <h3>Fortress Wing (K)</h3>
+          <p>Strict CSP headers (<code>frame-ancestors 'none'</code>), custom domain DNSSEC, GitHub Project Board, and Mermaid Visual Wiki.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="mcp">
+    <div class="wrap">
+      <h2>Pair Any Desktop AI Client</h2>
+      <p>
+        Point Antigravity, Claude Desktop, VS Code Copilot, OpenCode, Zed, Goose, LM Studio, or any
+        Streamable HTTP MCP client at <code>/mcp</code>, or import <code>.webseidon/harbor.json</code>
+        with <code>webseidon harbor</code>.
+      </p>
+    </div>
+  </section>
+
+  <section class="section section--band" id="faq">
+    <div class="wrap">
+      <h2>Frequently Asked Questions</h2>
+      {
+        faq.map((item) => (
+          <details class="card">
+            <summary><strong>{item.question}</strong></summary>
+            <p>{item.answer}</p>
+          </details>
+        ))
+      }
+    </div>
+  </section>
+</BaseLayout>

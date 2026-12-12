@@ -110,6 +110,8 @@ test('scaffoldSite copies starters, preserves numbered backups across edits, and
     assert.ok(existsSync(join(site, 'docs/page-roles.md')));
     assert.ok(existsSync(join(site, 'docs/art-record.md')));
     assert.ok(existsSync(join(site, '.github/PULL_REQUEST_TEMPLATE.md')));
+    assert.ok(existsSync(join(site, '.github/board-template/project-board.json')));
+    assert.ok(existsSync(join(site, 'docs/wiki/Home.md')));
     assert.ok(existsSync(join(site, '.claude/hooks/guards.mts')));
     assert.ok(existsSync(join(site, 'quality/config.json')));
     assert.ok(existsSync(join(site, 'quality/process/config.json')));

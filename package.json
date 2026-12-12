@@ -8,11 +8,12 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "sync:core": "node packages/core/sync-targets.ts",
-    "build:bin": "esbuild tools/install.ts --bundle --platform=node --format=esm --outfile=bin/webseidon-install.js",
+    "build:bin": "esbuild tools/install.ts --bundle --platform=node --format=esm --outfile=bin/webseidon-install.js && esbuild packages/cli/index.ts --bundle --platform=node --format=esm --outfile=bin/webseidon.js",
     "test": "tsc --noEmit && node --test tests/*.test.mjs tests/*.test.ts starter/src/worker.test.mjs templates/overlay/overlay.test.mjs",
     "test:engine": "node tests/engine.ts"
   },
   "bin": {
+    "webseidon": "bin/webseidon.js",
     "webseidon-install": "bin/webseidon-install.js"
   },
   "devDependencies": {

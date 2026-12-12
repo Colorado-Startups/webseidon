@@ -1,0 +1,270 @@
+---
+interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+interface Props {
+  title: string;
+  description: string;
+  orgName?: string;
+  faq?: readonly FaqItem[];
+}
+
+const {
+  title,
+  description,
+  orgName = 'Webseidon Harbor Site',
+  faq = [],
+} = Astro.props;
+
+const siteOrigin = Astro.site?.toString().replace(/\/+$/, '') ?? 'https://example.org';
+const canonicalUrl = new URL(Astro.url.pathname, siteOrigin).toString();
+
+const orgLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: orgName,
+  url: siteOrigin,
+  sameAs: [`${siteOrigin}/llms.txt`],
+};
+
+const faqLd =
+  faq.length > 0
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: faq.map((item) => ({
+          '@type': 'Question',
+          name: item.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.answer,
+          },
+        })),
+      }
+    : null;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#001970" />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs summary" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <script type="application/ld+json" set:html={JSON.stringify(orgLd).replace(/</g, '\\u003c')} />
+    {faqLd && <script type="application/ld+json" set:html={JSON.stringify(faqLd).replace(/</g, '\\u003c')} />}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/">{orgName}</a>
+        <nav aria-label="Primary navigation" class="nav-links">
+          <a href="#features">Harbor Blueprint</a>
+          <a href="#mcp">Remote /mcp</a>
+          <a href="#faq">FAQ</a>
+          <a href="/llms.txt">llms.txt</a>
+        </nav>
+        <button type="button" class="btn-motion" data-motion-toggle aria-pressed="false">
+          Pause motion
+        </button>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <p>Built on the Colorado Light-first Astro + Streamable HTTP /mcp starter (Webseidon, Apache-2.0).</p>
+        <p>AI-assisted structure and copy reviewed before release.</p>
+      </div>
+    </footer>
+
+    <script>
+      const STORAGE_KEY = 'webseidon-motion';
+      const btn = document.querySelector('[data-motion-toggle]');
+      const osReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let paused = osReduced || localStorage.getItem(STORAGE_KEY) === 'paused';
+
+      const applyMotion = () => {
+        document.documentElement.toggleAttribute('data-motion-paused', paused);
+        if (btn instanceof HTMLButtonElement) {
+          btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+          btn.textContent = paused ? 'Resume motion' : 'Pause motion';
+        }
+      };
+
+      applyMotion();
+      if (btn instanceof HTMLButtonElement) {
+        btn.addEventListener('click', () => {
+          if (osReduced && paused) return;
+          paused = !paused;
+          try {
+            localStorage.setItem(STORAGE_KEY, paused ? 'paused' : 'normal');
+          } catch {
+            // Storage disabled.
+          }
+          applyMotion();
+        });
+      }
+    </script>
+
+    <style is:global>
+      :root {
+        --ink: #001970;
+        --ink-muted: #243b85;
+        --ground: #ffffff;
+        --band: #f4f6fb;
+        --border: #c5d0ea;
+        --accent: #001970;
+        --pine: #2d5a47;
+        --gold: #8c6200;
+        --focus: #005fcc;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        color-scheme: light;
+        background: var(--ground);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        line-height: 1.55;
+      }
+
+      body {
+        margin: 0;
+        background: var(--ground);
+        color: var(--ink);
+      }
+
+      a {
+        color: var(--ink);
+        text-underline-offset: 0.18em;
+      }
+
+      :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+      }
+
+      .skip-link:focus {
+        position: fixed;
+        top: 0.75rem;
+        left: 0.75rem;
+        z-index: 100;
+        padding: 0.6rem 1rem;
+        background: var(--ink);
+        color: var(--ground);
+        border-radius: 6px;
+        text-decoration: none;
+        font-weight: 700;
+      }
+
+      .wrap {
+        max-width: 68rem;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+
+      .site-header {
+        border-bottom: 1px solid var(--border);
+        background: var(--ground);
+      }
+
+      .header-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-block: 0.9rem;
+      }
+
+      .brand {
+        font-weight: 800;
+        font-size: 1.125rem;
+        text-decoration: none;
+      }
+
+      .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.1rem;
+      }
+
+      .btn-motion {
+        min-height: 44px;
+        padding: 0.45rem 0.9rem;
+        border: 1.5px solid var(--ink);
+        border-radius: 8px;
+        background: var(--ground);
+        color: var(--ink);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .section {
+        padding-block: 3rem;
+      }
+
+      .section--band {
+        background: var(--band);
+        border-block: 1px solid var(--border);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+        gap: 1.25rem;
+      }
+
+      .card {
+        padding: 1.25rem;
+        background: var(--ground);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+
+      .site-footer {
+        border-top: 1px solid var(--border);
+        background: var(--band);
+        padding-block: 2rem;
+        font-size: 0.95rem;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      :root[data-motion-paused] * {
+        animation: none !important;
+        transition: none !important;
+      }
+    </style>
+  </body>
+</html>

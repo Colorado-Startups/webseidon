@@ -34,5 +34,7 @@ Run `node tools/install.ts --scaffold <site>` or copy `starter/` and the folders
 | Private-data overlay | `scripts/overlay/` | Synthetic fixtures for CI and fail-closed private store reads on deploy | [overlay/README.md](overlay/README.md) |
 | Quality starter | `quality/` | Six-tab website scorecard config and targets | [quality/README.md](quality/README.md) |
 | Process starter | `quality/process/` | Bastion Process starter config for release workflows | [process/README.md](process/README.md) |
+| Board template | `.github/board-template/` | Visual GitHub Project v2 columns and priority labels | [board-template/README.md](board-template/README.md) |
+| Wiki starter | `docs/wiki/` | Mermaid Home diagram, Craft/Reach/Fortress KPI table | [wiki-starter/README.md](wiki-starter/README.md) |
 | Art record | `docs/art-record.md` | Model, prompt, style block, seed, and licence table per asset | [art-record.md](art-record.md) |
 | Pull request form | `.github/PULL_REQUEST_TEMPLATE.md` | Route role, signature move, staged links, JS budget, and art table | [pull-request.md](pull-request.md) |

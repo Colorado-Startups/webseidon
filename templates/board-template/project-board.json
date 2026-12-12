@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "title": "Website Launch & Harbor Board",
+  "columns": [
+    { "id": "todo", "name": "Todo", "summary": "Triaged features, bugs, and SEO/AEO tasks ready for branch work." },
+    { "id": "in_progress", "name": "In Progress", "summary": "Active branch or open pull request undergoing CI and review." },
+    { "id": "blocked", "name": "Blocked", "summary": "External DNS, store account, or owner confirmation items." },
+    { "id": "done", "name": "Done", "summary": "Merged to main and verified on live Workers URL." }
+  ],
+  "labels": [
+    { "name": "P0", "color": "b60205", "description": "Broken live site, security header regression, or secret leak." },
+    { "name": "P1", "color": "d93f0b", "description": "Launch blocker across AI pairing, Cloudflare deploy, or DNS." },
+    { "name": "P2", "color": "fbca04", "description": "Adventure upgrade, SEO/AEO schema, or performance gain." },
+    { "name": "bug", "color": "d73a4a", "description": "Verified defect with reproduction and regression test." },
+    { "name": "feature", "color": "0e8a16", "description": "New route, Adventure step, or MCP capability." }
+  ]
+}

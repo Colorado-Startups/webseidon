@@ -12,6 +12,8 @@ var STARTER_MAP = {
   pageRoles: { src: "page-roles.md", dest: "docs/page-roles.md", kind: "file" },
   artRecord: { src: "art-record.md", dest: "docs/art-record.md", kind: "file" },
   pullRequest: { src: "pull-request.md", dest: ".github/PULL_REQUEST_TEMPLATE.md", kind: "file" },
+  boardTemplate: { src: "board-template", dest: ".github/board-template", kind: "dir" },
+  wikiStarter: { src: "wiki-starter", dest: "docs/wiki", kind: "dir" },
   tests: { src: "tests", dest: "tests/e2e", kind: "dir" },
   hooks: { src: "hooks", dest: ".claude/hooks", kind: "dir" },
   csp: { src: "csp", dest: "tools", kind: "dir" },

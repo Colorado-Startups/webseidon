@@ -25,12 +25,16 @@ jobs:
         tools/**
         templates/**
         starter/**
+        packages/**
+        apps/**
         src/**
         game/**
         tests/**
         maps/**
         quality/**
         docs/**
+        server.json
+        tsconfig.json
         pack.json
         package.json
         package-lock.json
@@ -45,6 +49,8 @@ jobs:
       python-version: "3.14"
       pip-requirements: tools/requirements.txt
       short: |
+        npx tsc --noEmit
+        node packages/core/sync-targets.ts --check
         python3 -I tools/check_dashes.py
         python3 -I tools/check_plugin.py --self-test
         python3 -I tools/check_plugin.py

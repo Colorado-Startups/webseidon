@@ -1,8 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    "packages/core/index.ts",
+    "packages/core/sync-targets.ts",
     "src/*.mjs",
     "tests/*.mjs",
+    "tests/*.ts",
     "tests/engine/*.mjs",
     "tests/privacy.mjs",
     "tests/fixture/check-bad.mjs",

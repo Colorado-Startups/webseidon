@@ -3,7 +3,7 @@
  * DESKTOP_CLIENTS, and MCP_TOOLS for OpenAI Apps, Claude Connectors, Official MCP Registry,
  * Antigravity, VS Code Copilot, Zed, Goose, and OpenCode.
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -158,7 +158,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
           longDescription:
             'Webseidon Harbor guides founders and builders from zero to a hardened Cloudflare Workers + Static Assets website. Audit your 5-Node Setup Voyage, 8 Craft/Reach/Fortress adventures, Boss HP shields, and preview URLs over stateless read-only Remote /mcp tools.',
           developerName: 'Colorado Startups',
-          category: 'Developer tools',
+          category: 'Developer Tools',
           capabilities: ['Audit Harbor readiness', 'Preview Cloudflare Workers'],
           websiteURL: `${safeOrigin}/`,
           supportURL: 'https://github.com/Colorado-Startups/webseidon/issues',
@@ -185,7 +185,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
               },
               {
                 description: 'Inspect 5-Node AI-First Setup Voyage progress',
-                prompt: 'Check my 5-Node Setup Voyage progress with only node-1-ai completed.',
+                prompt: 'Check my 5-Node Setup Voyage progress with only node-ai completed.',
                 tools_triggered: 'get_voyage_status',
                 expected_behavior: 'Returns 20% endowed base floor and the remaining GitHub, Cloudflare, Live /mcp, and Adventure unlock nodes.',
               },
@@ -202,7 +202,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
                 expected_behavior: 'Lists Structure, Theme, Brand, SEO, AEO, Security shield, Custom Domain/DNSSEC, and Launch Loop.',
               },
               {
-                description: 'Compute a Workers preview URL and ingest telemetry',
+                description: 'Compute a Workers preview URL and export Harbor config',
                 prompt: 'Compute a Workers preview URL for feat/seo on https://webseidon-game.coloradostartups.workers.dev and export harbor config.',
                 tools_triggered: 'get_preview_url, export_blueprint',
                 expected_behavior: 'Returns deterministic Workers preview URL command and sanitized .webseidon/harbor.json snapshot.',
@@ -237,13 +237,19 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
     'plugin.json': `${JSON.stringify(pluginJson, null, 2)}\n`,
     'mcp.json': `${JSON.stringify(mcpJson, null, 2)}\n`,
     'assets/webseidon-icon.png': readFileSync(join(ROOT, 'plugin', 'assets', 'webseidon-icon.png')),
+    LICENSE: readFileSync(join(ROOT, 'LICENSE')),
+    NOTICE: readFileSync(join(ROOT, 'NOTICE')),
   };
 
   const skillsDir = join(ROOT, 'plugin', 'skills');
-  for (const entry of readdirSync(skillsDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
+  const skillDirs = readdirSync(skillsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of skillDirs) {
     const skillPath = join(skillsDir, entry.name, 'SKILL.md');
-    zipFiles[`skills/${entry.name}/SKILL.md`] = readFileSync(skillPath);
+    if (existsSync(skillPath)) {
+      zipFiles[`skills/${entry.name}/SKILL.md`] = readFileSync(skillPath);
+    }
   }
 
   return {

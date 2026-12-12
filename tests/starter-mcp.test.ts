@@ -296,10 +296,18 @@ test('server.json and directory packager cover all 13+ AI surfaces with valid an
   assert.equal(review.test_cases.positive.length, 5);
   assert.equal(review.test_cases.negative.length, 3);
   const iface = ext.interface as Record<string, unknown>;
+  assert.equal(iface.category, 'Developer Tools');
   assert.equal(iface.brandColor, '#001970');
   assert.equal(iface.logo, './assets/webseidon-icon.png');
   assert.equal(iface.privacyPolicyURL, 'https://webseidon-game.coloradostartups.workers.dev/privacy/');
   assert.equal(iface.termsOfServiceURL, 'https://webseidon-game.coloradostartups.workers.dev/terms/');
+  const mcpServer = (openaiZip.mcpJson.mcpServers as Record<string, Record<string, unknown>>)['webseidon-harbor'];
+  const mcpAuth = (mcpServer.extensions as Record<string, Record<string, unknown>>)['com.openai'].auth as Record<string, unknown>;
+  assert.equal(mcpAuth.type, 'none');
+  const zipText = new TextDecoder('latin1').decode(openaiZip.zipBytes);
+  for (const requiredEntry of ['plugin.json', 'mcp.json', 'assets/webseidon-icon.png', 'LICENSE', 'NOTICE', 'skills/webseidon/SKILL.md']) {
+    assert.ok(zipText.includes(requiredEntry), `missing ${requiredEntry} in OpenAI plugin ZIP`);
+  }
 });
 
 test('get_preview_url preserves worker identity, normalizes digit branches, and rejects missing account', async () => {

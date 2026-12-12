@@ -1,10 +1,26 @@
 {
-  "name": "webseidon",
+  "name": "@coloradostartups/webseidon",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
   "description": "Webseidon: open-source website-building AI character, Cloudflare Astro starter, Remote /mcp Worker, and 3D Harbor setup game.",
   "license": "Apache-2.0",
+  "homepage": "https://webseidon-game.coloradostartups.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Colorado-Startups/webseidon.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "bin/",
+    "plugin/skills/",
+    "templates/",
+    "server.json",
+    "LICENSE",
+    "PRIVACY.md",
+    "README.md"
+  ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "sync:core": "node packages/core/sync-targets.ts",

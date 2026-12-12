@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Webseidon Privacy Policy</title>
+  <meta name="theme-color" content="#ebf5fe">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="../assets/webseidon-avatar.png" alt="Webseidon icon" width="40" height="40" class="brand-icon">
+      <div>
+        <h1>Webseidon Privacy Policy</h1>
+        <p class="muted">Stateless Remote /mcp and Client-Side 3D Harbor Studio</p>
+      </div>
+    </div>
+    <nav class="controls" aria-label="Legal navigation">
+      <a class="btn" href="../">Back to Studio</a>
+      <a class="btn" href="../terms/">Terms of Service</a>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Stateless Read-Only /mcp Endpoint</h2>
+        <span class="pill">No Tracking</span>
+      </div>
+      <p>The public endpoint at <span class="mono">https://webseidon-game.coloradostartups.workers.dev/mcp</span> exposes read-only Model Context Protocol tools (<span class="mono">readOnlyHint: true</span>, <span class="mono">destructiveHint: false</span>). Inputs passed to MCP tool calls are evaluated in-memory per request and are not stored in a database or shared with third-party ad networks.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Local-First Studio &amp; Zero Trackers</h2>
+        <span class="pill">Cookie-Free</span>
+      </div>
+      <p>The Webseidon Harbor Studio sets zero analytics cookies, zero third-party ad pixels, and zero cross-site trackers. Browser storage stays local to your device for interactive Harbor progress, and 3D <span class="mono">webseidon.glb</span> inspection runs locally in browser memory.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Open-Source Policy &amp; Verification</h2>
+        <span class="pill">Apache-2.0</span>
+      </div>
+      <p>Generated site snapshots stored in <span class="mono">.webseidon/harbor.json</span> hold non-personal site class, adventure, and telemetry statuses inside your own repository. Inspect the repository privacy specification at <a href="https://github.com/Colorado-Startups/webseidon/blob/main/PRIVACY.md">PRIVACY.md</a>.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Webseidon Harbor</span>
+    <span class="muted">Colorado Startups · Apache-2.0 · Zero Trackers</span>
+  </footer>
+</body>
+</html>

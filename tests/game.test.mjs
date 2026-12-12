@@ -30,6 +30,13 @@ test('game wrangler config scopes run_worker_first and HTML/CSS satisfy Brand Li
   assert.doesNotMatch(css, /#0d1330|#090e24|#0f172a|#000000/i);
   assert.ok(css.includes('#001970'));
 
+  for (const legal of ['game/public/privacy/index.html', 'game/public/terms/index.html']) {
+    const legalHtml = readFileSync(join(ROOT, legal), 'utf8');
+    assert.ok(legalHtml.includes('href="../styles.css"'), `${legal} must link ../styles.css`);
+    assert.doesNotMatch(legalHtml, /<script|<style/i, `${legal} must satisfy strict CSP without inline script/style`);
+    assert.doesNotMatch(legalHtml, /[\u2013\u2014]/, `${legal} must not use em or en dashes`);
+  }
+
   const totalStartupGzip = ['game/public/app.js', 'game/public/quests.js', 'game/public/harbor-model.mjs']
     .reduce((sum, rel) => sum + gzipSync(readFileSync(join(ROOT, rel))).byteLength, 0);
   assert.ok(totalStartupGzip <= 15_360, `game/public startup JS gzip ${totalStartupGzip} exceeds 15,360 B budget`);

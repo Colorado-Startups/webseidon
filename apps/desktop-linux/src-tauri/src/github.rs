@@ -82,7 +82,7 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str) ->
         (String::from("wrangler.jsonc"), wrangler),
         (String::from("src/worker.mjs"), worker_mjs),
         (String::from("dist/index.html"), index_html),
-        (String::from("dist/_headers"), headers),
+        (String::from("dist/_headers"), headers.to_owned()),
         (String::from(".github/copilot-instructions.md"), copilot_md),
         (String::from(".github/workflows/deploy.yml"), deploy_yml),
     ]

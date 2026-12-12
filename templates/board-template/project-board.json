@@ -11,7 +11,11 @@
     { "name": "P0", "color": "b60205", "description": "Broken live site, security header regression, or secret leak." },
     { "name": "P1", "color": "d93f0b", "description": "Launch blocker across AI pairing, Cloudflare deploy, or DNS." },
     { "name": "P2", "color": "fbca04", "description": "Adventure upgrade, SEO/AEO schema, or performance gain." },
+    { "name": "P3", "color": "c2e0c6", "description": "Polish, documentation refinement, and non-blocking cleanup." },
     { "name": "bug", "color": "d73a4a", "description": "Verified defect with reproduction and regression test." },
-    { "name": "feature", "color": "0e8a16", "description": "New route, Adventure step, or MCP capability." }
+    { "name": "feature", "color": "0e8a16", "description": "New route, Adventure step, or MCP capability." },
+    { "name": "seo", "color": "1d76db", "description": "Metadata, sitemap, Core Web Vitals, and structured data." },
+    { "name": "aeo", "color": "5319e7", "description": "llms.txt, FAQPage answers, and Streamable HTTP /mcp discoverability." },
+    { "name": "security", "color": "b60205", "description": "Strict CSP, secret scanning, DNSSEC, and OAuth scope hardening." }
   ]
 }

@@ -1,6 +1,6 @@
 # Project Board Template
 
-Visual-first GitHub Project v2 starter for customer website repositories (`Todo`, `In Progress`, `Blocked`, `Done`) with priority labels (`P0`, `P1`, `P2`, `P3`) and issue categories (`bug`, `feature`, `seo`, `aeo`, `security`).
+Visual GitHub Project v2 starter with four workflow columns (`Todo`, `In Progress`, `Blocked`, `Done`). Covers priority labels (`P0` to `P3`) and issue tags (`bug`, `feature`, `seo`, `aeo`, `security`).
 
 ```mermaid
 flowchart LR

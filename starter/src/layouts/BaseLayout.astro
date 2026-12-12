@@ -97,13 +97,23 @@ const faqLd =
       const STORAGE_KEY = 'webseidon-motion';
       const btn = document.querySelector('[data-motion-toggle]');
       const osReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let paused = osReduced || localStorage.getItem(STORAGE_KEY) === 'paused';
+      let stored = null;
+      try {
+        stored = localStorage.getItem(STORAGE_KEY);
+      } catch {
+        // Storage disabled.
+      }
+      let paused = osReduced || stored === 'paused';
 
       const applyMotion = () => {
-        document.documentElement.toggleAttribute('data-motion-paused', paused);
+        if (paused) {
+          document.documentElement.dataset.motion = 'paused';
+        } else {
+          document.documentElement.removeAttribute('data-motion');
+        }
         if (btn instanceof HTMLButtonElement) {
           btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
-          btn.textContent = paused ? 'Resume motion' : 'Pause motion';
+          btn.textContent = 'Pause motion';
         }
       };
 
@@ -261,9 +271,13 @@ const faqLd =
         }
       }
 
-      :root[data-motion-paused] * {
-        animation: none !important;
-        transition: none !important;
+      html[data-motion="paused"] *,
+      html[data-motion="paused"] *::before,
+      html[data-motion="paused"] *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
       }
     </style>
   </body>

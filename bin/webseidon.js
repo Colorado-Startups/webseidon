@@ -718,13 +718,33 @@ function buildSetupBundle({
 }
 
 // packages/cli/index.ts
-function readFlag(args, flag) {
-  const idx = args.indexOf(flag);
-  if (idx === -1) return void 0;
-  return args[idx + 1];
-}
-function hasFlag(args, flag) {
-  return args.includes(flag);
+var VALUE_FLAGS = /* @__PURE__ */ new Set(["--dir", "--url", "--class", "--client", "--out", "--file", "--site"]);
+var BOOL_FLAGS = /* @__PURE__ */ new Set(["--json", "--help", "-h", "--force"]);
+function parseSubArgs(args) {
+  const flags = /* @__PURE__ */ new Map();
+  const bools = /* @__PURE__ */ new Set();
+  const positionals = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (BOOL_FLAGS.has(arg)) {
+      bools.add(arg);
+      continue;
+    }
+    if (VALUE_FLAGS.has(arg)) {
+      const next = args[i + 1];
+      if (!next || next.startsWith("-")) {
+        throw new Error(`Missing value for ${arg}`);
+      }
+      flags.set(arg, next);
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      throw new Error(`Unknown flag: ${arg}`);
+    }
+    positionals.push(arg);
+  }
+  return { flags, bools, positionals };
 }
 function formatHelp() {
   const clientIds = DESKTOP_CLIENTS.map((c) => c.id).join(", ");
@@ -732,11 +752,11 @@ function formatHelp() {
     "Usage: webseidon <command> [options]",
     "",
     "Commands:",
-    "  init <site-name> [--dir <path>] [--url <workers-url>] [--class <site-class>] [--json]",
-    "      Create <dir>/.webseidon/harbor.json (schemaVersion 2) and AI pairing overview.",
-    "  pair --client <id> [--url <workers-url>] [--json]",
+    "  init [site-name] [--dir <path>] [--url <workers-url>] [--class <site-class>] [--force] [--json]",
+    "      Create <dir>/.webseidon/harbor.json (schemaVersion 2) without overwriting existing progress unless --force.",
+    "  pair [--client <id>] [--url <workers-url>] [--json]",
     `      Print Streamable HTTP /mcp setup snippet for any client (${clientIds}).`,
-    "  bundle --site <name> [--url <workers-url>] [--out <file.zip>] [--json]",
+    "  bundle [--site <name>] [--url <workers-url>] [--out <file.zip>] [--json]",
     "      Generate 13-client Setup ZIP bundle (.mcp.json, M365 v1.4/v2.4, SKILL.md, harbor.json).",
     "  harbor [--file <path/to/harbor.json>] [--json]",
     "      Evaluate Harbor tier, Voyage %, 8 Adventures, and 5 Sea-Monster Boss shields."
@@ -747,21 +767,47 @@ function runCli(argv, cwd = process.cwd()) {
   if (!sub || sub === "--help" || sub === "-h" || sub === "help") {
     return { code: 0, stdout: formatHelp(), stderr: "" };
   }
-  const asJson = hasFlag(rest, "--json");
+  if (rest.includes("--help") || rest.includes("-h")) {
+    return { code: 0, stdout: formatHelp(), stderr: "" };
+  }
+  let parsed;
+  try {
+    parsed = parseSubArgs(rest);
+  } catch (err) {
+    return { code: 2, stdout: "", stderr: `webseidon argument error: ${err instanceof Error ? err.message : String(err)}
+
+${formatHelp()}` };
+  }
+  const asJson = parsed.bools.has("--json");
   try {
     if (sub === "init") {
-      const rawSite = rest.find((a) => !a.startsWith("-")) ?? "my-webseidon-site";
+      const rawSite = parsed.flags.get("--site") ?? parsed.positionals[0] ?? "my-webseidon-site";
       const siteName = sanitizeSiteSlug(rawSite);
-      const targetDir = resolve(cwd, readFlag(rest, "--dir") ?? ".");
-      const workersUrl = sanitizeWorkersUrl(readFlag(rest, "--url") ?? "https://webseidon-game.coloradostartups.workers.dev");
-      const siteClass = readFlag(rest, "--class") ?? "startup";
+      const targetDir = resolve(cwd, parsed.flags.get("--dir") ?? ".");
+      const workersUrl = sanitizeWorkersUrl(
+        parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev",
+        siteName
+      );
+      const siteClass = parsed.flags.get("--class") ?? "startup";
       const state = normalizeState({ siteName, workersUrl, siteClass });
       const snapshot = exportHarborSnapshot(state);
       const outDir = join(targetDir, ".webseidon");
       const outFile = join(outDir, "harbor.json");
       mkdirSync(outDir, { recursive: true });
-      writeFileSync(outFile, `${JSON.stringify(snapshot, null, 2)}
-`);
+      const writeFlag = parsed.bools.has("--force") ? "w" : "wx";
+      try {
+        writeFileSync(outFile, `${JSON.stringify(snapshot, null, 2)}
+`, { flag: writeFlag });
+      } catch (err) {
+        if (err?.code === "EEXIST") {
+          return {
+            code: 1,
+            stdout: "",
+            stderr: `Existing Harbor state preserved at ${outFile}. Pass --force to overwrite.`
+          };
+        }
+        throw err;
+      }
       const summary = {
         file: outFile,
         siteName: state.siteName,
@@ -777,24 +823,33 @@ function runCli(argv, cwd = process.cwd()) {
       };
     }
     if (sub === "pair") {
-      const clientId = readFlag(rest, "--client") ?? "antigravity";
-      const url = sanitizeWorkersUrl(readFlag(rest, "--url") ?? "https://webseidon-game.coloradostartups.workers.dev");
+      const clientId = parsed.flags.get("--client") ?? "antigravity";
+      const url = sanitizeWorkersUrl(parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev");
       const snippet = buildMcpSnippet(url, clientId);
       const clientMeta = DESKTOP_CLIENTS.find((c) => c.id === snippet.clientId);
+      const companionFile = snippet.clientId === "m365" ? {
+        path: "mcp-configs/m365/mcp-plugin.json",
+        config: buildM365PluginManifest(url)
+      } : void 0;
       if (asJson) {
-        return { code: 0, stdout: JSON.stringify(snippet, null, 2), stderr: "" };
+        const payload = companionFile ? { ...snippet, companionFile } : snippet;
+        return { code: 0, stdout: JSON.stringify(payload, null, 2), stderr: "" };
       }
       const lines = [
         `${clientMeta?.label ?? snippet.clientId} (${snippet.clientId}) -> ${snippet.endpoint}`,
         `Config file: ${snippet.configPath}`,
-        snippet.configText
+        snippet.configText,
+        ...companionFile ? ["", `Companion file: ${companionFile.path}`, JSON.stringify(companionFile.config, null, 2)] : []
       ];
       return { code: 0, stdout: lines.join("\n"), stderr: "" };
     }
     if (sub === "bundle") {
-      const siteName = sanitizeSiteSlug(readFlag(rest, "--site") ?? "my-webseidon-site");
-      const workersUrl = sanitizeWorkersUrl(readFlag(rest, "--url") ?? "https://webseidon-game.coloradostartups.workers.dev");
-      const outPath = resolve(cwd, readFlag(rest, "--out") ?? `${siteName}-webseidon-setup.zip`);
+      const siteName = sanitizeSiteSlug(parsed.flags.get("--site") ?? parsed.positionals[0] ?? "my-webseidon-site");
+      const workersUrl = sanitizeWorkersUrl(
+        parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev",
+        siteName
+      );
+      const outPath = resolve(cwd, parsed.flags.get("--out") ?? `${siteName}-webseidon-setup.zip`);
       const state = normalizeState({ siteName, workersUrl });
       const snapshot = exportHarborSnapshot(state);
       const endpoint = `${state.workersUrl.replace(/\/+$/, "")}/mcp`;
@@ -814,7 +869,7 @@ function runCli(argv, cwd = process.cwd()) {
       };
     }
     if (sub === "harbor") {
-      const filePath = resolve(cwd, readFlag(rest, "--file") ?? ".webseidon/harbor.json");
+      const filePath = resolve(cwd, parsed.flags.get("--file") ?? ".webseidon/harbor.json");
       if (!existsSync(filePath)) {
         return { code: 1, stdout: "", stderr: `Harbor file not found: ${filePath}` };
       }
@@ -854,7 +909,7 @@ if (isCliEntry()) {
 `);
   if (res.stderr) process.stderr.write(`${res.stderr}
 `);
-  process.exit(res.code);
+  process.exitCode = res.code;
 }
 export {
   runCli

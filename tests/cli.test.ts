@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,22 +8,54 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../packages/cli/index.ts';
 
-test('webseidon CLI scaffolds harbor.json, pairs 13 clients, writes setup ZIP, and evaluates harbor state', () => {
+test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, writes setup ZIP, and evaluates harbor state', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'webseidon-cli-'));
   try {
-    const init = runCli(['init', 'My Startup Site', '--dir', tmp, '--url', 'https://my-site.workers.dev', '--json']);
+    // Flag before positional argument preserves siteName instead of reading --dir path segment.
+    const siteDir = join(tmp, 'site-a');
+    const init = runCli(['init', '--dir', siteDir, '--url', 'http://insecure.example.com', 'My Startup Site', '--json']);
     assert.equal(init.code, 0, init.stderr);
     const initJson = JSON.parse(init.stdout);
     assert.equal(initJson.siteName, 'my-startup-site');
+    assert.equal(initJson.workersUrl, 'https://my-startup-site.workers.dev');
     assert.equal(initJson.clientsSupported, 13);
-    const harborPath = join(tmp, '.webseidon', 'harbor.json');
+    const harborPath = join(siteDir, '.webseidon', 'harbor.json');
     assert.ok(existsSync(harborPath));
 
+    // Rerunning init without --force refuses to overwrite saved Harbor progress.
+    const blockedOverwrite = runCli(['init', '--dir', siteDir, 'other-name']);
+    assert.equal(blockedOverwrite.code, 1);
+    assert.match(blockedOverwrite.stderr, /Preserved|--force/i);
+    assert.equal(JSON.parse(readFileSync(harborPath, 'utf8')).siteName, 'my-startup-site');
+
+    // --force explicitly overwrites when intended.
+    const forced = runCli(['init', '--dir', siteDir, '--force', 'renamed-site']);
+    assert.equal(forced.code, 0);
+    assert.equal(JSON.parse(readFileSync(harborPath, 'utf8')).siteName, 'renamed-site');
+
+    // pair --client m365 includes both declarative-agent.json and companion mcp-plugin.json.
     const pair = runCli(['pair', '--client', 'm365', '--url', 'https://my-site.workers.dev', '--json']);
     assert.equal(pair.code, 0, pair.stderr);
     const pairJson = JSON.parse(pair.stdout);
     assert.equal(pairJson.clientId, 'm365');
-    assert.equal(pairJson.endpoint, 'https://my-site.workers.dev/mcp');
+    assert.equal(pairJson.companionFile.path, 'mcp-configs/m365/mcp-plugin.json');
+    assert.equal(pairJson.companionFile.config.runtimes[0].spec.url, 'https://my-site.workers.dev/mcp');
+    const pairText = runCli(['pair', '--client', 'm365', '--url', 'https://my-site.workers.dev']);
+    assert.equal(pairText.code, 0);
+    assert.ok(pairText.stdout.includes('mcp-configs/m365/mcp-plugin.json'));
+
+    // init --help and bundle --help are read-only and write nothing to cwd.
+    const emptyHelpDir = join(tmp, 'empty-cwd');
+    mkdirSync(emptyHelpDir, { recursive: true });
+    assert.equal(runCli(['init', '--help'], emptyHelpDir).code, 0);
+    assert.equal(runCli(['bundle', '-h'], emptyHelpDir).code, 0);
+    assert.equal(existsSync(join(emptyHelpDir, '.webseidon')), false);
+
+    // Validation errors for missing flag values, unknown flags, unknown command, and missing file.
+    assert.equal(runCli(['bundle', '--out', '--json'], emptyHelpDir).code, 2);
+    assert.equal(runCli(['init', '--bogus'], emptyHelpDir).code, 2);
+    assert.equal(runCli(['unknown'], emptyHelpDir).code, 2);
+    assert.equal(runCli(['harbor', '--file', join(emptyHelpDir, 'missing.json')]).code, 1);
 
     const zipOut = join(tmp, 'setup.zip');
     const bundle = runCli(['bundle', '--site', 'my-startup-site', '--url', 'https://my-site.workers.dev', '--out', zipOut, '--json']);
@@ -33,19 +65,19 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients, writes setup ZIP, a
     assert.ok(existsSync(zipOut));
     assert.equal(readFileSync(zipOut).subarray(0, 2).toString('ascii'), 'PK');
 
-    const evalRes = runCli(['harbor', '--file', harborPath, '--json']);
-    assert.equal(evalRes.code, 0, evalRes.stderr);
-    const evalJson = JSON.parse(evalRes.stdout);
-    assert.equal(evalJson.state.schemaVersion, 2);
-    assert.equal(evalJson.voyagePct, 20);
-    assert.equal(evalJson.adventures.length, 8);
-
-    // Verify compiled bin/webseidon.js executes cleanly inside a simulated node_modules/ directory on Node 26.
+    // Execute compiled bin/webseidon.js via symlink inside simulated node_modules/ over pipe (> 8 KiB JSON).
     const nmBin = join(tmp, 'node_modules', 'webseidon', 'bin', 'webseidon.js');
     mkdirSync(join(tmp, 'node_modules', 'webseidon', 'bin'), { recursive: true });
     writeFileSync(nmBin, readFileSync(fileURLToPath(new URL('../bin/webseidon.js', import.meta.url))));
-    const helpOut = execFileSync(process.execPath, [nmBin, '--help'], { encoding: 'utf8' });
+    const binLink = join(tmp, 'webseidon');
+    symlinkSync(nmBin, binLink);
+    const helpOut = execFileSync(process.execPath, [binLink, '--help'], { encoding: 'utf8' });
     assert.ok(helpOut.includes('Usage: webseidon'));
+    const pipedHarbor = execFileSync(process.execPath, [binLink, 'harbor', '--file', harborPath, '--json'], { encoding: 'utf8' });
+    const evalJson = JSON.parse(pipedHarbor);
+    assert.equal(evalJson.state.schemaVersion, 2);
+    assert.equal(evalJson.voyagePct, 20);
+    assert.equal(evalJson.adventures.length, 8);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

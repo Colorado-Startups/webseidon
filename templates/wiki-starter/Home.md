@@ -10,7 +10,7 @@ flowchart LR
 | Craft | `F` Structure | Semantic Astro routes (`docs/page-roles.md`) | Pending |
 | Craft | `G` Theme | Colorado Light (`#001970` floor) + Pause motion | Pending |
 | Craft | `H` Brand | Tokens, provenance (`docs/art-record.md`), AI disclosure | Pending |
-| Reach | `I` SEO | Inline CSS, canonicals, JSON-LD, `robots.txt` | Pending |
+| Reach | `I` SEO | External CSS (`/_astro/*.css`), canonicals, JSON-LD, `robots.txt` | Pending |
 | Reach | `J` AEO | `/llms.txt`, `/llms-full.txt`, Streamable HTTP `/mcp` | Pending |
 | Fortress | `K` Security & Launch | Strict CSP headers, DNSSEC, Project Board, Preview URLs | Pending |
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * @coloradostartups/webseidon CLI: scaffold .webseidon/harbor.json, generate 13-client MCP snippets & ZIPs,
+ * @colorado-startups/webseidon CLI: scaffold .webseidon/harbor.json, generate 13-client MCP snippets & ZIPs,
  * and evaluate Harbor tier, Voyage XP, 8 Adventures, and Boss Audits locally.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';

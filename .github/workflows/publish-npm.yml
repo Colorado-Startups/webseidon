@@ -1,8 +1,8 @@
 name: publish-npm
 
-# Publishes @coloradostartups/webseidon to npm with provenance via GitHub Actions OIDC
+# Publishes @colorado-startups/webseidon to npm with provenance via GitHub Actions OIDC
 # (Trusted Publishing, zero stored NPM_TOKEN secrets).
-# Bootstrap prerequisite: an npm org owner must perform the initial publish of @coloradostartups/webseidon
+# Bootstrap prerequisite: an npm org owner must perform the initial publish of @colorado-startups/webseidon
 # and authorize Colorado-Startups/webseidon (.github/workflows/publish-npm.yml, environment: npm-publish)
 # under Package Settings -> Trusted Publishers before OIDC runs can publish subsequent versions.
 
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish @coloradostartups/webseidon (OIDC)
+    name: Publish @colorado-startups/webseidon (OIDC)
     runs-on: ubuntu-latest
     environment: npm-publish
     timeout-minutes: 10
@@ -42,15 +42,15 @@ jobs:
         id: npm
         run: |
           set -euo pipefail
-          pkg_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 "https://registry.npmjs.org/@coloradostartups%2Fwebseidon")
+          pkg_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 "https://registry.npmjs.org/@colorado-startups%2Fwebseidon")
           if [ "$pkg_code" = "404" ]; then
-            echo "::notice::@coloradostartups/webseidon is not yet created on npm; one-time owner bootstrap publish + Trusted Publisher setup required before OIDC publish runs."
+            echo "::notice::@colorado-startups/webseidon is not yet created on npm; one-time owner bootstrap publish + Trusted Publisher setup required before OIDC publish runs."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           ver=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("package.json", "utf8")).version)')
-          if npm view "@coloradostartups/webseidon@${ver}" version >/dev/null 2>&1; then
-            echo "::notice::@coloradostartups/webseidon@${ver} is already published on npm."
+          if npm view "@colorado-startups/webseidon@${ver}" version >/dev/null 2>&1; then
+            echo "::notice::@colorado-startups/webseidon@${ver} is already published on npm."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi

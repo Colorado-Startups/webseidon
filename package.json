@@ -1,5 +1,5 @@
 {
-  "name": "@coloradostartups/webseidon",
+  "name": "@colorado-startups/webseidon",
   "version": "1.0.0",
   "type": "module",
   "description": "Webseidon: open-source website-building AI character, Cloudflare Astro starter, Remote /mcp Worker, and 3D Harbor setup game.",

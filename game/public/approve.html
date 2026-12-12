@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Approve Site Publish</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="layout">
+    <section class="panel">
+      <h1>Approve Cloudflare Deploy</h1>
+      <p class="muted">Nothing ships or updates routes until you click Approve below.</p>
+      <pre id="payloadOut" class="mono"></pre>
+      <div class="controls">
+        <button type="button" id="approveBtn" class="btn active">Approve &amp; Publish</button>
+        <button type="button" id="cancelBtn" class="btn">Cancel</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/approve.js"></script>
+</body>
+</html>

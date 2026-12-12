@@ -1,0 +1,265 @@
+//! GitHub OAuth Device Flow (zero secret baked in app) + new-repo creation + Git Contents seed.
+
+use serde::{Deserialize, Serialize};
+
+/// Registered on Colorado-Startups GitHub org (Device Flow, public client_id only).
+pub const GITHUB_CLIENT_ID: &str = "Ov23liBZxlSZyL2TjTs2";
+pub const GITHUB_API: &str = "https://api.github.com";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceCodeResponse {
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub expires_in: u64,
+    pub interval: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub enum DevicePollResult {
+    Pending { interval: u64 },
+    Complete { login: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OrgEntry {
+    pub login: String,
+    pub description: Option<String>,
+}
+
+pub fn validate_repo_name(name: &str) -> Result<String, String> {
+    let trimmed = name.trim().to_ascii_lowercase();
+    if trimmed.is_empty() || trimmed.len() > 64 || !trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || trimmed.starts_with('-') || trimmed.ends_with('-') {
+        return Err(String::from("Repository name must use lowercase letters, digits, or hyphens"));
+    }
+    Ok(trimmed)
+}
+
+pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str) -> Vec<(String, String)> {
+    let harbor = serde_json::json!({
+        "schemaVersion": 2,
+        "character": "Webseidon",
+        "siteClass": site_class,
+        "siteName": repo_name,
+        "workersUrl": workers_url,
+        "expressMode": false,
+        "voyagePct": 40,
+        "completedNodes": ["node-ai", "node-github"],
+        "clearedBosses": [],
+        "completedAdventureSteps": [],
+        "telemetry": {},
+        "hullShields": 0,
+        "tier": "tidepool",
+        "xp": 0,
+        "adventureXp": 0,
+        "weeklyStreak": 1,
+        "graceWeeksUsed": 0
+    });
+
+    let wrangler = format!(
+        "{{\n  \"name\": \"{}\",\n  \"main\": \"./src/worker.mjs\",\n  \"compatibility_date\": \"2026-12-01\",\n  \"assets\": {{\n    \"directory\": \"./dist\",\n    \"binding\": \"ASSETS\",\n    \"run_worker_first\": [\"/mcp\", \"/api/*\"]\n  }},\n  \"observability\": {{ \"enabled\": true, \"traces\": {{ \"enabled\": true }} }}\n}}\n",
+        repo_name
+    );
+
+    let copilot_md = format!(
+        "# Website Copilot Instructions ({})\n\n- Host: Cloudflare Workers + Static Assets (`$0` No-Card Free Tier)\n- Remote MCP Endpoint: `{}/mcp`\n- Design Floor: Light-only ground (`#FFFFFF`, `#EBF5FE`), State Blue ink `#001970`, zero black gradients\n- Keep `assets.run_worker_first` scoped to `[\"/mcp\", \"/api/*\"]`\n",
+        repo_name,
+        workers_url.trim_end_matches('/')
+    );
+
+    let deploy_yml = "name: deploy\non:\n  push:\n    branches: [main]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - run: echo \"Static build ready\"\n".to_owned();
+
+    vec![
+        (String::from(".webseidon/harbor.json"), serde_json::to_string_pretty(&harbor).unwrap() + "\n"),
+        (String::from("wrangler.jsonc"), wrangler),
+        (String::from(".github/copilot-instructions.md"), copilot_md),
+        (String::from(".github/workflows/deploy.yml"), deploy_yml),
+    ]
+}
+
+pub async fn start_device_flow(http: &reqwest::Client, oauth_base: &str, client_id: &str) -> Result<DeviceCodeResponse, String> {
+    if client_id.contains("PENDING") || client_id.trim().is_empty() {
+        return Err(String::from("Webseidon GitHub OAuth Client ID awaits owner registration."));
+    }
+    let resp = http.post(format!("{oauth_base}/login/device/code"))
+        .header("accept", "application/json")
+        .form(&[("client_id", client_id), ("scope", "public_repo repo workflow read:org")])
+        .send().await.map_err(|e| e.without_url().to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("GitHub Device Flow start returned HTTP {}", resp.status().as_u16()));
+    }
+    resp.json::<DeviceCodeResponse>().await.map_err(|e| e.to_string())
+}
+
+pub async fn poll_device_token(http: &reqwest::Client, oauth_base: &str, client_id: &str, device_code: &str) -> Result<(Option<String>, u64), String> {
+    #[derive(Deserialize)]
+    struct Resp {
+        access_token: Option<String>,
+        error: Option<String>,
+        interval: Option<u64>,
+    }
+    let resp = http.post(format!("{oauth_base}/login/oauth/access_token"))
+        .header("accept", "application/json")
+        .form(&[
+            ("client_id", client_id),
+            ("device_code", device_code),
+            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+        ])
+        .send().await.map_err(|e| e.without_url().to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("GitHub Device Flow poll returned HTTP {}", resp.status().as_u16()));
+    }
+    let parsed: Resp = resp.json().await.map_err(|e| e.to_string())?;
+    if let Some(tok) = parsed.access_token {
+        return Ok((Some(tok), 0));
+    }
+    match parsed.error.as_deref() {
+        Some("authorization_pending") | Some("slow_down") => Ok((None, parsed.interval.unwrap_or(5))),
+        Some(other) => Err(format!("GitHub sign-in stopped: {other}")),
+        None => Err(String::from("GitHub Device Flow returned empty response")),
+    }
+}
+
+pub async fn list_orgs(http: &reqwest::Client, api_base: &str, gh_token: &str) -> Result<Vec<OrgEntry>, String> {
+    let resp = http.get(format!("{api_base}/user/orgs"))
+        .bearer_auth(gh_token)
+        .header("user-agent", "webseidon-desktop/1.0.0")
+        .header("accept", "application/vnd.github+json")
+        .send().await.map_err(|e| e.without_url().to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("GitHub org lookup returned HTTP {}", resp.status().as_u16()));
+    }
+    resp.json::<Vec<OrgEntry>>().await.map_err(|e| e.to_string())
+}
+
+pub async fn create_and_seed_repo(
+    http: &reqwest::Client,
+    api_base: &str,
+    gh_token: &str,
+    repo_name: &str,
+    private_repo: bool,
+    site_class: &str,
+    workers_url: &str,
+    owner_org: Option<&str>,
+) -> Result<String, String> {
+    use base64::Engine as _;
+    let clean_name = validate_repo_name(repo_name)?;
+    let endpoint = match owner_org.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(org) => {
+            let clean_org = validate_repo_name(org)?;
+            format!("{api_base}/orgs/{clean_org}/repos")
+        }
+        None => format!("{api_base}/user/repos"),
+    };
+    let create = http.post(endpoint)
+        .bearer_auth(gh_token)
+        .header("user-agent", "webseidon-desktop/1.0.0")
+        .header("accept", "application/vnd.github+json")
+        .json(&serde_json::json!({
+            "name": clean_name,
+            "private": private_repo,
+            "auto_init": true,
+            "description": "Website scaffolded with Webseidon on Cloudflare Free Workers"
+        }))
+        .send().await.map_err(|e| e.without_url().to_string())?;
+    if !create.status().is_success() {
+        return Err(format!("GitHub repo creation returned HTTP {}", create.status().as_u16()));
+    }
+    let info: serde_json::Value = create.json().await.map_err(|e| e.to_string())?;
+    let full_name = info["full_name"].as_str().ok_or_else(|| String::from("Missing repo full_name"))?.to_owned();
+    let html_url = info["html_url"].as_str().unwrap_or("").to_owned();
+
+    for (path, content) in build_seed_files(&clean_name, site_class, workers_url) {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(content.as_bytes());
+        let put = http.put(format!("{api_base}/repos/{full_name}/contents/{path}"))
+            .bearer_auth(gh_token)
+            .header("user-agent", "webseidon-desktop/1.0.0")
+            .header("accept", "application/vnd.github+json")
+            .json(&serde_json::json!({
+                "message": format!("feat: add Webseidon seed file {path}"),
+                "content": encoded
+            }))
+            .send().await.map_err(|e| e.without_url().to_string())?;
+        if !put.status().is_success() {
+            return Err(format!("Failed seeding {path}: HTTP {}", put.status().as_u16()));
+        }
+    }
+    Ok(if html_url.is_empty() { format!("https://github.com/{full_name}") } else { html_url })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::Ipv4Addr;
+    use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpListener};
+
+    #[test]
+    fn repo_name_and_seed_files_are_strict_and_scoped() {
+        assert_eq!(validate_repo_name("My-Site-1").unwrap(), "my-site-1");
+        assert!(validate_repo_name("-bad").is_err());
+        assert!(validate_repo_name("bad/name").is_err());
+
+        let seeds = build_seed_files("my-site", "startup", "https://my-site.workers.dev");
+        let harbor: serde_json::Value = serde_json::from_str(&seeds.iter().find(|(p, _)| p == ".webseidon/harbor.json").unwrap().1).unwrap();
+        assert_eq!(harbor["schemaVersion"], 2);
+        assert_eq!(harbor["completedNodes"], serde_json::json!(["node-ai", "node-github"]));
+        let wrangler = &seeds.iter().find(|(p, _)| p == "wrangler.jsonc").unwrap().1;
+        assert!(wrangler.contains("[\"/mcp\", \"/api/*\"]"));
+        assert!(!wrangler.contains("r2_buckets"));
+        assert!(!wrangler.contains("\u{2014}"));
+        let copilot = &seeds.iter().find(|(p, _)| p == ".github/copilot-instructions.md").unwrap().1;
+        assert!(copilot.contains("https://my-site.workers.dev/mcp"));
+    }
+
+    #[test]
+    fn device_flow_requests_workflow_scope_for_seed_files() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            tokio::spawn(async move {
+                let (mut sock, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let _ = tx.send(req);
+                let body = r#"{"device_code":"dev1","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#;
+                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+                sock.write_all(resp.as_bytes()).await.unwrap();
+            });
+            let http = reqwest::Client::new();
+            let res = start_device_flow(&http, &format!("http://127.0.0.1:{port}"), GITHUB_CLIENT_ID).await.unwrap();
+            assert_eq!(res.user_code, "ABCD-1234");
+            let req = rx.await.unwrap();
+            assert!(req.contains("workflow"), "Expected workflow OAuth scope in request: {req}");
+            assert!(req.contains("read%3Aorg") || req.contains("read:org"), "Expected read:org OAuth scope in request: {req}");
+            assert!(req.contains(GITHUB_CLIENT_ID));
+            assert!(start_device_flow(&http, &format!("http://127.0.0.1:{port}"), "WEBSEIDON_GH_CLIENT_ID_PENDING").await.is_err());
+        });
+    }
+
+    #[test]
+    fn orgs_and_org_repo_creation_use_validated_endpoints() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let http = reqwest::Client::new();
+            assert!(create_and_seed_repo(&http, "http://127.0.0.1:9", "tok", "site", false, "startup", "https://x.workers.dev", Some("bad/org")).await.is_err());
+
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                let (mut sock, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await.unwrap();
+                let body = r#"[{"login":"colorado-startups","description":"Startup community"}]"#;
+                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+                sock.write_all(resp.as_bytes()).await.unwrap();
+            });
+            let orgs = list_orgs(&http, &format!("http://127.0.0.1:{port}"), "tok").await.unwrap();
+            assert_eq!(orgs.len(), 1);
+            assert_eq!(orgs[0].login, "colorado-startups");
+        });
+    }
+}

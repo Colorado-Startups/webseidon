@@ -1,0 +1,2 @@
+// GENERATED FROM game/client/ via node tools/build-studio.ts - DO NOT EDIT BY HAND.
+var e=globalThis.__TAURI__?.core;window.addEventListener("DOMContentLoaded",async()=>{let n=document.getElementById("payloadOut"),o=document.getElementById("approveBtn"),t=document.getElementById("cancelBtn");e&&n&&(n.textContent=await e.invoke("approve_ready"),o&&(o.onclick=()=>{e.invoke("approve_answer",{approved:!0})}),t&&(t.onclick=()=>{e.invoke("approve_answer",{approved:!1})}))});

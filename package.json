@@ -6,13 +6,18 @@
   "description": "Webseidon: open-source website-building AI character, Cloudflare Astro starter, Remote /mcp Worker, and 3D Harbor setup game.",
   "license": "Apache-2.0",
   "scripts": {
-    "test": "node --test tests/*.test.mjs starter/src/worker.test.mjs templates/overlay/overlay.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "sync:core": "node packages/core/sync-targets.ts",
+    "test": "tsc --noEmit && node --test tests/*.test.mjs tests/*.test.ts starter/src/worker.test.mjs templates/overlay/overlay.test.mjs",
     "test:engine": "bash tests/engine.sh"
   },
   "bin": {
     "webseidon-install": "tools/install.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   }
 }

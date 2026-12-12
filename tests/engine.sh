@@ -15,4 +15,4 @@ if [ -z "${GIT_CRAFTER:-}" ]; then
   git -C "$GIT_CRAFTER" checkout -q --detach FETCH_HEAD
   (cd "$GIT_CRAFTER" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error)
 fi
-GIT_CRAFTER="$GIT_CRAFTER" node --test tests/*.test.mjs tests/engine/*.test.mjs starter/src/worker.test.mjs templates/overlay/overlay.test.mjs
+GIT_CRAFTER="$GIT_CRAFTER" node --test tests/*.test.mjs tests/*.test.ts tests/engine/*.test.mjs starter/src/worker.test.mjs templates/overlay/overlay.test.mjs

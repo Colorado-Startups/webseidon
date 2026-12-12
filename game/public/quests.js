@@ -1,4 +1,5 @@
 import {
+  ADVENTURES,
   BOSS_AUDITS,
   DEFAULT_HARBOR_STATE,
   DESKTOP_CLIENTS,
@@ -7,11 +8,13 @@ import {
   buildMcpSnippet,
   evaluateHarbor,
   exportHarborSnapshot,
+  toggleAdventureStep,
   toggleBossAudit,
   toggleVoyageNode,
 } from './harbor-model.mjs';
 
 export {
+  ADVENTURES,
   BOSS_AUDITS,
   DEFAULT_HARBOR_STATE,
   DESKTOP_CLIENTS,
@@ -20,6 +23,7 @@ export {
   buildMcpSnippet,
   evaluateHarbor,
   exportHarborSnapshot,
+  toggleAdventureStep,
   toggleBossAudit,
   toggleVoyageNode,
 };

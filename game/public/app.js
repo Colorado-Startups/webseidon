@@ -1,5 +1,5 @@
-import { createGlbRenderer } from './glb-viewer.js';
 import {
+  ADVENTURES,
   BOSS_AUDITS,
   DEFAULT_HARBOR_STATE,
   DESKTOP_CLIENTS,
@@ -7,6 +7,7 @@ import {
   VOYAGE_NODES,
   evaluateHarbor,
   exportHarborSnapshot,
+  toggleAdventureStep,
   toggleBossAudit,
   toggleVoyageNode,
 } from './quests.js';
@@ -135,6 +136,17 @@ function syncUi(state) {
     const n = VOYAGE_NODES.find((x) => x.id === b.dataset.node);
     b.querySelector('[data-role="title"]').textContent = `${on ? '[Complete]' : '[Pending]'} ${n.order}. ${n.title}`;
   });
+  const advList = document.getElementById('adventureList');
+  if (advList) {
+    const unlocked = doneSet.has('node-adventures');
+    advList.hidden = !unlocked;
+    const stepSet = new Set(ev.state.completedAdventureSteps);
+    advList.querySelectorAll('[data-adv-step]').forEach((b) => {
+      const on = stepSet.has(b.dataset.advStep);
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
   const bossSet = new Set(ev.state.clearedBosses);
   document.querySelectorAll('#questList [data-q]').forEach((b) => {
     const q = BOSS_AUDITS.find((x) => x.id === b.dataset.q);
@@ -177,6 +189,23 @@ function wireControls(state, refresh) {
     b.querySelector('.muted').textContent = n.summary;
     b.onclick = () => { state.completedNodes = toggleVoyageNode(state.completedNodes, n.id); syncUi(state); };
     vList.appendChild(b);
+  }
+  const advList = document.getElementById('adventureList');
+  if (advList) {
+    for (const adv of ADVENTURES) {
+      for (const st of adv.steps) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.advStep = st.id;
+        b.className = 'quest-btn';
+        b.innerHTML = '<div class="quest-title"><span></span><span></span></div><div class="muted"></div>';
+        b.querySelector('.quest-title span').textContent = `${adv.order}. ${adv.title}: ${st.label}`;
+        b.querySelectorAll('.quest-title span')[1].textContent = st.outputFile;
+        b.querySelector('.muted').textContent = adv.summary;
+        b.onclick = () => { state.completedAdventureSteps = toggleAdventureStep(state.completedAdventureSteps, st.id); syncUi(state); };
+        advList.appendChild(b);
+      }
+    }
   }
   const qList = document.getElementById('questList');
   for (const q of BOSS_AUDITS) {
@@ -270,6 +299,7 @@ if (typeof document !== 'undefined') {
     const out = document.getElementById('glbStatus');
     glRenderer?.dispose();
     try {
+      const { createGlbRenderer } = await import('./glb-viewer.js');
       glRenderer = await createGlbRenderer(canvas, buf);
       out.textContent = `${name}: ${info.tris} triangles, ${(info.bytes / 1024).toFixed(0)} KB`;
     } catch {

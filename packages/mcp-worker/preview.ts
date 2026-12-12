@@ -20,6 +20,15 @@ export interface PreviewUrlResult {
   readonly verificationChecklist: readonly string[];
 }
 
+function shortHash4(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36).slice(0, 4).padStart(4, '0');
+}
+
 function cleanAliasPart(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const cleaned = raw
@@ -72,13 +81,26 @@ export function buildWorkersPreviewUrl(input: PreviewUrlRequest = {}): PreviewUr
     typeof input.prNumber === 'number' ||
     (typeof input.prNumber === 'string' && input.prNumber.trim() !== '');
   const prNum = hasPrInput ? Number(input.prNumber) : NaN;
+  const hasValidPr = Number.isSafeInteger(prNum) && prNum > 0 && prNum <= 999_999_999;
   const branchSlug = cleanAliasPart(input.branch);
-  const rawAlias =
-    Number.isSafeInteger(prNum) && prNum > 0 && prNum <= 999_999_999
-      ? `pr-${prNum}`
-      : branchSlug || 'preview';
+  const rawAlias = hasValidPr ? `pr-${prNum}` : branchSlug || 'preview';
 
-  const previewAlias = rawAlias.slice(0, maxAliasLen).replace(/-+$/, '');
+  let previewAlias: string;
+  if (rawAlias.length <= maxAliasLen) {
+    previewAlias = rawAlias;
+  } else if (hasValidPr) {
+    throw new Error(
+      `Worker name "${workerName}" leaves only ${maxAliasLen} characters for alias, too short to preserve full PR alias "${rawAlias}".`,
+    );
+  } else if (maxAliasLen < 6) {
+    throw new Error(
+      `Worker name "${workerName}" leaves only ${maxAliasLen} characters, too short for a unique branch preview alias.`,
+    );
+  } else {
+    const suffix = `-${shortHash4(rawAlias)}`;
+    const prefix = rawAlias.slice(0, maxAliasLen - suffix.length).replace(/-+$/, '');
+    previewAlias = prefix ? `${prefix}${suffix}` : `b${suffix}`;
+  }
   if (!previewAlias || !/^[a-z]/.test(previewAlias)) {
     throw new Error(`Preview alias "${rawAlias}" could not fit within ${maxAliasLen} characters with a leading lowercase letter.`);
   }

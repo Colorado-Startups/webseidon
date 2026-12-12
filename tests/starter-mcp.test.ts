@@ -344,4 +344,23 @@ test('get_preview_url preserves worker identity, normalizes digit branches, and 
   assert.ok(!label.endsWith('-'));
   assert.ok(label.endsWith('-colorado-startups-flagship-portal-site'));
   assert.ok(payload.workersCommand.endsWith(`--preview-alias ${payload.previewAlias}`));
+
+  const longPrWorkerRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 21,
+        method: 'tools/call',
+        params: {
+          name: 'get_preview_url',
+          arguments: {
+            workersUrl: 'https://colorado-startups-customer-onboarding-web-portal-production.co-acct.workers.dev',
+            prNumber: 22,
+          },
+        },
+      }),
+    }),
+  );
+  assert.equal((await longPrWorkerRes.json()).result.isError, true);
 });

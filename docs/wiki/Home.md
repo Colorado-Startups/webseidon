@@ -2,52 +2,61 @@
 
 ![Webseidon banner](https://raw.githubusercontent.com/Colorado-Startups/webseidon/main/docs/webseidon-banner.png)
 
-Welcome to the visual Wiki for **Webseidon** (`web-SY-dun`), the open-source Colorado Startups website-building AI agent, Cloudflare Astro starter, Remote `/mcp` Worker, and 3D Harbor game.
+Visual handbook for **Webseidon** (`web-SY-dun`), the Apache-2.0 website-building AI harbor warden: Astro 7 starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, **8 Adventures**, **5 Boss Audits**, **3D Web Studio**, and **Free Linux Desktop App**.
+
+## Autonomous Agent Handoff
+
+```mermaid
+flowchart LR
+  READ["1. Read Wiki Home + Architecture"] --> BOARD["2. Pick Top Card on Project Board #28 (P1 to P3)"]
+  BOARD --> BUGS["3. Check Open Bugs in Issues Tab"]
+  BUGS --> EDIT["4. Branch off main -> Edit packages/core or starter -> Sync & Test"]
+  EDIT --> PR["5. PR + Fresh Review + CI -> Squash Merge + Update Wiki/Board"]
+```
 
 ## Architecture at a Glance
 
 ```mermaid
 flowchart LR
-  U["Founder or Builder"] --> PRO["Webseidon App ($99 Store App)"]
-  U --> CLI["Open-Source Starter & Plugin (Free Apache-2.0)"]
-  PRO --> CF["Cloudflare Workers + Static Assets ($0 Free Tier)"]
+  U["Founder or Builder"] --> LINUX["Free Linux App (.AppImage / .deb · v1.0.0)"]
+  U --> PRO["Webseidon App ($99 Mac & MS Store · webseidon-pro)"]
+  U --> CLI["@colorado-startups/webseidon CLI + Astro 7 Starter"]
+  LINUX --> CF["Cloudflare Workers + Static Assets ($0 Free Tier)"]
+  PRO --> CF
   CLI --> CF
-  CF --> MCP["Remote Streamable HTTP /mcp"]
-  MCP --> AI["Desktop AI Clients (Claude, VS Code, Cursor, Goose, OpenCode, Zed, Antigravity)"]
-  CF --> GAME["3D Harbor HUD & 5 Boss Audits"]
+  CF --> MCP["Remote Streamable HTTP /mcp + /llms.txt"]
+  MCP --> AI["13+ Desktop & Cloud AI Clients"]
+  CF --> GAME["3D Web Studio · 5 Voyage · 8 Adventures · 5 Boss Audits"]
 ```
 
-## Live Surfaces
+## Live Surfaces (`2026-12-12`)
 
 | Surface | Status | Link |
 |---|---|---|
-| **3D Harbor Game (`webseidon-game`)** | Live (`HTTP 200`, `deploy-game.yml`) | [`webseidon-game.coloradostartups.workers.dev`](https://webseidon-game.coloradostartups.workers.dev) |
+| **3D Web Studio (`webseidon-game`)** | Live (`v2.0.0`, `HTTP 200`) | [`webseidon-game.coloradostartups.workers.dev`](https://webseidon-game.coloradostartups.workers.dev) |
+| **Official MCP Registry** | Live (`io.github.Colorado-Startups/webseidon`, `active`) | [`registry.modelcontextprotocol.io`](https://registry.modelcontextprotocol.io/v0/servers?search=Colorado-Startups%2Fwebseidon) |
+| **Free Linux Desktop (`v1.0.0`)** | `.AppImage`, `.deb`, `SHA256SUMS` (`ubuntu-22.04`) | [`Colorado-Startups/webseidon/releases`](https://github.com/Colorado-Startups/webseidon/releases) |
+| **Companion Store App (`$99`)** | Reserved (`9P6PWGXGTVGG`) · `noindex` preview | [`coloradostartups.org/webseidon-app/`](https://coloradostartups.org/webseidon-app/) |
+| **Claude Connectors Directory** | `Webseidon` (`In review`) | [`claude.ai/directory/manage/webseidon`](https://claude.ai/directory/manage/webseidon) |
+| **npm Scope (`@colorado-startups`)** | Org live (`HTTP 200`); bootstrap publish pending | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
 | **Quality & Process Telemetry** | Live (`pages.yml`) | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
-| **Project Board #28** | Ordered (`#13` Done) | [`orgs/Colorado-Startups/projects/28`](https://github.com/orgs/Colorado-Startups/projects/28) |
 
 ## Wiki Map
 
 | Page | Covers |
 |---|---|
-| [Architecture & Pack](Architecture) | Monorepo structure, Bastion Process maps pack (`#8`, `#9`, `#10`), CLI installer, evals, public/private split |
-| [Harbor Game](Harbor-Game) | 5-Node Setup Voyage (20% endowed), Express Mode, 5 Sea-Monster Boss Audits, 6 Tiers, `.webseidon/harbor.json` |
+| [Architecture](Architecture) | Monorepo `packages/{core,mcp-worker,cli}`, `apps/desktop-linux`, 13-surface MCP, and single-source sync |
+| [Harbor Game](Harbor-Game) | AI-first 5-Node Setup Voyage (20% endowed), 8 Adventures, 5 Boss Audits, 6 Tiers, `.webseidon/harbor.json` (`v2`) |
 | [Cloudflare Edge](Cloudflare-Edge) | `$0` No-Card Free Workers + Static Assets, scoped `run_worker_first`, CSP headers |
-| [Starter and Remote MCP](Starter-MCP) | Astro 7 starter layout and Streamable HTTP JSON-RPC 2.0 `/mcp` tools |
-| [Brand and AI Provenance](Brand-and-AI) | `#001970` ink floor, `navy_point.py`, `check_glb.py`, IPTC XMP, AI disclosures |
-| [Troubleshooting](Troubleshooting) | Pre-merge gates, dash checks, CSP blocks, and GLB verification |
+| [Starter and Remote MCP](Starter-MCP) | Astro 7 starter (`llms.txt`, `robots.txt.ts`), 7 `/mcp` tools, `server.json`, OpenAI ZIP packager |
+| [Brand and AI Provenance](Brand-and-AI) | `#001970` ink floor, `webseidon.glb` provenance, zero em dashes, zero PRC defaults |
+| [Troubleshooting](Troubleshooting) | Verify commands, `approve-*` ACLs, CSP blocks, GLB grading, and generated file sync |
 
-## Next-Session Pickup Sequence
+## Priority Pickup Sequence ([Board #28](https://github.com/orgs/Colorado-Startups/projects/28) · [Issues](https://github.com/Colorado-Startups/webseidon/issues))
 
-`#13` (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` deploy secrets) is closed and live on `https://webseidon-game.coloradostartups.workers.dev`. Pick up in strict priority order on [Project Board #28](https://github.com/orgs/Colorado-Startups/projects/28):
-
-```mermaid
-flowchart LR
-  S1["1. #4 (P2) Live Boss Audit 4 Metrics"] --> S2["2. #5 (P2) Workers Preview URL /mcp Tool"]
-  S2 --> S3["3. #6 (P3) Publish Create CLI + Harbor Export"]
-```
-
-| Order | Issue | Priority | Unblocked? | Focus for Next Session |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | [`#4`](https://github.com/Colorado-Startups/webseidon/issues/4) | `P2` | Ready | Pull live Lighthouse + Cloudflare Web Analytics telemetry into Boss Audit 4 |
-| 2 | [`#5`](https://github.com/Colorado-Startups/webseidon/issues/5) | `P2` | Ready | Add Workers Preview URL tool to `/mcp` for pre-merge AI visual verification |
-| 3 | [`#6`](https://github.com/Colorado-Startups/webseidon/issues/6) | `P3` | Ready | Publish `@colorado-startups/webseidon` create CLI + `.webseidon/harbor.json` exporter |
+| Order | Priority | Target | Focus for Next Session |
+|---:|:---:|---|---|
+| `1` | `P1` | OpenAI Plugins Directory | Upload `webseidon-openai-plugin.zip` (`node tools/package-directories.ts --openai-zip`) after OpenAI Persona verification completes |
+| `2` | `P2` | npm `@colorado-startups/webseidon` | Run one-time `npm login && npm publish --access public` and bind `publish-npm.yml` (`npm-publish`) Trusted Publishing |
+| `3` | `P2` | Claude Connectors Directory | Confirm `Webseidon` review decision; clear `Claudius` org hold if triggered |
+| `4` | `P3` | Post-Launch Studio UX | Expand multi-site portfolio switcher and live Lighthouse telemetry cards |

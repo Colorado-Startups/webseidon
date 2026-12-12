@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  H["git config core.hooksPath .githooks"] --> B["Branch off main"] --> E["Edit code + visual docs"] --> T["node --test + Python checks"] --> C["git commit -s"] --> P["PR to main"]
+  H["git config core.hooksPath .githooks"] --> B["Branch off main"] --> E["Edit code + visual docs"] --> T["npm test + ts checks"] --> C["git commit -s"] --> P["PR to main"]
 ```
 
 | # | Rule | Enforcement |
@@ -13,3 +13,4 @@ flowchart LR
 | 4 | Light-only Brand palette (darkest color `#001970`, zero black/near-black) | [`templates/design/DESIGN.md`](templates/design/DESIGN.md) |
 | 5 | Zero secrets, zero emails, zero home paths | [`tools/export_public.ts`](tools/export_public.ts) |
 | 6 | Disclose AI-generated art and agent assistance | [`NOTICE`](NOTICE) |
+| 7 | Track features in Board #28, bugs in Issues, and handoffs in Wiki | [Board #28](https://github.com/orgs/Colorado-Startups/projects/28) · [`docs/wiki/Home.md`](docs/wiki/Home.md) |

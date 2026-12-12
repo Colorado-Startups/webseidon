@@ -299,9 +299,11 @@ test('server.json and directory packager cover all 13+ AI surfaces with valid an
   assert.equal(iface.category, 'Developer Tools');
   assert.equal(iface.brandColor, '#001970');
   assert.equal(iface.logo, './assets/webseidon-icon.png');
+  assert.equal(iface.displayName, 'Webseidon');
+  assert.equal(openaiZip.pluginJson.name, 'webseidon');
   assert.equal(iface.privacyPolicyURL, 'https://webseidon-game.coloradostartups.workers.dev/privacy/');
   assert.equal(iface.termsOfServiceURL, 'https://webseidon-game.coloradostartups.workers.dev/terms/');
-  const mcpServer = (openaiZip.mcpJson.mcpServers as Record<string, Record<string, unknown>>)['webseidon-harbor'];
+  const mcpServer = (openaiZip.mcpJson.mcpServers as Record<string, Record<string, unknown>>).webseidon;
   const mcpAuth = (mcpServer.extensions as Record<string, Record<string, unknown>>)['com.openai'].auth as Record<string, unknown>;
   assert.equal(mcpAuth.type, 'none');
   const zipText = new TextDecoder('latin1').decode(openaiZip.zipBytes);

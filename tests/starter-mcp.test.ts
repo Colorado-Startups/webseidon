@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { DESKTOP_CLIENTS } from '../packages/core/clients.ts';
+import { DEFAULT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION } from '../packages/mcp-worker/handler.ts';
 import { buildDirectoryPackage, buildOpenAiPluginBundle } from '../tools/package-directories.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -37,6 +39,16 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   assert.equal(initJson.result.serverInfo.version, '2.0.0');
   assert.match(initRes.headers.get('content-security-policy') ?? '', /script-src 'self'/);
 
+  const headerlessInit = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'initialize', params: {} }),
+    }),
+  );
+  assert.equal(headerlessInit.status, 200);
+  assert.equal(headerlessInit.headers.get('mcp-protocol-version'), DEFAULT_PROTOCOL_VERSION);
+  assert.equal((await headerlessInit.json()).result.protocolVersion, DEFAULT_PROTOCOL_VERSION);
+
   const badVerRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
       method: 'POST',
@@ -62,6 +74,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     new Request('https://example.org/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'ping' }) }),
   );
   assert.equal(pingRes.status, 200);
+  assert.equal(pingRes.headers.get('mcp-protocol-version'), LEGACY_PROTOCOL_VERSION);
   assert.deepEqual((await pingRes.json()).result, {});
 
   const listRes = await starterWorker.fetch(
@@ -70,7 +83,27 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
       body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
     }),
   );
+  assert.equal(listRes.headers.get('mcp-protocol-version'), LEGACY_PROTOCOL_VERSION);
   const listJson = await listRes.json();
+  const auditClientDesc = listJson.result.tools[0].inputSchema.properties.client.description as string;
+  for (const c of DESKTOP_CLIENTS) {
+    assert.ok(auditClientDesc.includes(c.id), `Expected advertised client ${c.id} in schema description`);
+  }
+  assert.doesNotMatch(auditClientDesc, /\b(ollama|windsurf)\b/);
+
+  const badClientRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 120,
+        method: 'tools/call',
+        params: { name: 'audit_harbor', arguments: { client: 'ollama' } },
+      }),
+    }),
+  );
+  assert.equal(badClientRes.status, 400);
+  assert.equal((await badClientRes.json()).error.code, -32602);
   const names = listJson.result.tools.map((t: { name: string }) => t.name);
   assert.deepEqual(names, [
     'audit_harbor',

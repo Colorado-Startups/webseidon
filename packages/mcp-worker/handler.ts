@@ -7,6 +7,7 @@ import {
   LEGACY_PROTOCOL_VERSION,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from '@colorado-startups/character-kit/worker';
+import { DESKTOP_CLIENTS, lookupClientId } from '../core/clients.ts';
 import type * as HarborModule from '../core/runtime-entry.ts';
 import { buildWorkersPreviewUrl } from './preview.ts';
 import { ingestBossTelemetryPayload } from './telemetry.ts';
@@ -29,7 +30,7 @@ const HARBOR_STATE_PROPERTIES = {
   cloudflareMode: { type: 'string', description: 'personal | business' },
   client: {
     type: 'string',
-    description: 'Target desktop or enterprise AI client ID or alias from @colorado-startups/character-kit/registry',
+    description: `Supported desktop or enterprise AI client ID (${DESKTOP_CLIENTS.map((c) => c.id).join(' | ')})`,
   },
   expressMode: { type: 'boolean' },
   completedNodes: { type: 'array', items: { type: 'string' } },
@@ -246,7 +247,16 @@ export function createMcpWorker(harbor: typeof HarborModule) {
     };
   }
 
-  function handleMcp(rpc: unknown, headerVersion: string): Response {
+  function validateClientParam(args: Record<string, unknown>): string | null {
+    const raw = args.client;
+    if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) return null;
+    if (typeof raw !== 'string' || lookupClientId(raw) === null) {
+      return `Unsupported client "${String(raw)}". Supported client IDs: ${DESKTOP_CLIENTS.map((c) => c.id).join(', ')}`;
+    }
+    return null;
+  }
+
+  function handleMcp(rpc: unknown, headerVersion: string, hasExplicitHeader: boolean): Response {
     const id = isPlainObject(rpc) ? (rpc.id ?? null) : null;
     const defaultHeaders = { 'mcp-protocol-version': headerVersion };
 
@@ -255,7 +265,9 @@ export function createMcpWorker(harbor: typeof HarborModule) {
     }
     if (rpc.method === 'initialize') {
       const reqVersion = isPlainObject(rpc.params) ? rpc.params.protocolVersion : undefined;
-      const negotiated = negotiateProtocolVersion(typeof reqVersion === 'string' ? reqVersion : headerVersion);
+      const negotiated = negotiateProtocolVersion(
+        typeof reqVersion === 'string' ? reqVersion : hasExplicitHeader ? headerVersion : DEFAULT_PROTOCOL_VERSION,
+      );
       return jsonResponse(
         {
           jsonrpc: '2.0',
@@ -289,6 +301,15 @@ export function createMcpWorker(harbor: typeof HarborModule) {
         return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Tool arguments must be an object' } }, 400, mcpHeaders);
       }
       const name = rpc.params.name;
+      const clientErr =
+        name === 'ingest_boss_telemetry'
+          ? isPlainObject(rawArgs.harborState)
+            ? validateClientParam(rawArgs.harborState)
+            : null
+          : validateClientParam(rawArgs);
+      if (clientErr) {
+        return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
+      }
       let payload: unknown;
       let isError = false;
       if (name === 'audit_harbor') {
@@ -406,7 +427,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
         const hasExplicitHeader = rawHeaderVersion !== null && rawHeaderVersion.trim() !== '';
         const isSupportedHeader =
           hasExplicitHeader && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(rawHeaderVersion.trim());
-        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : DEFAULT_PROTOCOL_VERSION;
+        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : LEGACY_PROTOCOL_VERSION;
         const mcpHeaders = { 'mcp-protocol-version': protocolVersion };
         if (request.method === 'OPTIONS') {
           return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: 'POST, OPTIONS', ...mcpHeaders } }));
@@ -426,7 +447,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
               mcpHeaders,
             );
           }
-          return handleMcp(rpc, protocolVersion);
+          return handleMcp(rpc, protocolVersion, hasExplicitHeader);
         }
         return jsonResponse({ error: 'Method not allowed; use POST /mcp or GET /api/mcp' }, 405, { allow: 'POST, OPTIONS', ...mcpHeaders });
       }

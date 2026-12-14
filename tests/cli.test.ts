@@ -28,9 +28,10 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     assert.match(blockedOverwrite.stderr, /Preserved|--force/i);
     assert.equal(JSON.parse(readFileSync(harborPath, 'utf8')).siteName, 'my-startup-site');
 
-    // --force explicitly overwrites when intended.
-    const forced = runCli(['init', '--dir', siteDir, '--force', 'renamed-site']);
+    // --force explicitly overwrites when intended, and explicit .cn HTTPS origin is preserved.
+    const forced = runCli(['init', '--dir', siteDir, '--force', '--url', 'https://storefront.example.cn', 'renamed-site', '--json']);
     assert.equal(forced.code, 0);
+    assert.equal(JSON.parse(forced.stdout).workersUrl, 'https://storefront.example.cn');
     assert.equal(JSON.parse(readFileSync(harborPath, 'utf8')).siteName, 'renamed-site');
 
     // pair --client m365 includes both declarative-agent.json and companion mcp-plugin.json.

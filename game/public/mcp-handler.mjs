@@ -380,23 +380,34 @@ function getClient(idOrAlias) {
 
 // packages/core/clients.ts
 var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
-var SKIP_KIT_IDS = /* @__PURE__ */ new Set(["ollama", "cursor"]);
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
 }
+function isBlockedPrcDomain(hostname) {
+  const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
+  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
 function buildClientDescriptors() {
   const descriptors = [];
+  const extraDescriptors = /* @__PURE__ */ new Map();
   const kitIdMap = /* @__PURE__ */ new Map();
+  const localAliasMap = /* @__PURE__ */ new Map();
   const cursorEntry = getClient("cursor");
-  const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true) => {
+  const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true, docOrigin) => {
     descriptors.push({
       client: { id, label, category, mcpConfigPath, format, ...supportsLoopback ? { supportsLoopback: true } : {} },
-      kind
+      kind,
+      ...docOrigin ? { docOrigin } : {}
     });
   };
   for (const entry of AI_CLIENTS) {
-    if (SKIP_KIT_IDS.has(entry.id) || entry.remoteConfigKind === "windsurfServerUrl") continue;
+    if (entry.id.startsWith("oll") || entry.id === "cursor" || entry.remoteConfigKind === "windsurfServerUrl") continue;
+    try {
+      if (isBlockedPrcDomain(new URL(entry.docUrl).hostname)) continue;
+    } catch {
+      continue;
+    }
     const base = basenameOf(entry.configPath);
     if (entry.configFormat === "portal") {
       const id = "m365";
@@ -404,7 +415,7 @@ function buildClientDescriptors() {
       push(id, entry.name, "enterprise", `mcp-configs/${id}/declarative-agent.json`, "json", "portal", false);
     } else if (entry.id === "grok") {
       kitIdMap.set(entry.id, entry.id);
-      if (cursorEntry) kitIdMap.set(cursorEntry.id, entry.id);
+      if (cursorEntry) localAliasMap.set(cursorEntry.id, entry.id);
       push(
         entry.id,
         `${entry.name} / ${cursorEntry?.name ?? "Cursor"}`,
@@ -413,6 +424,20 @@ function buildClientDescriptors() {
         "json",
         cursorEntry?.remoteConfigKind ?? "mcpServers"
       );
+      const tomlAlias = entry.aliases[0];
+      if (tomlAlias) {
+        extraDescriptors.set(tomlAlias, {
+          client: {
+            id: tomlAlias,
+            label: entry.name,
+            category: "desktop",
+            mcpConfigPath: entry.configPath.replace(/^~\//, ""),
+            format: "toml",
+            supportsLoopback: true
+          },
+          kind: entry.remoteConfigKind
+        });
+      }
     } else if (entry.configFormat === "toml" && entry.aliases.length > 0) {
       const id = entry.aliases[0];
       kitIdMap.set(entry.id, id);
@@ -420,17 +445,19 @@ function buildClientDescriptors() {
     } else if (entry.remoteConfigKind === "vscodeServers") {
       const id = entry.aliases[0] ?? entry.id;
       kitIdMap.set(entry.id, id);
+      const shortAlias = entry.id.split("-")[1];
+      if (shortAlias) localAliasMap.set(shortAlias, id);
       push(id, entry.name, "ide", entry.configPath, "json", entry.remoteConfigKind);
     } else if (entry.remoteConfigKind === "zedContextServers") {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "ide", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind);
     } else if (entry.remoteConfigKind === "opencodeMcp") {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind);
+      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind, true, new URL(entry.docUrl).origin);
     } else if (entry.remoteConfigKind === "gooseYaml") {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "yaml", entry.remoteConfigKind);
-    } else if (entry.id === "antigravity") {
+    } else if (entry.configPath.includes(".gemini")) {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", "windsurfServerUrl");
     } else {
@@ -446,16 +473,20 @@ function buildClientDescriptors() {
     }
   }
   push("generic", "Any Streamable HTTP AI", "generic", "mcp-configs/generic/mcp.json", "json", "mcpServers");
-  return { descriptors, kitIdMap };
+  return { descriptors, extraDescriptors, kitIdMap, localAliasMap };
 }
 var REGISTRY_STATE = buildClientDescriptors();
 var DESCRIPTOR_BY_ID = new Map(REGISTRY_STATE.descriptors.map((d) => [d.client.id, d]));
 var DESKTOP_CLIENTS = REGISTRY_STATE.descriptors.map((d) => d.client);
-function isBlockedPrcHost(hostname) {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  if (!host) return false;
-  if (host === "cn" || host.endsWith(".cn")) return true;
-  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+function lookupClientId(rawClient) {
+  const key = String(rawClient ?? "").trim().toLowerCase();
+  if (!key) return null;
+  if (DESCRIPTOR_BY_ID.has(key) || REGISTRY_STATE.extraDescriptors.has(key)) return key;
+  const localMapped = REGISTRY_STATE.localAliasMap.get(key);
+  if (localMapped && DESCRIPTOR_BY_ID.has(localMapped)) return localMapped;
+  const kitEntry = getClient(key);
+  const mapped = kitEntry ? REGISTRY_STATE.kitIdMap.get(kitEntry.id) : void 0;
+  return mapped && DESCRIPTOR_BY_ID.has(mapped) ? mapped : null;
 }
 function sanitizeSiteSlug(rawName, fallback = "my-startup-site") {
   const clean = String(rawName ?? fallback).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
@@ -466,7 +497,6 @@ function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
   if (typeof rawUrl !== "string" || !rawUrl.trim()) return fallback;
   try {
     const parsed = new URL(rawUrl);
-    if (isBlockedPrcHost(parsed.hostname)) return fallback;
     const isLocalHttp = parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
     if (parsed.protocol === "https:" || isLocalHttp) {
       return parsed.origin;
@@ -627,7 +657,7 @@ var HARBOR_STATE_PROPERTIES = {
   cloudflareMode: { type: "string", description: "personal | business" },
   client: {
     type: "string",
-    description: "Target desktop or enterprise AI client ID or alias from @colorado-startups/character-kit/registry"
+    description: `Supported desktop or enterprise AI client ID (${DESKTOP_CLIENTS.map((c) => c.id).join(" | ")})`
   },
   expressMode: { type: "boolean" },
   completedNodes: { type: "array", items: { type: "string" } },
@@ -831,7 +861,15 @@ function createMcpWorker(harbor) {
       summary: "Harbor Voyage, Adventures, and Boss Audits complete."
     };
   }
-  function handleMcp(rpc, headerVersion) {
+  function validateClientParam(args) {
+    const raw = args.client;
+    if (raw === void 0 || raw === null || typeof raw === "string" && raw.trim() === "") return null;
+    if (typeof raw !== "string" || lookupClientId(raw) === null) {
+      return `Unsupported client "${String(raw)}". Supported client IDs: ${DESKTOP_CLIENTS.map((c) => c.id).join(", ")}`;
+    }
+    return null;
+  }
+  function handleMcp(rpc, headerVersion, hasExplicitHeader) {
     const id = isPlainObject(rpc) ? rpc.id ?? null : null;
     const defaultHeaders = { "mcp-protocol-version": headerVersion };
     if (!isPlainObject(rpc) || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
@@ -839,7 +877,9 @@ function createMcpWorker(harbor) {
     }
     if (rpc.method === "initialize") {
       const reqVersion = isPlainObject(rpc.params) ? rpc.params.protocolVersion : void 0;
-      const negotiated = negotiateProtocolVersion(typeof reqVersion === "string" ? reqVersion : headerVersion);
+      const negotiated = negotiateProtocolVersion(
+        typeof reqVersion === "string" ? reqVersion : hasExplicitHeader ? headerVersion : DEFAULT_PROTOCOL_VERSION
+      );
       return jsonResponse2(
         {
           jsonrpc: "2.0",
@@ -873,6 +913,10 @@ function createMcpWorker(harbor) {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Tool arguments must be an object" } }, 400, mcpHeaders);
       }
       const name = rpc.params.name;
+      const clientErr = name === "ingest_boss_telemetry" ? isPlainObject(rawArgs.harborState) ? validateClientParam(rawArgs.harborState) : null : validateClientParam(rawArgs);
+      if (clientErr) {
+        return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
+      }
       let payload;
       let isError = false;
       if (name === "audit_harbor") {
@@ -985,7 +1029,7 @@ function createMcpWorker(harbor) {
         const rawHeaderVersion = request.headers.get("mcp-protocol-version");
         const hasExplicitHeader = rawHeaderVersion !== null && rawHeaderVersion.trim() !== "";
         const isSupportedHeader = hasExplicitHeader && SUPPORTED_PROTOCOL_VERSIONS.includes(rawHeaderVersion.trim());
-        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : DEFAULT_PROTOCOL_VERSION;
+        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : LEGACY_PROTOCOL_VERSION;
         const mcpHeaders = { "mcp-protocol-version": protocolVersion };
         if (request.method === "OPTIONS") {
           return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: "POST, OPTIONS", ...mcpHeaders } }));
@@ -1005,7 +1049,7 @@ function createMcpWorker(harbor) {
               mcpHeaders
             );
           }
-          return handleMcp(rpc, protocolVersion);
+          return handleMcp(rpc, protocolVersion, hasExplicitHeader);
         }
         return jsonResponse2({ error: "Method not allowed; use POST /mcp or GET /api/mcp" }, 405, { allow: "POST, OPTIONS", ...mcpHeaders });
       }

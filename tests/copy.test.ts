@@ -136,7 +136,18 @@ test("tightenCopy and auditCopy keep URLs verbatim and preserve opener numbers",
   assert.equal(commaQualifier.tightened, "We deliver in 24 hours.");
 
   const commaQualifierNum = tightenCopy("In today's fast-paced market of 500, we help founders.", "section");
-  assert.equal(commaQualifierNum.tightened, "We help founders.");
+  assert.ok(commaQualifierNum.tightened.includes("500"));
+  assert.deepEqual(commaQualifierNum.preservedNumbers, ["500"]);
+
+  const nonCommaPrep = tightenCopy("In today's fast-paced world for founders we build tools.", "section");
+  assert.equal(nonCommaPrep.tightened, "For founders we build tools.");
+
+  const unlistedMultiSubject = tightenCopy("In today's fast-paced tech business builders plan, build, and ship.", "section");
+  assert.equal(unlistedMultiSubject.tightened, "Tech business builders plan, build, and ship.");
+
+  const yearPreserved = tightenCopy("In today's fast-paced 2026 grant cycle, we help founders.", "section");
+  assert.ok(yearPreserved.tightened.includes("2026"));
+  assert.deepEqual(yearPreserved.preservedNumbers, ["2026"]);
 });
 
 test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids double-decoding &amp;", () => {
@@ -158,9 +169,20 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   assert.equal(encodedLiteral.passed, true);
 
   const buttonAndSubhead = auditHtmlCopy(
-    '<h1>Find mentors</h1><p>Explore <a href="/about">Colorado startup mentor hubs across the state</a>.</p><button>Show all mentors in my Colorado startup region</button><h3>Unlock</h3><a class="btn" href="/apply">Go</a>',
+    '<h1>Find mentors</h1><p>Explore <a href="/about" data-role="button">Colorado startup mentor hubs across the state</a>.</p><button>Show all mentors in my Colorado startup region</button><h3>Unlock</h3><a class=btn href="/apply">See all mentors near you</a>',
   );
   assert.equal(buttonAndSubhead.passed, false);
   assert.ok(buttonAndSubhead.issues.some((i) => i.rule === "role-word-budget"));
   assert.ok(buttonAndSubhead.issues.some((i) => i.rule === "ai-tell"));
+
+  const dataAttrNotCta = auditHtmlCopy('<a href="/go" data-class="btn">Browse all 115 Colorado startups now</a>');
+  assert.equal(dataAttrNotCta.issues.some((i) => i.rule === "role-word-budget"), false);
+
+  const leftoverDiv = auditHtmlCopy("<h3>Find mentors</h3><div>Unlock grant funding.</div>");
+  assert.equal(leftoverDiv.passed, false);
+  assert.ok(leftoverDiv.issues.some((i) => i.rule === "ai-tell"));
+
+  const nestedCta = auditHtmlCopy('<p>Ready? <a class="btn" href="/apply">Apply now</a></p>');
+  assert.equal(nestedCta.passed, true);
+  assert.equal(nestedCta.words, 3);
 });

@@ -13,8 +13,9 @@ import {
 import type { CopyBrief, CopyBriefInput, CopyRole, CopyTightenResult } from "./types.ts";
 
 const THROAT_CLEARERS: readonly RegExp[] = [
-  /^\s*in today's fast-paced(?:\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)|(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z0-9-]+){1,3}\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene))(?:\s+(?:of|for|in)(?:\s+[a-z0-9-]+){1,3})?(?:,\s+|\s+)/i,
-  /^\s*in today's fast-paced(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z0-9-]+){1,4},\s+/i,
+  /^\s*in today's fast-paced(?:\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)|(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,3}\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene))(?:\s+(?:of|for|in)(?:\s+[a-z-]+){1,3})?,\s+/i,
+  /^\s*in today's fast-paced(?:\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)|(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,3}\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene))\s+/i,
+  /^\s*in today's fast-paced(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,2},\s+/i,
   /^\s*in today's fast-paced\s+/i,
   /^\s*welcome to our\s+/i,
   /^\s*it(?:'s| is) worth noting that\s+/i,
@@ -50,7 +51,7 @@ function preserveCase(source: string, replacement: string): string {
 /** Tightens draft copy by removing dashes, throat-clearing openers, and filler phrases while keeping facts and URLs intact. */
 export function tightenCopy(text: string, role: CopyRole = "section"): CopyTightenResult {
   const beforeAudit = auditCopy(text, role);
-  const preservedNumbers = extractNumericTokens(text);
+  const inputNumbers = extractNumericTokens(text);
   const changes: string[] = [];
 
   const { masked, restore } = maskUrls(text.trim());
@@ -96,6 +97,8 @@ export function tightenCopy(text: string, role: CopyRole = "section"): CopyTight
       .replace(/\s+([,.;!?])/g, "$1"),
   ).trim();
 
+  const afterNumberSet = new Set(extractNumericTokens(current));
+  const preservedNumbers = inputNumbers.filter((n) => afterNumberSet.has(n));
   const afterAudit = auditCopy(current, role);
   return {
     original: text,

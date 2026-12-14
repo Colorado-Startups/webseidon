@@ -283,55 +283,66 @@ function stripNonVisibleHtml(html: string): string {
   );
 }
 
-function extractTagTexts(cleanedHtml: string, tag: string): string[] {
-  const rx = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "gi");
-  const out: string[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = rx.exec(cleanedHtml)) !== null) {
-    const inner = decodeBasicEntities(match[1].replace(/<[^>]+>/g, " "))
-      .replace(/\s+/g, " ")
-      .trim();
-    if (inner) out.push(inner);
-  }
-  return out;
+const CTA_ATTR_RX =
+  /(?:^|\s)(?:class\s*=\s*(?:"[^"]*\b(?:cta|btn|button)\b[^"]*"|'[^']*\b(?:cta|btn|button)\b[^']*'|\b(?:cta|btn|button)\b)|role\s*=\s*(?:"button"|'button'|\bbutton\b))/i;
+
+function cleanInnerHtml(rawInner: string): string {
+  return decodeBasicEntities(rawInner.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function extractCtaAnchorTexts(cleanedHtml: string): string[] {
-  const rx = /<a\b[^>]*\b(?:class\s*=\s*["'][^"']*\b(?:cta|btn|button)\b[^"']*["']|role\s*=\s*["']button["'])[^>]*>([\s\S]*?)<\/a>/gi;
-  const out: string[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = rx.exec(cleanedHtml)) !== null) {
-    const inner = decodeBasicEntities(match[1].replace(/<[^>]+>/g, " "))
-      .replace(/\s+/g, " ")
-      .trim();
-    if (inner) out.push(inner);
-  }
-  return out;
+function consumeElements(
+  html: string,
+  rx: RegExp,
+  role: CopyRole,
+  blocks: Array<{ readonly role: CopyRole; readonly text: string }>,
+  filter?: (attrs: string) => boolean,
+): string {
+  return html.replace(rx, (full, attrs: string, inner: string) => {
+    if (filter && !filter(attrs)) return full;
+    const text = cleanInnerHtml(inner);
+    if (text) blocks.push({ role, text });
+    return " ";
+  });
 }
 
-/** Audits visible rendered HTML blocks (headings, paragraphs, lists, captions, and CTAs). */
+/** Audits visible rendered HTML blocks (headings, paragraphs, lists, captions, CTAs, and leftover copy). */
 export function auditHtmlCopy(html: string): CopyAuditReport {
-  const cleaned = stripNonVisibleHtml(html);
-  const issues: CopyAuditIssue[] = [];
+  let remaining = stripNonVisibleHtml(html);
+  const blocks: Array<{ readonly role: CopyRole; readonly text: string }> = [];
 
-  const blocks: Array<{ readonly role: CopyRole; readonly text: string }> = [
-    ...extractTagTexts(cleaned, "h1").map((text) => ({ role: "hero" as const, text })),
-    ...["h2", "h3", "h4", "h5", "h6"].flatMap((tag) =>
-      extractTagTexts(cleaned, tag).map((text) => ({ role: "subhead" as const, text })),
-    ),
-    ...extractTagTexts(cleaned, "p").map((text) => ({ role: "section" as const, text })),
-    ...extractTagTexts(cleaned, "li").map((text) => ({ role: "card" as const, text })),
-    ...extractTagTexts(cleaned, "figcaption").map((text) => ({ role: "caption" as const, text })),
-    ...extractTagTexts(cleaned, "button").map((text) => ({ role: "cta" as const, text })),
-    ...extractCtaAnchorTexts(cleaned).map((text) => ({ role: "cta" as const, text })),
+  remaining = consumeElements(remaining, /<a\b([^>]*)>([\s\S]*?)<\/a>/gi, "cta", blocks, (attrs) =>
+    CTA_ATTR_RX.test(attrs),
+  );
+  remaining = consumeElements(remaining, /<button\b([^>]*)>([\s\S]*?)<\/button>/gi, "cta", blocks);
+
+  const tagRoles: ReadonlyArray<readonly [string, CopyRole]> = [
+    ["h1", "hero"],
+    ["h2", "subhead"],
+    ["h3", "subhead"],
+    ["h4", "subhead"],
+    ["h5", "subhead"],
+    ["h6", "subhead"],
+    ["p", "section"],
+    ["li", "card"],
+    ["figcaption", "caption"],
   ];
+  for (const [tag, role] of tagRoles) {
+    const rx = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}>`, "gi");
+    remaining = consumeElements(remaining, rx, role, blocks);
+  }
+
+  const leftoverText = cleanInnerHtml(remaining);
+  if (leftoverText) {
+    blocks.push({ role: "section", text: leftoverText });
+  }
 
   if (blocks.length === 0) {
-    const fallbackText = decodeBasicEntities(cleaned.replace(/<[^>]+>/g, " "))
-      .replace(/\s+/g, " ")
-      .trim();
-    return auditCopy(fallbackText, "section");
+    return auditCopy("", "section");
   }
+
+  const issues: CopyAuditIssue[] = [];
 
   let totalWords = 0;
   let totalChars = 0;

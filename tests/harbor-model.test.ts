@@ -18,8 +18,10 @@ import {
   buildSetupBundle,
   evaluateHarbor,
   exportHarborSnapshot,
+  lookupClientId,
   normalizeState,
   parseHarborSnapshot,
+  resolveClientId,
   sanitizeWorkersUrl,
   toggleBossAudit,
   toggleVoyageNode,
@@ -92,6 +94,7 @@ test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty c
   assert.equal(nullCoerce.state.telemetry.initialJsGzipBytes, undefined);
   assert.equal(nullCoerce.state.telemetry.lighthouseScore, undefined);
   assert.equal(sanitizeWorkersUrl('bad-url', 'Bad Site!'), 'https://bad-site.workers.dev');
+  assert.equal(sanitizeWorkersUrl('https://storefront.example.cn'), 'https://storefront.example.cn');
   assert.equal(normalizeState({ siteName: false as unknown as string }).siteName, 'my-startup-site');
   assert.equal(normalizeState({ siteName: 0 as unknown as string }).workersUrl, 'https://my-startup-site.workers.dev');
   const auto = evaluateHarbor({
@@ -161,6 +164,13 @@ test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md
   const grok = buildMcpSnippet('https://demo.workers.dev', 'grok');
   assert.equal(grok.configPath, '.cursor/mcp.json');
   assert.equal(buildMcpSnippet('https://demo.workers.dev', 'cursor').configPath, '.cursor/mcp.json');
+  const grokBuild = buildMcpSnippet('https://demo.workers.dev', 'grok-build');
+  assert.equal(grokBuild.format, 'toml');
+  assert.equal(grokBuild.configPath, '.grok/config.toml');
+  assert.match(grokBuild.configText, /\[mcp_servers\.webseidon\]/);
+  assert.equal(resolveClientId('copilot'), 'vscode');
+  assert.equal(lookupClientId('ollama'), null);
+  assert.equal(lookupClientId('windsurf'), null);
 
   const devin = buildMcpSnippet('https://demo.workers.dev', 'devin');
   assert.equal(devin.configPath, '.devin/mcp_config.json');

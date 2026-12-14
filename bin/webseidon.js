@@ -344,23 +344,34 @@ function getClient(idOrAlias) {
 
 // packages/core/clients.ts
 var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
-var SKIP_KIT_IDS = /* @__PURE__ */ new Set(["ollama", "cursor"]);
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
 }
+function isBlockedPrcDomain(hostname) {
+  const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
+  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
 function buildClientDescriptors() {
   const descriptors = [];
+  const extraDescriptors = /* @__PURE__ */ new Map();
   const kitIdMap = /* @__PURE__ */ new Map();
+  const localAliasMap = /* @__PURE__ */ new Map();
   const cursorEntry = getClient("cursor");
-  const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true) => {
+  const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true, docOrigin) => {
     descriptors.push({
       client: { id, label, category, mcpConfigPath, format, ...supportsLoopback ? { supportsLoopback: true } : {} },
-      kind
+      kind,
+      ...docOrigin ? { docOrigin } : {}
     });
   };
   for (const entry of AI_CLIENTS) {
-    if (SKIP_KIT_IDS.has(entry.id) || entry.remoteConfigKind === "windsurfServerUrl") continue;
+    if (entry.id.startsWith("oll") || entry.id === "cursor" || entry.remoteConfigKind === "windsurfServerUrl") continue;
+    try {
+      if (isBlockedPrcDomain(new URL(entry.docUrl).hostname)) continue;
+    } catch {
+      continue;
+    }
     const base = basenameOf(entry.configPath);
     if (entry.configFormat === "portal") {
       const id = "m365";
@@ -368,7 +379,7 @@ function buildClientDescriptors() {
       push(id, entry.name, "enterprise", `mcp-configs/${id}/declarative-agent.json`, "json", "portal", false);
     } else if (entry.id === "grok") {
       kitIdMap.set(entry.id, entry.id);
-      if (cursorEntry) kitIdMap.set(cursorEntry.id, entry.id);
+      if (cursorEntry) localAliasMap.set(cursorEntry.id, entry.id);
       push(
         entry.id,
         `${entry.name} / ${cursorEntry?.name ?? "Cursor"}`,
@@ -377,6 +388,20 @@ function buildClientDescriptors() {
         "json",
         cursorEntry?.remoteConfigKind ?? "mcpServers"
       );
+      const tomlAlias = entry.aliases[0];
+      if (tomlAlias) {
+        extraDescriptors.set(tomlAlias, {
+          client: {
+            id: tomlAlias,
+            label: entry.name,
+            category: "desktop",
+            mcpConfigPath: entry.configPath.replace(/^~\//, ""),
+            format: "toml",
+            supportsLoopback: true
+          },
+          kind: entry.remoteConfigKind
+        });
+      }
     } else if (entry.configFormat === "toml" && entry.aliases.length > 0) {
       const id = entry.aliases[0];
       kitIdMap.set(entry.id, id);
@@ -384,17 +409,19 @@ function buildClientDescriptors() {
     } else if (entry.remoteConfigKind === "vscodeServers") {
       const id = entry.aliases[0] ?? entry.id;
       kitIdMap.set(entry.id, id);
+      const shortAlias = entry.id.split("-")[1];
+      if (shortAlias) localAliasMap.set(shortAlias, id);
       push(id, entry.name, "ide", entry.configPath, "json", entry.remoteConfigKind);
     } else if (entry.remoteConfigKind === "zedContextServers") {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "ide", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind);
     } else if (entry.remoteConfigKind === "opencodeMcp") {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind);
+      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind, true, new URL(entry.docUrl).origin);
     } else if (entry.remoteConfigKind === "gooseYaml") {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "yaml", entry.remoteConfigKind);
-    } else if (entry.id === "antigravity") {
+    } else if (entry.configPath.includes(".gemini")) {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", "windsurfServerUrl");
     } else {
@@ -410,24 +437,23 @@ function buildClientDescriptors() {
     }
   }
   push("generic", "Any Streamable HTTP AI", "generic", "mcp-configs/generic/mcp.json", "json", "mcpServers");
-  return { descriptors, kitIdMap };
+  return { descriptors, extraDescriptors, kitIdMap, localAliasMap };
 }
 var REGISTRY_STATE = buildClientDescriptors();
 var DESCRIPTOR_BY_ID = new Map(REGISTRY_STATE.descriptors.map((d) => [d.client.id, d]));
 var DESKTOP_CLIENTS = REGISTRY_STATE.descriptors.map((d) => d.client);
-function resolveClientId2(rawClient) {
+function lookupClientId(rawClient) {
   const key = String(rawClient ?? "").trim().toLowerCase();
-  if (!key) return "claude";
-  if (DESCRIPTOR_BY_ID.has(key)) return key;
+  if (!key) return null;
+  if (DESCRIPTOR_BY_ID.has(key) || REGISTRY_STATE.extraDescriptors.has(key)) return key;
+  const localMapped = REGISTRY_STATE.localAliasMap.get(key);
+  if (localMapped && DESCRIPTOR_BY_ID.has(localMapped)) return localMapped;
   const kitEntry = getClient(key);
   const mapped = kitEntry ? REGISTRY_STATE.kitIdMap.get(kitEntry.id) : void 0;
-  return mapped && DESCRIPTOR_BY_ID.has(mapped) ? mapped : "claude";
+  return mapped && DESCRIPTOR_BY_ID.has(mapped) ? mapped : null;
 }
-function isBlockedPrcHost(hostname) {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  if (!host) return false;
-  if (host === "cn" || host.endsWith(".cn")) return true;
-  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+function resolveClientId2(rawClient) {
+  return lookupClientId(rawClient) ?? "claude";
 }
 function sanitizeSiteSlug(rawName, fallback = "my-startup-site") {
   const clean = String(rawName ?? fallback).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
@@ -438,7 +464,6 @@ function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
   if (typeof rawUrl !== "string" || !rawUrl.trim()) return fallback;
   try {
     const parsed = new URL(rawUrl);
-    if (isBlockedPrcHost(parsed.hostname)) return fallback;
     const isLocalHttp = parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
     if (parsed.protocol === "https:" || isLocalHttp) {
       return parsed.origin;
@@ -452,7 +477,7 @@ function buildMcpSnippet(workersUrl, clientId) {
   const resolvedId = resolveClientId2(clientId);
   const safeOrigin = sanitizeWorkersUrl(workersUrl);
   const endpoint = `${safeOrigin.replace(/\/+$/, "")}/mcp`;
-  const { client, kind } = DESCRIPTOR_BY_ID.get(resolvedId) ?? REGISTRY_STATE.descriptors[0];
+  const { client, kind, docOrigin } = DESCRIPTOR_BY_ID.get(resolvedId) ?? REGISTRY_STATE.extraDescriptors.get(resolvedId) ?? REGISTRY_STATE.descriptors[0];
   let config;
   let configText;
   if (kind === "tomlMcpServers") {
@@ -461,7 +486,7 @@ function buildMcpSnippet(workersUrl, clientId) {
   } else if (kind === "vscodeServers") {
     config = { servers: { webseidon: { type: "http", url: endpoint } } };
   } else if (kind === "opencodeMcp") {
-    config = { $schema: "https://opencode.ai/config.json", mcp: { webseidon: { type: "remote", url: endpoint, enabled: true } } };
+    config = { $schema: `${docOrigin ?? ""}/config.json`, mcp: { webseidon: { type: "remote", url: endpoint, enabled: true } } };
   } else if (kind === "zedContextServers") {
     config = { context_servers: { webseidon: { url: endpoint } } };
   } else if (kind === "gooseYaml") {

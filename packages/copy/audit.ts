@@ -277,12 +277,12 @@ function decodeBasicEntities(value: string): string {
 }
 
 function stripNonVisibleHtml(html: string): string {
-  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body\s*>/i.exec(html);
-  const scope = bodyMatch ? bodyMatch[1] : html;
-  return scope.replace(
+  const stripped = html.replace(
     /<!--[\s\S]*?-->|<(head|title|script|style|noscript|template|code|pre|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
     " ",
   );
+  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body\s*>/i.exec(stripped);
+  return bodyMatch ? bodyMatch[1] : stripped;
 }
 
 const CTA_ATTR_RX =
@@ -353,7 +353,7 @@ export function auditHtmlCopy(html: string): CopyAuditReport {
   remaining = consumeElements(remaining, /<button\b([^>]*)>([\s\S]*?)<\/button>/gi, "cta", blocks);
 
   const leftoverChunks = remaining
-    .split(/<\/?(?:div|section|article|aside|header|footer|nav|main|label|span|td|th|dt|dd|option|br|hr)\b[^>]*>/gi)
+    .split(/<\/?(?:div|section|article|aside|header|footer|nav|main|label|td|th|dt|dd|option|br|hr)\b[^>]*>/gi)
     .map((chunk) => cleanInnerHtml(chunk))
     .filter(Boolean);
   for (const text of leftoverChunks) {

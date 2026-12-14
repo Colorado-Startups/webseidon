@@ -215,4 +215,14 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
     Array.from({ length: 12 }, (_, i) => `<label>Metric ${i + 1} Status</label>`).join(""),
   );
   assert.equal(separateLabels.passed, true);
+
+  const inlineSpanAiTell = auditHtmlCopy("<div>Discover <span>how</span> to apply today.</div>");
+  assert.equal(inlineSpanAiTell.passed, false);
+  assert.ok(inlineSpanAiTell.issues.some((i) => i.rule === "ai-tell"));
+
+  const scriptBodyBait = auditHtmlCopy(
+    '<html><head><script>const x = "<body>clean</body>";</script></head><body><h1>Unlock growth</h1></body></html>',
+  );
+  assert.equal(scriptBodyBait.passed, false);
+  assert.ok(scriptBodyBait.issues.some((i) => i.rule === "ai-tell"));
 });

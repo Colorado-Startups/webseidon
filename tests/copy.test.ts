@@ -87,3 +87,35 @@ test("buildCopyBrief produces a visual-first structured brief with role budgets 
   assert.ok(brief.template.includes("Colorado Mentors:"));
   assert.ok(brief.rules.some((r) => r.includes("zero em dashes")));
 });
+
+test("tightenCopy and auditCopy keep URLs verbatim and preserve opener numbers", () => {
+  const cleanUrlText = "Read https://coloradostartups.org/unlock-credits/ and https://example.com/elevate.";
+  assert.equal(auditCopy(cleanUrlText, "section").issues.some((i) => i.rule === "ai-tell"), false);
+
+  const urlDraft =
+    "Welcome to our https://coloradostartups.org/unlock-credits/ guide and https://example.com/elevate-docs/.";
+  const urlAudit = auditCopy(urlDraft, "section");
+  assert.ok(urlAudit.issues.every((i) => i.match?.toLowerCase() === "welcome to our"));
+
+  const tightened = tightenCopy(urlDraft, "section");
+  assert.ok(tightened.tightened.startsWith("https://coloradostartups.org/unlock-credits/"));
+  assert.ok(tightened.tightened.includes("https://example.com/elevate-docs/"));
+
+  const yearDraft = "In today's fast-paced market, 2026 cohorts track 14 startups.";
+  const yearRes = tightenCopy(yearDraft, "section");
+  assert.ok(yearRes.tightened.includes("2026"));
+  assert.ok(yearRes.tightened.includes("14"));
+});
+
+test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids double-decoding &amp;", () => {
+  const dashEntity = auditHtmlCopy("<p>Hello &mdash; world</p>");
+  assert.equal(dashEntity.passed, false);
+  assert.ok(dashEntity.issues.some((i) => i.rule === "em-dash"));
+
+  const commentedOut = auditHtmlCopy("<!-- <p>leverage synergy</p> --><p>Clean human copy for founders.</p>");
+  assert.equal(commentedOut.passed, true);
+  assert.equal(commentedOut.humanScore, 100);
+
+  const encodedLiteral = auditHtmlCopy("<p>Use &amp;lt;div&amp;gt; tags carefully in HTML demos.</p>");
+  assert.equal(encodedLiteral.passed, true);
+});

@@ -71,8 +71,29 @@ const SPACED_EN_DASH_RE = / \u2013 /;
 const PASSIVE_CHAIN_RE = /\b(?:is|are|was|were|be|been|being)\s+[a-z]+ed\s+by\b/gi;
 const RULE_OF_THREE_LIST_RE = /\b([a-z]{3,}),\s+([a-z]{3,}),\s+and\s+([a-z]{3,})\b/gi;
 
-function escapeRegex(literal: string): string {
+export function escapeRegex(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function maskUrls(text: string): { masked: string; restore: (input: string) => string } {
+  const urls: string[] = [];
+  const masked = text.replace(/https?:\/\/[^\s<>"')]+/gi, (url) => {
+    const token = `__WS_URL_${urls.length}__`;
+    urls.push(url);
+    return token;
+  });
+  return {
+    masked,
+    restore: (input: string) => input.replace(/__WS_URL_(\d+)__/g, (_m, idx) => urls[Number(idx)] ?? ""),
+  };
+}
+
+function scoreAuditIssues(issues: readonly CopyAuditIssue[]): number {
+  let penalty = 0;
+  for (const issue of issues) {
+    penalty += issue.severity === "error" ? 18 : 6;
+  }
+  return Math.max(0, Math.min(100, 100 - penalty));
 }
 
 function splitWords(text: string): string[] {
@@ -139,9 +160,11 @@ export function auditCopy(text: string, role: CopyRole = "section"): CopyAuditRe
     });
   }
 
+  const { masked } = maskUrls(normalized);
+
   const seenTells = new Set<string>();
   for (const tell of AI_TELL_PHRASES) {
-    const hit = findWholePhrase(normalized, tell);
+    const hit = findWholePhrase(masked, tell);
     if (hit && !seenTells.has(tell)) {
       seenTells.add(tell);
       issues.push({
@@ -154,7 +177,7 @@ export function auditCopy(text: string, role: CopyRole = "section"): CopyAuditRe
   }
 
   for (const item of WORDY_PHRASES) {
-    const hit = findWholePhrase(normalized, item.phrase);
+    const hit = findWholePhrase(masked, item.phrase);
     if (hit) {
       issues.push({
         rule: "wordy-phrase",
@@ -215,11 +238,7 @@ export function auditCopy(text: string, role: CopyRole = "section"): CopyAuditRe
     });
   }
 
-  let penalty = 0;
-  for (const issue of issues) {
-    penalty += issue.severity === "error" ? 18 : 6;
-  }
-  const humanScore = Math.max(0, Math.min(100, 100 - penalty));
+  const humanScore = scoreAuditIssues(issues);
   const hasErrors = issues.some((i) => i.severity === "error");
 
   return {
@@ -237,18 +256,31 @@ export function auditCopy(text: string, role: CopyRole = "section"): CopyAuditRe
 
 function decodeBasicEntities(value: string): string {
   return value
-    .replaceAll("&amp;", "&")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
     .replaceAll("&#39;", "'")
-    .replaceAll("&nbsp;", " ");
+    .replace(/&#x0*27;/gi, "'")
+    .replaceAll("&rsquo;", "'")
+    .replaceAll("&lsquo;", "'")
+    .replaceAll("&nbsp;", " ")
+    .replaceAll("&mdash;", "\u2014")
+    .replace(/&#0*8212;/g, "\u2014")
+    .replace(/&#x0*2014;/gi, "\u2014")
+    .replaceAll("&ndash;", "\u2013")
+    .replace(/&#0*8211;/g, "\u2013")
+    .replace(/&#x0*2013;/gi, "\u2013")
+    .replaceAll("&amp;", "&");
 }
 
 function stripNonVisibleHtml(html: string): string {
   return html
+    .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<template\b[\s\S]*?<\/template>/gi, " ")
     .replace(/<code\b[\s\S]*?<\/code>/gi, " ")
     .replace(/<pre\b[\s\S]*?<\/pre>/gi, " ")
     .replace(/<svg\b[\s\S]*?<\/svg>/gi, " ");
@@ -267,7 +299,7 @@ function extractTagTexts(cleanedHtml: string, tag: string): string[] {
   return out;
 }
 
-/** Audits visible rendered HTML blocks (headings, paragraphs, list items, buttons/links). */
+/** Audits visible rendered HTML blocks (headings, paragraphs, list items, and captions). */
 export function auditHtmlCopy(html: string): CopyAuditReport {
   const cleaned = stripNonVisibleHtml(html);
   const issues: CopyAuditIssue[] = [];
@@ -315,12 +347,8 @@ export function auditHtmlCopy(html: string): CopyAuditReport {
     }
   }
 
-  const avgSentenceWords = totalSentences > 0 ? Number((weightedSentenceSum / totalSentences).toFixed(1)) : 0;
-  let penalty = 0;
-  for (const issue of dedupedIssues) {
-    penalty += issue.severity === "error" ? 18 : 6;
-  }
-  const humanScore = Math.max(0, Math.min(100, 100 - penalty));
+  const avgSentenceWords = totalSentences > 0 ? Number((totalWords / totalSentences).toFixed(1)) : 0;
+  const humanScore = scoreAuditIssues(dedupedIssues);
 
   return {
     role: "section",

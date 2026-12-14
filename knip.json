@@ -4,6 +4,7 @@
     "packages/core/index.ts",
     "packages/core/sync-targets.ts",
     "packages/map/index.ts",
+    "packages/copy/index.ts",
     "packages/cli/index.ts",
     "packages/mcp-worker/index.ts",
     "tools/package-directories.ts",

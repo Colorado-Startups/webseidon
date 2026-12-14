@@ -15,7 +15,7 @@ flowchart TD
 
 | Repository | Visibility | Role |
 |---|---|---|
-| [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) | Public (`Apache-2.0`) | `10` skills, `23` evals, `packages/{core,mcp-worker,cli}`, `apps/desktop-linux`, Astro 7 starter, `/mcp` Worker, 3D Web Studio, Playwright fixtures, Bastion Process maps (`pack.json`, `maps/`), and telemetry |
+| [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) | Public (`Apache-2.0`) | `11` skills, `23` evals, `packages/{core,mcp-worker,cli}`, `apps/desktop-linux`, Astro 7 starter, `/mcp` Worker, 3D Web Studio, Playwright fixtures, Bastion Process maps (`pack.json`, `maps/`), and telemetry |
 | `Colorado-Startups/webseidon-pro` | Private | Tauri 2 store app (`org.coloradostartups.webseidonapp`) for `$99` Mac App Store & Microsoft Store |
 | [`Colorado-Startups/brand`](https://github.com/Colorado-Startups/brand) | Public | Canonical tokens, `#001970` navy floor, social card, and character registry |
 | [`Colorado-Startups/website`](https://github.com/Colorado-Startups/website) | Public | Storefront `/webseidon-app/` (`noindex`) and Process consumer via `quality/config.json` |

@@ -195,6 +195,7 @@ function buildLlmsTxt(harbor: typeof HarborModule, origin: string, full: boolean
   return `${lines.join('\n')}\n`;
 }
 
+export const HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_PROTOCOL_VERSION;
 export { DEFAULT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS };
 
 export function createMcpWorker(harbor: typeof HarborModule) {
@@ -256,7 +257,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
     return null;
   }
 
-  function handleMcp(rpc: unknown, headerVersion: string, hasExplicitHeader: boolean): Response {
+  function handleMcp(rpc: unknown, headerVersion: string, hasSupportedHeader: boolean): Response {
     const id = isPlainObject(rpc) ? (rpc.id ?? null) : null;
     const defaultHeaders = { 'mcp-protocol-version': headerVersion };
 
@@ -266,7 +267,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
     if (rpc.method === 'initialize') {
       const reqVersion = isPlainObject(rpc.params) ? rpc.params.protocolVersion : undefined;
       const negotiated = negotiateProtocolVersion(
-        typeof reqVersion === 'string' ? reqVersion : hasExplicitHeader ? headerVersion : DEFAULT_PROTOCOL_VERSION,
+        typeof reqVersion === 'string' ? reqVersion : hasSupportedHeader ? headerVersion : DEFAULT_PROTOCOL_VERSION,
       );
       return jsonResponse(
         {
@@ -427,7 +428,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
         const hasExplicitHeader = rawHeaderVersion !== null && rawHeaderVersion.trim() !== '';
         const isSupportedHeader =
           hasExplicitHeader && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(rawHeaderVersion.trim());
-        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : LEGACY_PROTOCOL_VERSION;
+        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : HEADERLESS_FALLBACK_VERSION;
         const mcpHeaders = { 'mcp-protocol-version': protocolVersion };
         if (request.method === 'OPTIONS') {
           return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: 'POST, OPTIONS', ...mcpHeaders } }));
@@ -447,7 +448,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
               mcpHeaders,
             );
           }
-          return handleMcp(rpc, protocolVersion, hasExplicitHeader);
+          return handleMcp(rpc, protocolVersion, isSupportedHeader);
         }
         return jsonResponse({ error: 'Method not allowed; use POST /mcp or GET /api/mcp' }, 405, { allow: 'POST, OPTIONS', ...mcpHeaders });
       }

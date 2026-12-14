@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { DESKTOP_CLIENTS } from '../packages/core/clients.ts';
-import { DEFAULT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION } from '../packages/mcp-worker/handler.ts';
+import { DEFAULT_PROTOCOL_VERSION, HEADERLESS_FALLBACK_VERSION } from '../packages/mcp-worker/handler.ts';
 import { buildDirectoryPackage, buildOpenAiPluginBundle } from '../tools/package-directories.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -49,6 +49,17 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   assert.equal(headerlessInit.headers.get('mcp-protocol-version'), DEFAULT_PROTOCOL_VERSION);
   assert.equal((await headerlessInit.json()).result.protocolVersion, DEFAULT_PROTOCOL_VERSION);
 
+  const unsupportedHeaderInit = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      headers: { 'mcp-protocol-version': '2026-07-28' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 101, method: 'initialize', params: {} }),
+    }),
+  );
+  assert.equal(unsupportedHeaderInit.status, 200);
+  assert.equal(unsupportedHeaderInit.headers.get('mcp-protocol-version'), DEFAULT_PROTOCOL_VERSION);
+  assert.equal((await unsupportedHeaderInit.json()).result.protocolVersion, DEFAULT_PROTOCOL_VERSION);
+
   const badVerRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
       method: 'POST',
@@ -74,7 +85,8 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     new Request('https://example.org/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'ping' }) }),
   );
   assert.equal(pingRes.status, 200);
-  assert.equal(pingRes.headers.get('mcp-protocol-version'), LEGACY_PROTOCOL_VERSION);
+  assert.equal(pingRes.headers.get('mcp-protocol-version'), '2025-03-26');
+  assert.equal(HEADERLESS_FALLBACK_VERSION, '2025-03-26');
   assert.deepEqual((await pingRes.json()).result, {});
 
   const listRes = await starterWorker.fetch(
@@ -83,7 +95,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
       body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
     }),
   );
-  assert.equal(listRes.headers.get('mcp-protocol-version'), LEGACY_PROTOCOL_VERSION);
+  assert.equal(listRes.headers.get('mcp-protocol-version'), '2025-03-26');
   const listJson = await listRes.json();
   const auditClientDesc = listJson.result.tools[0].inputSchema.properties.client.description as string;
   for (const c of DESKTOP_CLIENTS) {

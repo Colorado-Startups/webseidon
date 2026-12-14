@@ -1,20 +1,20 @@
 # Webseidon spec
 
-Webseidon (`Colorado-Startups/webseidon`) ships an Apache-2.0 Astro starter, Remote Streamable HTTP `/mcp` Worker, 5-Node Harbor setup game, 11 portable agent skills, copyable starters, Playwright gates, and 4 Bastion Process maps.
+Webseidon (`Colorado-Startups/webseidon`) ships an Apache-2.0 Astro starter, Remote Streamable HTTP `/mcp` Worker, 5-Node Harbor setup game, 12 portable agent skills, copyable starters, Playwright gates, and 4 Bastion Process maps.
 
 | Row | Spec |
 |---|---|
 | Purpose | Package website engineering rules, Astro + `/mcp` starter, Harbor game, and Quality/Process packs (`README.md`) |
 | Inputs | Built site pages, `starter/`, `templates/*/config.json`, `templates/hooks/guards.json`, `maps/*.json`, `tools/export_rules.json` |
 | Outputs | Installable plugin `webseidon@webseidon`, CLI `tools/install.ts`, Astro + `/mcp` Worker starter, `pack.json` + 4 Process maps |
-| Interfaces | Eleven skills (`plugin/skills/`), 23 eval specs (`plugin/evals/`), 4 Playwright specs, `guards.mts`, and `tools/*.ts` |
+| Interfaces | Twelve skills (`plugin/skills/`), 23 eval specs (`plugin/evals/`), 4 Playwright specs, `guards.mts`, and `tools/*.ts` |
 | Verification | Run `npm test`, `node tools/check_dashes.ts`, `node tools/check_plugin.ts`, `node tools/voice_lint.ts`, `node templates/hooks/guards.mts --self-test`, `node tools/export_public.ts --self-test`, and `node tests/engine.ts` |
 | Fixture CI | Standard CI verifies `templates/tests/*.spec.ts` pass against `tests/fixture/good` and fail against `tests/fixture/bad` via `check-bad.mjs` |
 | Companion Desktop App | Private `Colorado-Startups/webseidon-pro` packages the Tauri 2 `$99` Mac App Store & Microsoft Store launcher (`coloradostartups.org/webseidon-app/`) |
 
 ```mermaid
 flowchart LR
-  PL["plugin/skills (11)"] --> CL["Agent in site repo"]
+  PL["plugin/skills (12)"] --> CL["Agent in site repo"]
   TP["templates/ + starter/"] -->|install or copy| SR["site repo"]
   CL --> SR
   MP["maps/ + pack.json"] --> QP["Quality & Process"]
@@ -28,7 +28,7 @@ flowchart LR
 | File | Defines |
 |---|---|
 | `AGENTS.md` | Build commands, DCO shipping rules, Brand Navy light-first rules, and writing constraints |
-| `plugin/skills/` | Eleven portable agent skills (`webseidon`, `craft-site`, `cloudflare-edge`, `map-builder`, `mcp-setup`, `prompt-fibo`, `prompt-ltx`, `prompt-meshy`, `prompt-voice`, `site-preview`, `stage`) |
+| `plugin/skills/` | Twelve portable agent skills (`webseidon`, `craft-site`, `human-copy`, `cloudflare-edge`, `map-builder`, `mcp-setup`, `prompt-fibo`, `prompt-ltx`, `prompt-meshy`, `prompt-voice`, `site-preview`, `stage`) |
 | `starter/` | Astro 7 + Cloudflare Free Static Assets + scoped `run_worker_first` `/mcp` Worker |
 | `templates/tests/*.spec.ts` | Start-up budget, same-origin requests, pausable motion, and word lint checks |
 | `templates/hooks/guards.mts` | Hook rule evaluator and self-test harness |

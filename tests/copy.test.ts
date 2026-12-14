@@ -128,6 +128,15 @@ test("tightenCopy and auditCopy keep URLs verbatim and preserve opener numbers",
 
   const listNoCommaEco = tightenCopy("In today's fast-paced ecosystem we plan, build, and launch.", "section");
   assert.equal(listNoCommaEco.tightened, "We plan, build, and launch.");
+
+  const commaUnlisted = tightenCopy("In today's fast-paced business, we deliver in 24 hours.", "section");
+  assert.equal(commaUnlisted.tightened, "We deliver in 24 hours.");
+
+  const commaQualifier = tightenCopy("In today's fast-paced world of online retail, we deliver in 24 hours.", "section");
+  assert.equal(commaQualifier.tightened, "We deliver in 24 hours.");
+
+  const commaQualifierNum = tightenCopy("In today's fast-paced market of 500, we help founders.", "section");
+  assert.equal(commaQualifierNum.tightened, "We help founders.");
 });
 
 test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids double-decoding &amp;", () => {
@@ -147,4 +156,11 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
 
   const encodedLiteral = auditHtmlCopy("<p>Use &amp;lt;div&amp;gt; tags carefully in HTML demos.</p>");
   assert.equal(encodedLiteral.passed, true);
+
+  const buttonAndSubhead = auditHtmlCopy(
+    '<h1>Find mentors</h1><p>Explore <a href="/about">Colorado startup mentor hubs across the state</a>.</p><button>Show all mentors in my Colorado startup region</button><h3>Unlock</h3><a class="btn" href="/apply">Go</a>',
+  );
+  assert.equal(buttonAndSubhead.passed, false);
+  assert.ok(buttonAndSubhead.issues.some((i) => i.rule === "role-word-budget"));
+  assert.ok(buttonAndSubhead.issues.some((i) => i.rule === "ai-tell"));
 });

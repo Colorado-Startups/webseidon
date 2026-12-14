@@ -296,17 +296,34 @@ function extractTagTexts(cleanedHtml: string, tag: string): string[] {
   return out;
 }
 
-/** Audits visible rendered HTML blocks (headings, paragraphs, list items, and captions). */
+function extractCtaAnchorTexts(cleanedHtml: string): string[] {
+  const rx = /<a\b[^>]*\b(?:class\s*=\s*["'][^"']*\b(?:cta|btn|button)\b[^"']*["']|role\s*=\s*["']button["'])[^>]*>([\s\S]*?)<\/a>/gi;
+  const out: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = rx.exec(cleanedHtml)) !== null) {
+    const inner = decodeBasicEntities(match[1].replace(/<[^>]+>/g, " "))
+      .replace(/\s+/g, " ")
+      .trim();
+    if (inner) out.push(inner);
+  }
+  return out;
+}
+
+/** Audits visible rendered HTML blocks (headings, paragraphs, lists, captions, and CTAs). */
 export function auditHtmlCopy(html: string): CopyAuditReport {
   const cleaned = stripNonVisibleHtml(html);
   const issues: CopyAuditIssue[] = [];
 
   const blocks: Array<{ readonly role: CopyRole; readonly text: string }> = [
     ...extractTagTexts(cleaned, "h1").map((text) => ({ role: "hero" as const, text })),
-    ...extractTagTexts(cleaned, "h2").map((text) => ({ role: "subhead" as const, text })),
+    ...["h2", "h3", "h4", "h5", "h6"].flatMap((tag) =>
+      extractTagTexts(cleaned, tag).map((text) => ({ role: "subhead" as const, text })),
+    ),
     ...extractTagTexts(cleaned, "p").map((text) => ({ role: "section" as const, text })),
     ...extractTagTexts(cleaned, "li").map((text) => ({ role: "card" as const, text })),
     ...extractTagTexts(cleaned, "figcaption").map((text) => ({ role: "caption" as const, text })),
+    ...extractTagTexts(cleaned, "button").map((text) => ({ role: "cta" as const, text })),
+    ...extractCtaAnchorTexts(cleaned).map((text) => ({ role: "cta" as const, text })),
   ];
 
   if (blocks.length === 0) {

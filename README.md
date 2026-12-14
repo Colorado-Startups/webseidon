@@ -9,7 +9,7 @@
 
 ![Webseidon Autonomous Crafting Loop](docs/webseidon-workflow.svg)
 
-Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7 static starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, and **Citadel of the Tides** 3D Harbor game. Companion desktop store app (`$99` Mac App Store & Microsoft Store) ships from private `Colorado-Startups/webseidon-pro` ([listing preview](https://coloradostartups.org/webseidon-app/)).
+Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7 static starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, and **Citadel of the Tides** 3D Harbor game. Companion desktop store app (`$99` Mac App Store & Microsoft Store): [Webseidon App](https://coloradostartups.org/webseidon-app/).
 
 ## End-to-End Architecture
 
@@ -24,12 +24,12 @@ flowchart LR
 
 ## Colorado Startups Character Stack
 
-| Character | Domain | Public Repo (Apache-2.0) | Store App (Private) | Status |
-|---|---|---|---|---|
-| **Claudius** | Core engineering helper | `Colorado-Startups/claudius` | - | Live |
-| **Linken** | LinkedIn growth engine | [`Colorado-Startups/linken`](https://github.com/Colorado-Startups/linken) | `linken-pro` | Live |
-| **Legallas** | Legal startup helper | `Colorado-Startups/legallas` | `legallas-pro` | In build |
-| **Webseidon** | Website + Edge + `/mcp` | [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) | `webseidon-pro` (`Webseidon App`) | **v2.0.0 Live** |
+| Component | Domain | Public Repo / Package (Apache-2.0) | Status |
+|---|---|---|---|
+| **Character Kit** | Shared AI registry, `/mcp` Worker, packaging | [`@colorado-startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | `^1.1.3` Live |
+| **Linken** | LinkedIn growth engine | [`Colorado-Startups/linken`](https://github.com/Colorado-Startups/linken) | Live |
+| **Legallas** | Legal startup helper | [`Colorado-Startups/legallas`](https://github.com/Colorado-Startups/legallas) | In build |
+| **Webseidon** | Website + Edge + `/mcp` | [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) | **v2.0.0 Live** |
 
 ## Live Surfaces & Directory Status
 
@@ -39,7 +39,7 @@ flowchart LR
 | **Official MCP Registry** | Live (`v2.0.0`, `active`) | [`io.github.Colorado-Startups/webseidon`](https://registry.modelcontextprotocol.io/v0/servers?search=Colorado-Startups%2Fwebseidon) |
 | **Free Linux Desktop (`v1.0.0`)** | `.AppImage`, `.deb`, `SHA256SUMS` | [`Colorado-Startups/webseidon/releases`](https://github.com/Colorado-Startups/webseidon/releases) |
 | **Claude Connectors Directory** | `Webseidon` (`In review`) | [`claude.ai/directory/manage/webseidon`](https://claude.ai/directory/manage/webseidon) |
-| **npm Scope** | `@colorado-startups` live (`bootstrap pending`) | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
+| **npm Scope** | `@colorado-startups/character-kit` (`^1.1.3`) live | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
 | **OpenAI Plugins** | Org Persona verification `In progress` | `node tools/package-directories.ts --openai-zip` |
 
 ## Harbor Progression & Boss Audits
@@ -64,11 +64,12 @@ flowchart LR
 # Or install skills via install.ts; pair /mcp across Antigravity, Claude Desktop, VS Code, Cursor, OpenCode, Zed, Goose
 node tools/install.ts --dry-run
 
-# Run unit, Harbor, starter MCP, and security gates
+# Sync generated bundles and run unit, Harbor, starter MCP, and security gates
+npm run sync:core && npm run build:studio && npm run build:bin
 npm test
 node tools/check_dashes.ts
 node tools/check_plugin.ts --self-test && node tools/check_plugin.ts
-node tests/engine.ts
+npm run test:engine
 ```
 
 ## Starters, Quality, and Governance

@@ -1,9 +1,17 @@
 /**
- * Canonical 13+ Desktop & Enterprise AI client registry and Streamable HTTP /mcp snippet builder.
- * Supports all major AI surfaces while keeping the PRC-hosted data-sovereignty guardrail.
+ * Canonical Desktop & Enterprise AI client registry and Streamable HTTP /mcp snippet builder,
+ * derived from @colorado-startups/character-kit/registry with PRC data-sovereignty policy.
  */
+import {
+  AI_CLIENTS,
+  PRC_BLOCKED_DOMAINS,
+  getClient,
+  type AiClientEntry,
+  type RemoteConfigKind,
+} from '@colorado-startups/character-kit/registry';
 
 export type ClientFormat = 'json' | 'yaml' | 'toml';
+type SnippetKind = RemoteConfigKind | 'portal';
 
 export interface DesktopClient {
   readonly id: string;
@@ -14,35 +22,123 @@ export interface DesktopClient {
   readonly supportsLoopback?: boolean;
 }
 
+export { PRC_BLOCKED_DOMAINS };
+
 export const PRC_DATA_SOVEREIGNTY_POLICY =
-  'PRC-hosted cloud AI backends remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.';
+  `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
 
-export const DESKTOP_CLIENTS: readonly DesktopClient[] = [
-  { id: 'chatgpt', label: 'ChatGPT / Codex', category: 'cloud', mcpConfigPath: '.codex/config.toml', format: 'toml' },
-  { id: 'vscode', label: 'VS Code / Copilot', category: 'ide', mcpConfigPath: '.vscode/mcp.json', format: 'json', supportsLoopback: true },
-  { id: 'claude', label: 'Claude Desktop / Code', category: 'desktop', mcpConfigPath: '.mcp.json', format: 'json', supportsLoopback: true },
-  { id: 'grok', label: 'Grok Build / Cursor', category: 'ide', mcpConfigPath: '.cursor/mcp.json', format: 'json', supportsLoopback: true },
-  { id: 'devin', label: 'Devin Desktop / CLI', category: 'desktop', mcpConfigPath: '.devin/mcp_config.json', format: 'json', supportsLoopback: true },
-  { id: 'opencode', label: 'OpenCode', category: 'desktop', mcpConfigPath: 'opencode.json', format: 'json', supportsLoopback: true },
-  { id: 'lmstudio', label: 'LM Studio', category: 'desktop', mcpConfigPath: 'mcp-configs/lmstudio/mcp.json', format: 'json', supportsLoopback: true },
-  { id: 'antigravity', label: 'Antigravity', category: 'desktop', mcpConfigPath: 'mcp-configs/antigravity/mcp_config.json', format: 'json', supportsLoopback: true },
-  { id: 'anythingllm', label: 'AnythingLLM', category: 'desktop', mcpConfigPath: 'mcp-configs/anythingllm/anythingllm_mcp_servers.json', format: 'json', supportsLoopback: true },
-  { id: 'goose', label: 'Goose Desktop', category: 'desktop', mcpConfigPath: 'mcp-configs/goose/config.yaml', format: 'yaml', supportsLoopback: true },
-  { id: 'zed', label: 'Zed Desktop', category: 'ide', mcpConfigPath: 'mcp-configs/zed/settings.json', format: 'json', supportsLoopback: true },
-  { id: 'm365', label: 'Microsoft 365 Copilot', category: 'enterprise', mcpConfigPath: 'mcp-configs/m365/declarative-agent.json', format: 'json' },
-  { id: 'generic', label: 'Any Streamable HTTP AI', category: 'generic', mcpConfigPath: 'mcp-configs/generic/mcp.json', format: 'json', supportsLoopback: true },
-];
+interface ClientDescriptor {
+  readonly client: DesktopClient;
+  readonly kind: SnippetKind;
+}
 
-const CLIENT_ALIASES: Record<string, string> = {
-  cursor: 'grok',
-  codex: 'chatgpt',
-  copilot: 'vscode',
-};
+const SKIP_KIT_IDS = new Set(['ollama', 'cursor']);
+
+function basenameOf(pathStr: string): string {
+  const idx = pathStr.lastIndexOf('/');
+  return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
+}
+
+function buildClientDescriptors(): { descriptors: ClientDescriptor[]; kitIdMap: Map<string, string> } {
+  const descriptors: ClientDescriptor[] = [];
+  const kitIdMap = new Map<string, string>();
+  const cursorEntry = getClient('cursor');
+
+  const push = (
+    id: string,
+    label: string,
+    category: DesktopClient['category'],
+    mcpConfigPath: string,
+    format: ClientFormat,
+    kind: SnippetKind,
+    supportsLoopback = true,
+  ) => {
+    descriptors.push({
+      client: { id, label, category, mcpConfigPath, format, ...(supportsLoopback ? { supportsLoopback: true } : {}) },
+      kind,
+    });
+  };
+
+  for (const entry of AI_CLIENTS) {
+    if (SKIP_KIT_IDS.has(entry.id) || entry.remoteConfigKind === 'windsurfServerUrl') continue;
+
+    const base = basenameOf(entry.configPath);
+    if (entry.configFormat === 'portal') {
+      const id = 'm365';
+      kitIdMap.set(entry.id, id);
+      push(id, entry.name, 'enterprise', `mcp-configs/${id}/declarative-agent.json`, 'json', 'portal', false);
+    } else if (entry.id === 'grok') {
+      kitIdMap.set(entry.id, entry.id);
+      if (cursorEntry) kitIdMap.set(cursorEntry.id, entry.id);
+      push(
+        entry.id,
+        `${entry.name} / ${cursorEntry?.name ?? 'Cursor'}`,
+        'ide',
+        (cursorEntry?.configPath ?? '.cursor/mcp.json').replace(/^~\//, ''),
+        'json',
+        cursorEntry?.remoteConfigKind ?? 'mcpServers',
+      );
+    } else if (entry.configFormat === 'toml' && entry.aliases.length > 0) {
+      const id = entry.aliases[0];
+      kitIdMap.set(entry.id, id);
+      push(id, entry.name, 'cloud', entry.configPath.replace(/^~\//, ''), 'toml', entry.remoteConfigKind, false);
+    } else if (entry.remoteConfigKind === 'vscodeServers') {
+      const id = entry.aliases[0] ?? entry.id;
+      kitIdMap.set(entry.id, id);
+      push(id, entry.name, 'ide', entry.configPath, 'json', entry.remoteConfigKind);
+    } else if (entry.remoteConfigKind === 'zedContextServers') {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, 'ide', `mcp-configs/${entry.id}/${base}`, 'json', entry.remoteConfigKind);
+    } else if (entry.remoteConfigKind === 'opencodeMcp') {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, 'desktop', base, 'json', entry.remoteConfigKind);
+    } else if (entry.remoteConfigKind === 'gooseYaml') {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'yaml', entry.remoteConfigKind);
+    } else if (entry.id === 'antigravity') {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'json', 'windsurfServerUrl');
+    } else {
+      kitIdMap.set(entry.id, entry.id);
+      const mcpConfigPath = !entry.configPath.startsWith('~') && !entry.configPath.startsWith('.')
+        ? '.mcp.json'
+        : entry.configPath.startsWith('~/.config/')
+          ? entry.configPath.replace(/^~\/\.config\//, '.')
+          : `mcp-configs/${entry.id}/${base}`;
+      const primaryLabel = entry.aliases.length === 1 ? entry.name.split('/')[0].trim() : entry.name;
+      push(entry.id, primaryLabel, 'desktop', mcpConfigPath, 'json', entry.remoteConfigKind);
+
+      if (entry.aliases.length === 1 && entry.remoteConfigKind === 'mcpServers') {
+        const aliasId = entry.aliases[0];
+        const aliasLabel = entry.name.split('/')[1]?.trim() ?? aliasId;
+        push(aliasId, aliasLabel, 'desktop', `mcp-configs/${aliasId}/${aliasId}_mcp_servers.json`, 'json', entry.remoteConfigKind);
+      }
+    }
+  }
+
+  push('generic', 'Any Streamable HTTP AI', 'generic', 'mcp-configs/generic/mcp.json', 'json', 'mcpServers');
+  return { descriptors, kitIdMap };
+}
+
+const REGISTRY_STATE = buildClientDescriptors();
+const DESCRIPTOR_BY_ID = new Map(REGISTRY_STATE.descriptors.map((d) => [d.client.id, d]));
+
+export const DESKTOP_CLIENTS: readonly DesktopClient[] = REGISTRY_STATE.descriptors.map((d) => d.client);
 
 export function resolveClientId(rawClient?: string): string {
   const key = String(rawClient ?? '').trim().toLowerCase();
-  const mapped = CLIENT_ALIASES[key] ?? key;
-  return DESKTOP_CLIENTS.some((c) => c.id === mapped) ? mapped : 'claude';
+  if (!key) return 'claude';
+  if (DESCRIPTOR_BY_ID.has(key)) return key;
+  const kitEntry: AiClientEntry | null = getClient(key);
+  const mapped = kitEntry ? REGISTRY_STATE.kitIdMap.get(kitEntry.id) : undefined;
+  return mapped && DESCRIPTOR_BY_ID.has(mapped) ? mapped : 'claude';
+}
+
+function isBlockedPrcHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
+  if (!host) return false;
+  if (host === 'cn' || host.endsWith('.cn')) return true;
+  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
 export function sanitizeSiteSlug(rawName: unknown, fallback = 'my-startup-site'): string {
@@ -58,6 +154,7 @@ export function sanitizeWorkersUrl(rawUrl: unknown, fallbackSiteName = 'my-start
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return fallback;
   try {
     const parsed = new URL(rawUrl);
+    if (isBlockedPrcHost(parsed.hostname)) return fallback;
     const isLocalHttp = parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
     if (parsed.protocol === 'https:' || isLocalHttp) {
       return parsed.origin;
@@ -81,56 +178,23 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
   const resolvedId = resolveClientId(clientId);
   const safeOrigin = sanitizeWorkersUrl(workersUrl);
   const endpoint = `${safeOrigin.replace(/\/+$/, '')}/mcp`;
-  const client = DESKTOP_CLIENTS.find((c) => c.id === resolvedId) ?? DESKTOP_CLIENTS[0];
+  const { client, kind } = DESCRIPTOR_BY_ID.get(resolvedId) ?? REGISTRY_STATE.descriptors[0];
 
-  if (client.id === 'chatgpt') {
-    const config = {
-      mcp_servers: {
-        webseidon: {
-          url: endpoint,
-          transport: 'streamable_http',
-        },
-      },
-    };
-    const configText = [
-      '[mcp_servers.webseidon]',
-      `url = "${endpoint}"`,
-      'transport = "streamable_http"',
-    ].join('\n');
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: 'toml', endpoint, config, configText };
-  }
+  let config: Record<string, unknown>;
+  let configText: string | undefined;
 
-  if (client.id === 'vscode') {
-    const config = { servers: { webseidon: { type: 'http', url: endpoint } } };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
-  }
-
-  if (client.id === 'opencode') {
-    const config = {
-      $schema: 'https://opencode.ai/config.json',
-      mcp: { webseidon: { type: 'remote', url: endpoint, enabled: true } },
-    };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
-  }
-
-  if (client.id === 'zed') {
-    const config = { context_servers: { webseidon: { url: endpoint } } };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
-  }
-
-  if (client.id === 'goose') {
-    const config = {
-      extensions: {
-        webseidon: {
-          name: 'Webseidon',
-          type: 'streamable_http',
-          uri: endpoint,
-          enabled: true,
-          timeout: 300,
-        },
-      },
-    };
-    const configText = [
+  if (kind === 'tomlMcpServers') {
+    config = { mcp_servers: { webseidon: { url: endpoint, transport: 'streamable_http' } } };
+    configText = ['[mcp_servers.webseidon]', `url = "${endpoint}"`, 'transport = "streamable_http"'].join('\n');
+  } else if (kind === 'vscodeServers') {
+    config = { servers: { webseidon: { type: 'http', url: endpoint } } };
+  } else if (kind === 'opencodeMcp') {
+    config = { $schema: 'https://opencode.ai/config.json', mcp: { webseidon: { type: 'remote', url: endpoint, enabled: true } } };
+  } else if (kind === 'zedContextServers') {
+    config = { context_servers: { webseidon: { url: endpoint } } };
+  } else if (kind === 'gooseYaml') {
+    config = { extensions: { webseidon: { name: 'Webseidon', type: 'streamable_http', uri: endpoint, enabled: true, timeout: 300 } } };
+    configText = [
       'extensions:',
       '  webseidon:',
       '    name: Webseidon',
@@ -139,16 +203,10 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
       '    enabled: true',
       '    timeout: 300',
     ].join('\n');
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: 'yaml', endpoint, config, configText };
-  }
-
-  if (client.id === 'antigravity') {
-    const config = { mcpServers: { webseidon: { serverUrl: endpoint } } };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
-  }
-
-  if (client.id === 'm365') {
-    const config = {
+  } else if (kind === 'windsurfServerUrl') {
+    config = { mcpServers: { webseidon: { serverUrl: endpoint } } };
+  } else if (kind === 'portal') {
+    config = {
       $schema: 'https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json',
       version: 'v1.4',
       name: 'Webseidon',
@@ -157,11 +215,18 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
         'Connect to the Webseidon Streamable HTTP /mcp action to inspect Voyage nodes, Adventure skills, Boss Audits, preview URLs, and blueprints without modifying user credentials.',
       actions: [{ id: 'webseidon', file: 'mcp-plugin.json' }],
     };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
+  } else {
+    config = { mcpServers: { webseidon: { type: 'http', url: endpoint } } };
   }
 
-  const config = { mcpServers: { webseidon: { type: 'http', url: endpoint } } };
-  return { clientId: client.id, configPath: client.mcpConfigPath, format: 'json', endpoint, config, configText: JSON.stringify(config, null, 2) };
+  return {
+    clientId: client.id,
+    configPath: client.mcpConfigPath,
+    format: client.format,
+    endpoint,
+    config,
+    configText: configText ?? JSON.stringify(config, null, 2),
+  };
 }
 
 export function buildM365PluginManifest(workersUrl: string): Record<string, unknown> {

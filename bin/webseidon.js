@@ -5,31 +5,429 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// packages/core/clients.ts
-var DESKTOP_CLIENTS = [
-  { id: "chatgpt", label: "ChatGPT / Codex", category: "cloud", mcpConfigPath: ".codex/config.toml", format: "toml" },
-  { id: "vscode", label: "VS Code / Copilot", category: "ide", mcpConfigPath: ".vscode/mcp.json", format: "json", supportsLoopback: true },
-  { id: "claude", label: "Claude Desktop / Code", category: "desktop", mcpConfigPath: ".mcp.json", format: "json", supportsLoopback: true },
-  { id: "grok", label: "Grok Build / Cursor", category: "ide", mcpConfigPath: ".cursor/mcp.json", format: "json", supportsLoopback: true },
-  { id: "devin", label: "Devin Desktop / CLI", category: "desktop", mcpConfigPath: ".devin/mcp_config.json", format: "json", supportsLoopback: true },
-  { id: "opencode", label: "OpenCode", category: "desktop", mcpConfigPath: "opencode.json", format: "json", supportsLoopback: true },
-  { id: "lmstudio", label: "LM Studio", category: "desktop", mcpConfigPath: "mcp-configs/lmstudio/mcp.json", format: "json", supportsLoopback: true },
-  { id: "antigravity", label: "Antigravity", category: "desktop", mcpConfigPath: "mcp-configs/antigravity/mcp_config.json", format: "json", supportsLoopback: true },
-  { id: "anythingllm", label: "AnythingLLM", category: "desktop", mcpConfigPath: "mcp-configs/anythingllm/anythingllm_mcp_servers.json", format: "json", supportsLoopback: true },
-  { id: "goose", label: "Goose Desktop", category: "desktop", mcpConfigPath: "mcp-configs/goose/config.yaml", format: "yaml", supportsLoopback: true },
-  { id: "zed", label: "Zed Desktop", category: "ide", mcpConfigPath: "mcp-configs/zed/settings.json", format: "json", supportsLoopback: true },
-  { id: "m365", label: "Microsoft 365 Copilot", category: "enterprise", mcpConfigPath: "mcp-configs/m365/declarative-agent.json", format: "json" },
-  { id: "generic", label: "Any Streamable HTTP AI", category: "generic", mcpConfigPath: "mcp-configs/generic/mcp.json", format: "json", supportsLoopback: true }
-];
-var CLIENT_ALIASES = {
-  cursor: "grok",
-  codex: "chatgpt",
-  copilot: "vscode"
+// node_modules/@colorado-startups/character-kit/registry/ai-clients.json
+var ai_clients_default = {
+  schemaVersion: "1.0.0",
+  checkedAt: "2026-12-14",
+  clients: [
+    {
+      id: "devin",
+      aliases: [],
+      name: "Devin Desktop",
+      configPath: "~/.config/devin/mcp_config.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://docs.devin.ai",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: "devin mcp add -s user {slug} {url}",
+      stdioCliTemplate: "devin mcp add -s user {slug} -- npx -y {pkg}",
+      deeplinkTemplate: null,
+      remoteConfigKind: "mcpServers",
+      stepsTemplate: [
+        "Copy and run devin mcp add in your terminal.",
+        "Register {name} under user scope for Devin Desktop.",
+        "Approve sign-in in the {name} app window when prompted."
+      ]
+    },
+    {
+      id: "claude",
+      aliases: ["claude-desktop", "claude-code", "cowork"],
+      name: "Claude Desktop / Cowork / Code",
+      configPath: "claude_desktop_config.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://support.claude.com",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: "claude mcp add --transport http {slug} {url}",
+      stdioCliTemplate: "claude mcp add {slug} -- npx -y {pkg}",
+      deeplinkTemplate: null,
+      remoteConfigKind: "mcpServers",
+      stepsTemplate: [
+        "Open Customize, Connectors, and Add custom connector.",
+        "Paste your {name} MCP URL and keep OAuth with DCR enabled.",
+        "Click Connect and approve sign-in in the {name} app window."
+      ]
+    },
+    {
+      id: "antigravity",
+      aliases: ["gemini", "agy"],
+      name: "Antigravity / Gemini",
+      configPath: "~/.gemini/config/mcp_config.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://antigravity.google/docs",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: "agy mcp add --type http {slug} {url}",
+      stdioCliTemplate: "agy mcp add {slug} -- npx -y {pkg}",
+      deeplinkTemplate: null,
+      remoteConfigKind: "mcpServers",
+      stepsTemplate: [
+        "Run agy mcp add or open Connected Apps.",
+        "Paste your {name} MCP URL and continue OAuth sign-in.",
+        "Approve sign-in in the {name} app window when connected."
+      ]
+    },
+    {
+      id: "zed",
+      aliases: [],
+      name: "Zed",
+      configPath: "~/.config/zed/settings.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://zed.dev/docs/assistant/model-context-protocol",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: null,
+      stdioCliTemplate: null,
+      deeplinkTemplate: null,
+      remoteConfigKind: "zedContextServers",
+      stepsTemplate: [
+        "Open ~/.config/zed/settings.json in Zed.",
+        "Paste context_servers.{slug} with your {name} MCP URL.",
+        "Open Agent Panel and approve sign-in when prompted."
+      ]
+    },
+    {
+      id: "opencode",
+      aliases: [],
+      name: "OpenCode",
+      configPath: "~/.config/opencode/opencode.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://opencode.ai/docs/mcp-servers",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: "opencode mcp add --global --url {url} {slug}",
+      stdioCliTemplate: "opencode mcp add --global {slug} -- npx -y {pkg}",
+      deeplinkTemplate: null,
+      remoteConfigKind: "opencodeMcp",
+      stepsTemplate: [
+        "Run opencode mcp add or edit mcp.{slug} in opencode.json.",
+        "Keep type remote for OAuth connections.",
+        "Approve OAuth sign-in in the {name} app window."
+      ]
+    },
+    {
+      id: "goose",
+      aliases: [],
+      name: "Goose",
+      configPath: "~/.config/goose/config.yaml",
+      configFormat: "yaml",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://block.github.io/goose/docs/getting-started/using-extensions",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: null,
+      stdioCliTemplate: null,
+      deeplinkTemplate: "goose://extension?url={encodedUrl}&type=streamable_http&id={slug}&name={encodedName}",
+      remoteConfigKind: "gooseYaml",
+      stepsTemplate: [
+        "Click Launch in Goose or copy the YAML snippet into ~/.config/goose/config.yaml.",
+        "Confirm type streamable_http with uri set to your {name} MCP URL.",
+        "Approve sign-in in the {name} app window when Goose connects."
+      ]
+    },
+    {
+      id: "ollama",
+      aliases: ["ollmcp"],
+      name: "Ollama",
+      configPath: "~/.ollama/mcp_config.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://ollama.com",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: "ollmcp mcp add --transport http {slug} {url}",
+      stdioCliTemplate: "ollmcp mcp add {slug} -- npx -y {pkg}",
+      deeplinkTemplate: null,
+      remoteConfigKind: "mcpServers",
+      stepsTemplate: [
+        "Run ollmcp mcp add or pair via your configured MCP host.",
+        "Use your {name} MCP URL or stdio package command.",
+        "Approve sign-in in the {name} app window when connected."
+      ]
+    },
+    {
+      id: "m365-copilot",
+      aliases: ["copilot"],
+      name: "Microsoft 365 Copilot",
+      configPath: "Teams Developer Portal",
+      configFormat: "portal",
+      transports: ["streamable-http"],
+      storeSafe: true,
+      docUrl: "https://learn.microsoft.com/microsoft-365-copilot/extensibility/",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: null,
+      stdioCliTemplate: null,
+      deeplinkTemplate: null,
+      remoteConfigKind: "mcpServers",
+      stepsTemplate: [
+        "Register OAuth in Teams Developer Portal using your {name} metadata.",
+        "Build and upload the Microsoft 365 Copilot agent ZIP package.",
+        "Approve sign-in in the {name} app window."
+      ]
+    },
+    {
+      id: "openai",
+      aliases: ["chatgpt", "codex"],
+      name: "OpenAI ChatGPT / Codex CLI",
+      configPath: "~/.codex/config.toml",
+      configFormat: "toml",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://developers.openai.com/codex/mcp",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: "codex mcp add {slug} --url {url}",
+      stdioCliTemplate: "codex mcp add {slug} -- npx -y {pkg}",
+      deeplinkTemplate: null,
+      remoteConfigKind: "tomlMcpServers",
+      stepsTemplate: [
+        "Run codex mcp add or add an MCP connector in ChatGPT Settings.",
+        "Point the connector to your {name} /mcp address.",
+        "Approve OAuth sign-in in the {name} app window."
+      ]
+    },
+    {
+      id: "grok",
+      aliases: ["grok-build"],
+      name: "xAI Grok Build",
+      configPath: "~/.grok/config.toml",
+      configFormat: "toml",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://docs.x.ai",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: "grok mcp add --transport http {slug} {url}",
+      stdioCliTemplate: "grok mcp add {slug} -- npx -y {pkg}",
+      deeplinkTemplate: null,
+      remoteConfigKind: "tomlMcpServers",
+      stepsTemplate: [
+        "Run grok mcp add --transport http {slug} <url> or edit ~/.grok/config.toml.",
+        "Keep [mcp_servers.{slug}] pointed at your {name} /mcp URL.",
+        "Approve sign-in in the {name} app window when Grok connects."
+      ]
+    },
+    {
+      id: "github-copilot",
+      aliases: ["vscode", "copilot-vscode"],
+      name: "GitHub Copilot",
+      configPath: ".vscode/mcp.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: null,
+      stdioCliTemplate: null,
+      deeplinkTemplate: null,
+      remoteConfigKind: "vscodeServers",
+      stepsTemplate: [
+        "Open .vscode/mcp.json or your VS Code MCP settings.",
+        "Add servers.{slug} with type http and your {name} MCP URL.",
+        "Start the server and approve sign-in when prompted."
+      ]
+    },
+    {
+      id: "cursor",
+      aliases: [],
+      name: "Cursor",
+      configPath: "~/.cursor/mcp.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://docs.cursor.com/context/model-context-protocol",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: null,
+      stdioCliTemplate: null,
+      deeplinkTemplate: null,
+      remoteConfigKind: "mcpServers",
+      stepsTemplate: [
+        "Open Cursor Settings, MCP, and edit ~/.cursor/mcp.json.",
+        "Paste mcpServers.{slug} with your {name} /mcp URL.",
+        "Approve sign-in in the {name} app window when Cursor connects."
+      ]
+    },
+    {
+      id: "windsurf",
+      aliases: [],
+      name: "Windsurf",
+      configPath: "~/.codeium/windsurf/mcp_config.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://docs.windsurf.com/windsurf/mcp",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: null,
+      stdioCliTemplate: null,
+      deeplinkTemplate: null,
+      remoteConfigKind: "windsurfServerUrl",
+      stepsTemplate: [
+        "Open ~/.codeium/windsurf/mcp_config.json in Windsurf.",
+        "Paste mcpServers.{slug} with serverUrl set to your {name} URL.",
+        "Approve sign-in on first connection."
+      ]
+    },
+    {
+      id: "lmstudio",
+      aliases: ["anythingllm"],
+      name: "LM Studio / AnythingLLM",
+      configPath: "~/.lmstudio/mcp.json",
+      configFormat: "json",
+      transports: ["streamable-http", "stdio"],
+      storeSafe: true,
+      docUrl: "https://lmstudio.ai/docs/app/plugins/mcp",
+      checkedAt: "2026-12-14",
+      remoteCliTemplate: null,
+      stdioCliTemplate: null,
+      deeplinkTemplate: null,
+      remoteConfigKind: "mcpServers",
+      stepsTemplate: [
+        "Open ~/.lmstudio/mcp.json or AnythingLLM MCP settings.",
+        "Paste mcpServers.{slug} with your {name} URL or stdio command.",
+        "Approve sign-in when your local host connects."
+      ]
+    }
+  ]
 };
-function resolveClientId(rawClient) {
+
+// node_modules/@colorado-startups/character-kit/registry/index.mjs
+var REGISTRY_VERSION = ai_clients_default.schemaVersion;
+var CHECKED_AT = ai_clients_default.checkedAt;
+var AI_CLIENTS = Object.freeze(ai_clients_default.clients);
+var PRC_BLOCKED_DOMAINS = Object.freeze([
+  "deepseek.com",
+  "moonshot.ai",
+  "moonshot.cn",
+  "zhipuai.cn",
+  "bigmodel.cn",
+  "baichuan-ai.com",
+  "minimax.chat",
+  "minimaxi.com",
+  "01.ai",
+  "aliyun.com",
+  "alibabacloud.com",
+  "aliyuncs.com",
+  "volces.com",
+  "bytedance.com",
+  "baidu.com",
+  "tencent.com",
+  "sensetime.com",
+  "lingyiwanwu.com"
+]);
+function buildLookup(clients) {
+  const byId = /* @__PURE__ */ new Map();
+  const aliasToId = /* @__PURE__ */ new Map();
+  for (const client of clients) {
+    byId.set(client.id, client);
+    aliasToId.set(client.id, client.id);
+    if (Array.isArray(client.aliases)) {
+      for (const alias of client.aliases) {
+        aliasToId.set(alias, client.id);
+      }
+    }
+  }
+  return { byId, aliasToId };
+}
+var DEFAULT_LOOKUP = buildLookup(AI_CLIENTS);
+function resolveClientId(idOrAlias) {
+  const clean = String(idOrAlias || "").trim().toLowerCase();
+  if (!clean) return null;
+  return DEFAULT_LOOKUP.aliasToId.get(clean) || null;
+}
+function getClient(idOrAlias) {
+  const canonical = resolveClientId(idOrAlias);
+  return canonical ? DEFAULT_LOOKUP.byId.get(canonical) || null : null;
+}
+
+// packages/core/clients.ts
+var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
+var SKIP_KIT_IDS = /* @__PURE__ */ new Set(["ollama", "cursor"]);
+function basenameOf(pathStr) {
+  const idx = pathStr.lastIndexOf("/");
+  return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
+}
+function buildClientDescriptors() {
+  const descriptors = [];
+  const kitIdMap = /* @__PURE__ */ new Map();
+  const cursorEntry = getClient("cursor");
+  const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true) => {
+    descriptors.push({
+      client: { id, label, category, mcpConfigPath, format, ...supportsLoopback ? { supportsLoopback: true } : {} },
+      kind
+    });
+  };
+  for (const entry of AI_CLIENTS) {
+    if (SKIP_KIT_IDS.has(entry.id) || entry.remoteConfigKind === "windsurfServerUrl") continue;
+    const base = basenameOf(entry.configPath);
+    if (entry.configFormat === "portal") {
+      const id = "m365";
+      kitIdMap.set(entry.id, id);
+      push(id, entry.name, "enterprise", `mcp-configs/${id}/declarative-agent.json`, "json", "portal", false);
+    } else if (entry.id === "grok") {
+      kitIdMap.set(entry.id, entry.id);
+      if (cursorEntry) kitIdMap.set(cursorEntry.id, entry.id);
+      push(
+        entry.id,
+        `${entry.name} / ${cursorEntry?.name ?? "Cursor"}`,
+        "ide",
+        (cursorEntry?.configPath ?? ".cursor/mcp.json").replace(/^~\//, ""),
+        "json",
+        cursorEntry?.remoteConfigKind ?? "mcpServers"
+      );
+    } else if (entry.configFormat === "toml" && entry.aliases.length > 0) {
+      const id = entry.aliases[0];
+      kitIdMap.set(entry.id, id);
+      push(id, entry.name, "cloud", entry.configPath.replace(/^~\//, ""), "toml", entry.remoteConfigKind, false);
+    } else if (entry.remoteConfigKind === "vscodeServers") {
+      const id = entry.aliases[0] ?? entry.id;
+      kitIdMap.set(entry.id, id);
+      push(id, entry.name, "ide", entry.configPath, "json", entry.remoteConfigKind);
+    } else if (entry.remoteConfigKind === "zedContextServers") {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, "ide", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind);
+    } else if (entry.remoteConfigKind === "opencodeMcp") {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind);
+    } else if (entry.remoteConfigKind === "gooseYaml") {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "yaml", entry.remoteConfigKind);
+    } else if (entry.id === "antigravity") {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", "windsurfServerUrl");
+    } else {
+      kitIdMap.set(entry.id, entry.id);
+      const mcpConfigPath = !entry.configPath.startsWith("~") && !entry.configPath.startsWith(".") ? ".mcp.json" : entry.configPath.startsWith("~/.config/") ? entry.configPath.replace(/^~\/\.config\//, ".") : `mcp-configs/${entry.id}/${base}`;
+      const primaryLabel = entry.aliases.length === 1 ? entry.name.split("/")[0].trim() : entry.name;
+      push(entry.id, primaryLabel, "desktop", mcpConfigPath, "json", entry.remoteConfigKind);
+      if (entry.aliases.length === 1 && entry.remoteConfigKind === "mcpServers") {
+        const aliasId = entry.aliases[0];
+        const aliasLabel = entry.name.split("/")[1]?.trim() ?? aliasId;
+        push(aliasId, aliasLabel, "desktop", `mcp-configs/${aliasId}/${aliasId}_mcp_servers.json`, "json", entry.remoteConfigKind);
+      }
+    }
+  }
+  push("generic", "Any Streamable HTTP AI", "generic", "mcp-configs/generic/mcp.json", "json", "mcpServers");
+  return { descriptors, kitIdMap };
+}
+var REGISTRY_STATE = buildClientDescriptors();
+var DESCRIPTOR_BY_ID = new Map(REGISTRY_STATE.descriptors.map((d) => [d.client.id, d]));
+var DESKTOP_CLIENTS = REGISTRY_STATE.descriptors.map((d) => d.client);
+function resolveClientId2(rawClient) {
   const key = String(rawClient ?? "").trim().toLowerCase();
-  const mapped = CLIENT_ALIASES[key] ?? key;
-  return DESKTOP_CLIENTS.some((c) => c.id === mapped) ? mapped : "claude";
+  if (!key) return "claude";
+  if (DESCRIPTOR_BY_ID.has(key)) return key;
+  const kitEntry = getClient(key);
+  const mapped = kitEntry ? REGISTRY_STATE.kitIdMap.get(kitEntry.id) : void 0;
+  return mapped && DESCRIPTOR_BY_ID.has(mapped) ? mapped : "claude";
+}
+function isBlockedPrcHost(hostname) {
+  const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
+  if (!host) return false;
+  if (host === "cn" || host.endsWith(".cn")) return true;
+  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 function sanitizeSiteSlug(rawName, fallback = "my-startup-site") {
   const clean = String(rawName ?? fallback).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
@@ -40,6 +438,7 @@ function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
   if (typeof rawUrl !== "string" || !rawUrl.trim()) return fallback;
   try {
     const parsed = new URL(rawUrl);
+    if (isBlockedPrcHost(parsed.hostname)) return fallback;
     const isLocalHttp = parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
     if (parsed.protocol === "https:" || isLocalHttp) {
       return parsed.origin;
@@ -50,54 +449,24 @@ function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
   return fallback;
 }
 function buildMcpSnippet(workersUrl, clientId) {
-  const resolvedId = resolveClientId(clientId);
+  const resolvedId = resolveClientId2(clientId);
   const safeOrigin = sanitizeWorkersUrl(workersUrl);
   const endpoint = `${safeOrigin.replace(/\/+$/, "")}/mcp`;
-  const client = DESKTOP_CLIENTS.find((c) => c.id === resolvedId) ?? DESKTOP_CLIENTS[0];
-  if (client.id === "chatgpt") {
-    const config2 = {
-      mcp_servers: {
-        webseidon: {
-          url: endpoint,
-          transport: "streamable_http"
-        }
-      }
-    };
-    const configText = [
-      "[mcp_servers.webseidon]",
-      `url = "${endpoint}"`,
-      'transport = "streamable_http"'
-    ].join("\n");
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: "toml", endpoint, config: config2, configText };
-  }
-  if (client.id === "vscode") {
-    const config2 = { servers: { webseidon: { type: "http", url: endpoint } } };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: "json", endpoint, config: config2, configText: JSON.stringify(config2, null, 2) };
-  }
-  if (client.id === "opencode") {
-    const config2 = {
-      $schema: "https://opencode.ai/config.json",
-      mcp: { webseidon: { type: "remote", url: endpoint, enabled: true } }
-    };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: "json", endpoint, config: config2, configText: JSON.stringify(config2, null, 2) };
-  }
-  if (client.id === "zed") {
-    const config2 = { context_servers: { webseidon: { url: endpoint } } };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: "json", endpoint, config: config2, configText: JSON.stringify(config2, null, 2) };
-  }
-  if (client.id === "goose") {
-    const config2 = {
-      extensions: {
-        webseidon: {
-          name: "Webseidon",
-          type: "streamable_http",
-          uri: endpoint,
-          enabled: true,
-          timeout: 300
-        }
-      }
-    };
-    const configText = [
+  const { client, kind } = DESCRIPTOR_BY_ID.get(resolvedId) ?? REGISTRY_STATE.descriptors[0];
+  let config;
+  let configText;
+  if (kind === "tomlMcpServers") {
+    config = { mcp_servers: { webseidon: { url: endpoint, transport: "streamable_http" } } };
+    configText = ["[mcp_servers.webseidon]", `url = "${endpoint}"`, 'transport = "streamable_http"'].join("\n");
+  } else if (kind === "vscodeServers") {
+    config = { servers: { webseidon: { type: "http", url: endpoint } } };
+  } else if (kind === "opencodeMcp") {
+    config = { $schema: "https://opencode.ai/config.json", mcp: { webseidon: { type: "remote", url: endpoint, enabled: true } } };
+  } else if (kind === "zedContextServers") {
+    config = { context_servers: { webseidon: { url: endpoint } } };
+  } else if (kind === "gooseYaml") {
+    config = { extensions: { webseidon: { name: "Webseidon", type: "streamable_http", uri: endpoint, enabled: true, timeout: 300 } } };
+    configText = [
       "extensions:",
       "  webseidon:",
       "    name: Webseidon",
@@ -106,14 +475,10 @@ function buildMcpSnippet(workersUrl, clientId) {
       "    enabled: true",
       "    timeout: 300"
     ].join("\n");
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: "yaml", endpoint, config: config2, configText };
-  }
-  if (client.id === "antigravity") {
-    const config2 = { mcpServers: { webseidon: { serverUrl: endpoint } } };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: "json", endpoint, config: config2, configText: JSON.stringify(config2, null, 2) };
-  }
-  if (client.id === "m365") {
-    const config2 = {
+  } else if (kind === "windsurfServerUrl") {
+    config = { mcpServers: { webseidon: { serverUrl: endpoint } } };
+  } else if (kind === "portal") {
+    config = {
       $schema: "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json",
       version: "v1.4",
       name: "Webseidon",
@@ -121,10 +486,17 @@ function buildMcpSnippet(workersUrl, clientId) {
       instructions: "Connect to the Webseidon Streamable HTTP /mcp action to inspect Voyage nodes, Adventure skills, Boss Audits, preview URLs, and blueprints without modifying user credentials.",
       actions: [{ id: "webseidon", file: "mcp-plugin.json" }]
     };
-    return { clientId: client.id, configPath: client.mcpConfigPath, format: "json", endpoint, config: config2, configText: JSON.stringify(config2, null, 2) };
+  } else {
+    config = { mcpServers: { webseidon: { type: "http", url: endpoint } } };
   }
-  const config = { mcpServers: { webseidon: { type: "http", url: endpoint } } };
-  return { clientId: client.id, configPath: client.mcpConfigPath, format: "json", endpoint, config, configText: JSON.stringify(config, null, 2) };
+  return {
+    clientId: client.id,
+    configPath: client.mcpConfigPath,
+    format: client.format,
+    endpoint,
+    config,
+    configText: configText ?? JSON.stringify(config, null, 2)
+  };
 }
 function buildM365PluginManifest(workersUrl) {
   const endpoint = `${sanitizeWorkersUrl(workersUrl).replace(/\/+$/, "")}/mcp`;
@@ -436,7 +808,7 @@ function clampTelemetry(raw) {
 function normalizeState(raw = {}) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const siteClass = SITE_CLASSES.some((c) => c.id === src.siteClass) ? src.siteClass : DEFAULT_HARBOR_STATE.siteClass;
-  const client = resolveClientId(src.client);
+  const client = resolveClientId2(src.client);
   const nodeIds = new Set(VOYAGE_NODES.map((n) => n.id));
   const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
   const advStepIds = validAdventureStepIds();
@@ -658,19 +1030,19 @@ function createStoredZip(files) {
   return out;
 }
 function mcpMergeGuide(endpoint) {
-  return `# Desktop AI MCP Setup (13+ Surfaces)
-
-Remote Streamable HTTP endpoint: ${endpoint}
-
-Workspace configs at the ZIP root (\`.mcp.json\`, \`.vscode/mcp.json\`, \`.cursor/mcp.json\`, \`opencode.json\`, \`.devin/mcp_config.json\`, \`.codex/config.toml\`) load directly in project folders. Global clients merge cleanly without overwriting existing settings:
-
-- **ChatGPT / Codex**: Add \`${endpoint}\` in OpenAI Apps / Codex \`~/.codex/config.toml\`.
-- **Claude Desktop / Claude.ai**: Open **Settings -> Connectors -> Add custom connector** and enter \`${endpoint}\` (CLI uses \`.mcp.json\`).
-- **VS Code / Copilot**: Place \`.vscode/mcp.json\` in your workspace or add HTTP server \`${endpoint}\`.
-- **Grok Build / Cursor**: Place \`.cursor/mcp.json\` in your workspace.
-- **Devin / OpenCode / LM Studio / AnythingLLM / Zed / Goose / Antigravity**: Copy or merge the matching file under \`mcp-configs/\`.
-- **Microsoft 365 Copilot**: Use \`mcp-configs/m365/declarative-agent.json\`.
-`;
+  const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\``);
+  return [
+    `# Desktop AI MCP Setup (${DESKTOP_CLIENTS.length} Surfaces)`,
+    "",
+    `Remote Streamable HTTP endpoint: ${endpoint}`,
+    "",
+    `Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
+    "",
+    "Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:",
+    "",
+    ...rows,
+    ""
+  ].join("\n");
 }
 function defaultSkillMd(siteName, endpoint) {
   return `---

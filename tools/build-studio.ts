@@ -28,7 +28,7 @@ const externalStudioPlugin: Plugin = {
 
 const ENTRIES = [
   { inFile: 'quests.entry.ts', outFile: 'quests.js', minify: false },
-  { inFile: 'app.entry.ts', outFile: 'app.js', minify: false },
+  { inFile: 'app.entry.ts', outFile: 'app.js', minify: true },
   { inFile: 'approve.entry.ts', outFile: 'approve.js', minify: true },
   { inFile: 'desktop-bridge.entry.ts', outFile: 'desktop-bridge.js', minify: true },
   { inFile: 'studio-zip.entry.ts', outFile: 'studio-zip.js', minify: true },

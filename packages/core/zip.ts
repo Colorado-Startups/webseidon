@@ -1,7 +1,7 @@
 /**
- * Zero-dependency stored PKZIP archive builder and 13-surface MCP setup ZIP generator.
+ * Zero-dependency stored PKZIP archive builder and multi-surface MCP setup ZIP generator.
  */
-import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet } from './clients.ts';
+import { DESKTOP_CLIENTS, PRC_DATA_SOVEREIGNTY_POLICY, buildM365PluginManifest, buildMcpSnippet } from './clients.ts';
 import { exportHarborSnapshot, normalizeState } from './harbor-model.ts';
 
 const CRC_TABLE = (() => {
@@ -79,19 +79,19 @@ export function createStoredZip(files: Record<string, Uint8Array | string>): Uin
 }
 
 function mcpMergeGuide(endpoint: string): string {
-  return `# Desktop AI MCP Setup (13+ Surfaces)
-
-Remote Streamable HTTP endpoint: ${endpoint}
-
-Workspace configs at the ZIP root (\`.mcp.json\`, \`.vscode/mcp.json\`, \`.cursor/mcp.json\`, \`opencode.json\`, \`.devin/mcp_config.json\`, \`.codex/config.toml\`) load directly in project folders. Global clients merge cleanly without overwriting existing settings:
-
-- **ChatGPT / Codex**: Add \`${endpoint}\` in OpenAI Apps / Codex \`~/.codex/config.toml\`.
-- **Claude Desktop / Claude.ai**: Open **Settings -> Connectors -> Add custom connector** and enter \`${endpoint}\` (CLI uses \`.mcp.json\`).
-- **VS Code / Copilot**: Place \`.vscode/mcp.json\` in your workspace or add HTTP server \`${endpoint}\`.
-- **Grok Build / Cursor**: Place \`.cursor/mcp.json\` in your workspace.
-- **Devin / OpenCode / LM Studio / AnythingLLM / Zed / Goose / Antigravity**: Copy or merge the matching file under \`mcp-configs/\`.
-- **Microsoft 365 Copilot**: Use \`mcp-configs/m365/declarative-agent.json\`.
-`;
+  const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\``);
+  return [
+    `# Desktop AI MCP Setup (${DESKTOP_CLIENTS.length} Surfaces)`,
+    '',
+    `Remote Streamable HTTP endpoint: ${endpoint}`,
+    '',
+    `Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
+    '',
+    'Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:',
+    '',
+    ...rows,
+    '',
+  ].join('\n');
 }
 
 function defaultSkillMd(siteName: string, endpoint: string): string {

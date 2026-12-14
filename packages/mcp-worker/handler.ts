@@ -2,6 +2,11 @@
  * Shared Cloudflare Worker handler for Streamable HTTP /mcp v2, /llms.txt, /llms-full.txt,
  * /api/health, and /api/blueprint. Includes MCP tool annotations, #4 telemetry, and #5 preview URLs.
  */
+import {
+  DEFAULT_PROTOCOL_VERSION,
+  LEGACY_PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from '@colorado-startups/character-kit/worker';
 import type * as HarborModule from '../core/runtime-entry.ts';
 import { buildWorkersPreviewUrl } from './preview.ts';
 import { ingestBossTelemetryPayload } from './telemetry.ts';
@@ -24,7 +29,7 @@ const HARBOR_STATE_PROPERTIES = {
   cloudflareMode: { type: 'string', description: 'personal | business' },
   client: {
     type: 'string',
-    description: 'chatgpt | vscode | claude | grok | devin | opencode | lmstudio | antigravity | anythingllm | goose | zed | m365 | generic',
+    description: 'Target desktop or enterprise AI client ID or alias from @colorado-startups/character-kit/registry',
   },
   expressMode: { type: 'boolean' },
   completedNodes: { type: 'array', items: { type: 'string' } },
@@ -189,8 +194,7 @@ function buildLlmsTxt(harbor: typeof HarborModule, origin: string, full: boolean
   return `${lines.join('\n')}\n`;
 }
 
-export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'] as const;
-export const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
+export { DEFAULT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS };
 
 export function createMcpWorker(harbor: typeof HarborModule) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;

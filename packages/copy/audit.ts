@@ -277,8 +277,10 @@ function decodeBasicEntities(value: string): string {
 }
 
 function stripNonVisibleHtml(html: string): string {
-  return html.replace(
-    /<!--[\s\S]*?-->|<(script|style|noscript|template|code|pre|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body\s*>/i.exec(html);
+  const scope = bodyMatch ? bodyMatch[1] : html;
+  return scope.replace(
+    /<!--[\s\S]*?-->|<(head|title|script|style|noscript|template|code|pre|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
     " ",
   );
 }
@@ -296,13 +298,15 @@ function consumeElements(
   html: string,
   rx: RegExp,
   role: CopyRole,
-  blocks: Array<{ readonly role: CopyRole; readonly text: string }>,
+  blocks: Array<{ readonly role: CopyRole; readonly text: string; readonly countTotals?: boolean }>,
   filter?: (attrs: string) => boolean,
+  onInnerCta?: (innerHtml: string) => void,
 ): string {
   return html.replace(rx, (full, attrs: string, inner: string) => {
     if (filter && !filter(attrs)) return full;
+    if (onInnerCta) onInnerCta(inner);
     const text = cleanInnerHtml(inner);
-    if (text) blocks.push({ role, text });
+    if (text) blocks.push({ role, text, countTotals: true });
     return " ";
   });
 }
@@ -310,14 +314,26 @@ function consumeElements(
 /** Audits visible rendered HTML blocks (headings, paragraphs, lists, captions, CTAs, and leftover copy). */
 export function auditHtmlCopy(html: string): CopyAuditReport {
   let remaining = stripNonVisibleHtml(html);
-  const blocks: Array<{ readonly role: CopyRole; readonly text: string }> = [];
+  const blocks: Array<{ readonly role: CopyRole; readonly text: string; readonly countTotals?: boolean }> = [];
 
-  remaining = consumeElements(remaining, /<a\b([^>]*)>([\s\S]*?)<\/a>/gi, "cta", blocks, (attrs) =>
-    CTA_ATTR_RX.test(attrs),
-  );
-  remaining = consumeElements(remaining, /<button\b([^>]*)>([\s\S]*?)<\/button>/gi, "cta", blocks);
+  const auditNestedCtas = (innerHtml: string) => {
+    let match: RegExpExecArray | null;
+    const anchorRx = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+    while ((match = anchorRx.exec(innerHtml)) !== null) {
+      if (!CTA_ATTR_RX.test(match[1])) continue;
+      const text = cleanInnerHtml(match[2]);
+      if (text) blocks.push({ role: "cta", text, countTotals: false });
+    }
+    const btnRx = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
+    while ((match = btnRx.exec(innerHtml)) !== null) {
+      const text = cleanInnerHtml(match[2]);
+      if (text) blocks.push({ role: "cta", text, countTotals: false });
+    }
+  };
 
-  const tagRoles: ReadonlyArray<readonly [string, CopyRole]> = [
+  const containerRoles: ReadonlyArray<readonly [string, CopyRole]> = [
+    ["figcaption", "caption"],
+    ["li", "card"],
     ["h1", "hero"],
     ["h2", "subhead"],
     ["h3", "subhead"],
@@ -325,17 +341,23 @@ export function auditHtmlCopy(html: string): CopyAuditReport {
     ["h5", "subhead"],
     ["h6", "subhead"],
     ["p", "section"],
-    ["li", "card"],
-    ["figcaption", "caption"],
   ];
-  for (const [tag, role] of tagRoles) {
+  for (const [tag, role] of containerRoles) {
     const rx = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}>`, "gi");
-    remaining = consumeElements(remaining, rx, role, blocks);
+    remaining = consumeElements(remaining, rx, role, blocks, undefined, auditNestedCtas);
   }
 
-  const leftoverText = cleanInnerHtml(remaining);
-  if (leftoverText) {
-    blocks.push({ role: "section", text: leftoverText });
+  remaining = consumeElements(remaining, /<a\b([^>]*)>([\s\S]*?)<\/a>/gi, "cta", blocks, (attrs) =>
+    CTA_ATTR_RX.test(attrs),
+  );
+  remaining = consumeElements(remaining, /<button\b([^>]*)>([\s\S]*?)<\/button>/gi, "cta", blocks);
+
+  const leftoverChunks = remaining
+    .split(/<\/?(?:div|section|article|aside|header|footer|nav|main|label|span|td|th|dt|dd|option|br|hr)\b[^>]*>/gi)
+    .map((chunk) => cleanInnerHtml(chunk))
+    .filter(Boolean);
+  for (const text of leftoverChunks) {
+    blocks.push({ role: "section", text, countTotals: true });
   }
 
   if (blocks.length === 0) {
@@ -351,10 +373,12 @@ export function auditHtmlCopy(html: string): CopyAuditReport {
 
   for (const block of blocks) {
     const report = auditCopy(block.text, block.role);
-    totalWords += report.words;
-    totalChars += report.chars;
-    totalSentences += report.sentences;
-    if (report.maxSentenceWords > maxSentenceWords) maxSentenceWords = report.maxSentenceWords;
+    if (block.countTotals !== false) {
+      totalWords += report.words;
+      totalChars += report.chars;
+      totalSentences += report.sentences;
+      if (report.maxSentenceWords > maxSentenceWords) maxSentenceWords = report.maxSentenceWords;
+    }
     for (const issue of report.issues) {
       issues.push(issue);
     }

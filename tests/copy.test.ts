@@ -148,6 +148,18 @@ test("tightenCopy and auditCopy keep URLs verbatim and preserve opener numbers",
   const yearPreserved = tightenCopy("In today's fast-paced 2026 grant cycle, we help founders.", "section");
   assert.ok(yearPreserved.tightened.includes("2026"));
   assert.deepEqual(yearPreserved.preservedNumbers, ["2026"]);
+
+  const ofQualifierNoComma = tightenCopy(
+    "In today's fast-paced world of modern digital marketing we help founders.",
+    "section",
+  );
+  assert.equal(ofQualifierNoComma.tightened, "We help founders.");
+
+  const threeWordSetting = tightenCopy(
+    "In today's fast-paced technology consulting business, we help founders.",
+    "section",
+  );
+  assert.equal(threeWordSetting.tightened, "We help founders.");
 });
 
 test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids double-decoding &amp;", () => {
@@ -185,4 +197,22 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   const nestedCta = auditHtmlCopy('<p>Ready? <a class="btn" href="/apply">Apply now</a></p>');
   assert.equal(nestedCta.passed, true);
   assert.equal(nestedCta.words, 3);
+
+  const captionNestedP = auditHtmlCopy(
+    "<figcaption><p>Twenty one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen.</p></figcaption>",
+  );
+  assert.equal(captionNestedP.passed, false);
+  assert.ok(captionNestedP.issues.some((i) => i.rule === "role-word-budget"));
+
+  const crossCtaAiTell = auditHtmlCopy('<p>Discover <a class="btn" href="/apply">how to apply</a>.</p>');
+  assert.equal(crossCtaAiTell.passed, false);
+  assert.ok(crossCtaAiTell.issues.some((i) => i.rule === "ai-tell"));
+
+  const titleIgnored = auditHtmlCopy("<html><head><title>Unlock grant funding</title></head><body><h1>Find grants</h1></body></html>");
+  assert.equal(titleIgnored.passed, true);
+
+  const separateLabels = auditHtmlCopy(
+    Array.from({ length: 12 }, (_, i) => `<label>Metric ${i + 1} Status</label>`).join(""),
+  );
+  assert.equal(separateLabels.passed, true);
 });

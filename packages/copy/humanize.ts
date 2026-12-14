@@ -14,8 +14,9 @@ import type { CopyBrief, CopyBriefInput, CopyRole, CopyTightenResult } from "./t
 
 const THROAT_CLEARERS: readonly RegExp[] = [
   /^\s*in today's fast-paced(?:\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)|(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,3}\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene))(?:\s+(?:of|for|in)(?:\s+[a-z-]+){1,3})?,\s+/i,
+  /^\s*in today's fast-paced(?:\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)|(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,3}\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene))\s+of(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,4}(?=\s+(?:we|you|they|our|their|it|founders|startups|teams|companies|people|users)\b)\s+/i,
   /^\s*in today's fast-paced(?:\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)|(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,3}\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene))\s+/i,
-  /^\s*in today's fast-paced(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,2},\s+/i,
+  /^\s*in today's fast-paced(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,3},\s+/i,
   /^\s*in today's fast-paced\s+/i,
   /^\s*welcome to our\s+/i,
   /^\s*it(?:'s| is) worth noting that\s+/i,

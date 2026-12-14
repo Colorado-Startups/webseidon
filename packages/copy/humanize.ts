@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Deterministic copy tightener and structured brief builder that preserve every number and URL.
 
-import { AI_TELL_PHRASES, ROLE_LIMITS, WORDY_PHRASES, auditCopy, escapeRegex } from "./audit.ts";
+import {
+  AI_TELL_PHRASES,
+  ROLE_LIMITS,
+  URL_TOKEN_PREFIX,
+  WORDY_PHRASES,
+  auditCopy,
+  escapeRegex,
+  maskUrls,
+} from "./audit.ts";
 import type { CopyBrief, CopyBriefInput, CopyRole, CopyTightenResult } from "./types.ts";
 
 const THROAT_CLEARERS: readonly RegExp[] = [
-  /^\s*in today's fast-paced(?:\s+[a-z-]+){0,2},?\s+/i,
+  /^\s*in today's fast-paced(?:(?:\s+[a-z-]+){0,4},\s+|\s+(?:world|market|landscape|ecosystem|environment|era|industry|space)\s+|\s+)/i,
   /^\s*welcome to our\s+/i,
   /^\s*it(?:'s| is) worth noting that\s+/i,
   /^\s*at its core,?\s+/i,
@@ -37,20 +45,14 @@ function preserveCase(source: string, replacement: string): string {
   return replacement;
 }
 
-const URL_TOKEN_PREFIX = "__WS_URL_";
-
 /** Tightens draft copy by removing dashes, throat-clearing openers, and filler phrases while keeping facts and URLs intact. */
 export function tightenCopy(text: string, role: CopyRole = "section"): CopyTightenResult {
   const beforeAudit = auditCopy(text, role);
   const preservedNumbers = extractNumericTokens(text);
   const changes: string[] = [];
 
-  const urls: string[] = [];
-  let current = text.trim().replace(/https?:\/\/[^\s<>"')]+/gi, (url) => {
-    const token = `${URL_TOKEN_PREFIX}${urls.length}__`;
-    urls.push(url);
-    return token;
-  });
+  const { masked, restore } = maskUrls(text.trim());
+  let current = masked;
 
   if (/\u2014/.test(current)) {
     current = current.replace(/\s*\u2014\s*/g, ", ");
@@ -86,11 +88,11 @@ export function tightenCopy(text: string, role: CopyRole = "section"): CopyTight
     }
   }
 
-  current = current
-    .replace(/\s{2,}/g, " ")
-    .replace(/\s+([,.;!?])/g, "$1")
-    .replace(/__WS_URL_(\d+)__/g, (_m, idx) => urls[Number(idx)] ?? "")
-    .trim();
+  current = restore(
+    current
+      .replace(/\s{2,}/g, " ")
+      .replace(/\s+([,.;!?])/g, "$1"),
+  ).trim();
 
   const afterAudit = auditCopy(current, role);
   return {

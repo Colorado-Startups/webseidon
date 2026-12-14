@@ -105,6 +105,20 @@ test("tightenCopy and auditCopy keep URLs verbatim and preserve opener numbers",
   const yearRes = tightenCopy(yearDraft, "section");
   assert.ok(yearRes.tightened.includes("2026"));
   assert.ok(yearRes.tightened.includes("14"));
+
+  const boundaryDraft = "See https://example.com/docs\u2014unlock the next lesson.";
+  assert.equal(auditCopy(boundaryDraft, "section").issues.some((i) => i.rule === "ai-tell"), true);
+  const boundaryRes = tightenCopy(boundaryDraft, "section");
+  assert.ok(boundaryRes.tightened.includes("https://example.com/docs, open"));
+
+  const multiOpener = tightenCopy(
+    "In today's fast-paced venture capital market, 14 startups raised funding.",
+    "section",
+  );
+  assert.equal(multiOpener.tightened, "14 startups raised funding.");
+
+  const noComma = tightenCopy("In today's fast-paced world we utilize tools.", "section");
+  assert.equal(noComma.tightened, "We use tools.");
 });
 
 test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids double-decoding &amp;", () => {
@@ -115,6 +129,12 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   const commentedOut = auditHtmlCopy("<!-- <p>leverage synergy</p> --><p>Clean human copy for founders.</p>");
   assert.equal(commentedOut.passed, true);
   assert.equal(commentedOut.humanScore, 100);
+
+  const scriptCommentBait = auditHtmlCopy(
+    '<p>Find a mentor.</p><script>const marker = "<!--";</script><p>Unlock startup credits.</p><!-- Footer --><p>Meet an advisor.</p>',
+  );
+  assert.equal(scriptCommentBait.passed, false);
+  assert.ok(scriptCommentBait.issues.some((i) => i.rule === "ai-tell"));
 
   const encodedLiteral = auditHtmlCopy("<p>Use &amp;lt;div&amp;gt; tags carefully in HTML demos.</p>");
   assert.equal(encodedLiteral.passed, true);

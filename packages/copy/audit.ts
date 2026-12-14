@@ -75,10 +75,12 @@ export function escapeRegex(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function maskUrls(text: string): { masked: string; restore: (input: string) => string } {
+export const URL_TOKEN_PREFIX = "__WS_URL_";
+
+export function maskUrls(text: string): { masked: string; restore: (input: string) => string } {
   const urls: string[] = [];
-  const masked = text.replace(/https?:\/\/[^\s<>"')]+/gi, (url) => {
-    const token = `__WS_URL_${urls.length}__`;
+  const masked = text.replace(/https?:\/\/[^\s<>"')\u2013\u2014]+/gi, (url) => {
+    const token = `${URL_TOKEN_PREFIX}${urls.length}__`;
     urls.push(url);
     return token;
   });
@@ -275,15 +277,10 @@ function decodeBasicEntities(value: string): string {
 }
 
 function stripNonVisibleHtml(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<template\b[\s\S]*?<\/template>/gi, " ")
-    .replace(/<code\b[\s\S]*?<\/code>/gi, " ")
-    .replace(/<pre\b[\s\S]*?<\/pre>/gi, " ")
-    .replace(/<svg\b[\s\S]*?<\/svg>/gi, " ");
+  return html.replace(
+    /<!--[\s\S]*?-->|<(script|style|noscript|template|code|pre|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    " ",
+  );
 }
 
 function extractTagTexts(cleanedHtml: string, tag: string): string[] {
@@ -323,14 +320,12 @@ export function auditHtmlCopy(html: string): CopyAuditReport {
   let totalChars = 0;
   let totalSentences = 0;
   let maxSentenceWords = 0;
-  let weightedSentenceSum = 0;
 
   for (const block of blocks) {
     const report = auditCopy(block.text, block.role);
     totalWords += report.words;
     totalChars += report.chars;
     totalSentences += report.sentences;
-    weightedSentenceSum += report.avgSentenceWords * report.sentences;
     if (report.maxSentenceWords > maxSentenceWords) maxSentenceWords = report.maxSentenceWords;
     for (const issue of report.issues) {
       issues.push(issue);

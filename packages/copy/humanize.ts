@@ -13,7 +13,7 @@ import {
 import type { CopyBrief, CopyBriefInput, CopyRole, CopyTightenResult } from "./types.ts";
 
 const THROAT_CLEARERS: readonly RegExp[] = [
-  /^\s*in today's fast-paced(?:(?:\s+[a-z-]+){0,4},\s+|\s+(?:world|market|landscape|ecosystem|environment|era|industry|space)\s+|\s+)/i,
+  /^\s*in today's fast-paced(?:\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)(?:,\s+|\s+)|(?:\s+(?!we\b|you\b|they\b|our\b|their\b|it\b|founders\b|startups\b|teams\b|companies\b|people\b|users\b)[a-z-]+){1,3}\s+(?:world|market|landscape|ecosystem|environment|era|industry|space|economy|sector|climate|age|scene)(?:,\s+|\s+)|,?\s+)/i,
   /^\s*welcome to our\s+/i,
   /^\s*it(?:'s| is) worth noting that\s+/i,
   /^\s*at its core,?\s+/i,

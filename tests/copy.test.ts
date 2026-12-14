@@ -119,6 +119,15 @@ test("tightenCopy and auditCopy keep URLs verbatim and preserve opener numbers",
 
   const noComma = tightenCopy("In today's fast-paced world we utilize tools.", "section");
   assert.equal(noComma.tightened, "We use tools.");
+
+  const listNoCommaWorld = tightenCopy("In today's fast-paced world we build, test, and ship.", "section");
+  assert.equal(listNoCommaWorld.tightened, "We build, test, and ship.");
+
+  const listNoCommaMarket = tightenCopy("In today's fast-paced tech market we build, test, and ship.", "section");
+  assert.equal(listNoCommaMarket.tightened, "We build, test, and ship.");
+
+  const listNoCommaEco = tightenCopy("In today's fast-paced ecosystem we plan, build, and launch.", "section");
+  assert.equal(listNoCommaEco.tightened, "We plan, build, and launch.");
 });
 
 test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids double-decoding &amp;", () => {

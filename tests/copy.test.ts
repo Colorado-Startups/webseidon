@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  AI_TELL_PHRASES,
+  ROLE_LIMITS,
+  auditCopy,
+  auditHtmlCopy,
+  buildCopyBrief,
+  tightenCopy,
+} from "../packages/copy/index.ts";
+
+test("auditCopy rewards clear, concise human prose with high humanScore and pass", () => {
+  const report = auditCopy(
+    "Browse 115 Colorado startups filtered by corridor, funding stage, and sector.",
+    "subhead",
+  );
+  assert.equal(report.passed, true);
+  assert.ok(report.humanScore >= 95, `expected >= 95, got ${report.humanScore}`);
+  assert.equal(report.issues.length, 0);
+});
+
+test("auditCopy catches AI tells, em dashes, spaced en dashes, and role word/char overruns", () => {
+  const sloppy =
+    "In today's fast-paced landscape, discover how we leverage cutting-edge synergy \u2014 built to seamlessly empower 42 startups \u2013 while elevating your holistic growth across every single Colorado founder journey right now.";
+  const report = auditCopy(sloppy, "hero");
+  assert.equal(report.passed, false);
+  const rules = new Set(report.issues.map((i) => i.rule));
+  assert.ok(rules.has("ai-tell"));
+  assert.ok(rules.has("em-dash"));
+  assert.ok(rules.has("spaced-en-dash"));
+  assert.ok(rules.has("role-word-budget"));
+
+  const tooLongMeta = auditCopy("word ".repeat(20) + "a".repeat(120), "meta");
+  assert.equal(tooLongMeta.passed, false);
+  assert.ok(tooLongMeta.issues.some((i) => i.rule === "role-char-budget"));
+  assert.ok(AI_TELL_PHRASES.length >= 20);
+  assert.equal(ROLE_LIMITS.cta.maxWords, 4);
+});
+
+test("tightenCopy removes dashes, filler openers, and wordy phrases while preserving numbers and URLs", () => {
+  const draft =
+    "In today's fast-paced ecosystem, we utilize a wide variety of tools \u2014 14 hubs \u2013 in order to leverage $250k in credits at https://coloradostartups.org/credits/.";
+  const res = tightenCopy(draft, "section");
+  assert.equal(res.afterAudit.passed, true);
+  assert.ok(res.afterAudit.humanScore > res.beforeAudit.humanScore);
+  assert.ok(!res.tightened.includes("\u2014"));
+  assert.ok(!res.tightened.includes(" \u2013 "));
+  assert.ok(res.tightened.includes("14"));
+  assert.ok(res.tightened.includes("$250k"));
+  assert.ok(res.tightened.includes("https://coloradostartups.org/credits/"));
+  assert.deepEqual(res.preservedNumbers, ["14", "$250k"]);
+});
+
+test("auditHtmlCopy strips scripts/styles/code and checks visible copy blocks", () => {
+  const html = `
+    <html>
+      <script>const bad = "leverage synergy \u2014";</script>
+      <style>/* unlock */</style>
+      <body>
+        <h1>Colorado Mentors Directory</h1>
+        <p>Compare 28 Colorado mentors by hours logged and verified community impact.</p>
+      </body>
+    </html>
+  `;
+  const cleanReport = auditHtmlCopy(html);
+  assert.equal(cleanReport.passed, true);
+  assert.ok(cleanReport.humanScore >= 95);
+
+  const dirtyHtml = `<h1>We leverage synergy to unlock growth</h1><p>This seamless hub works daily.</p>`;
+  const dirtyReport = auditHtmlCopy(dirtyHtml);
+  assert.equal(dirtyReport.passed, false);
+  assert.ok(dirtyReport.issues.some((i) => i.rule === "ai-tell"));
+});
+
+test("buildCopyBrief produces a visual-first structured brief with role budgets and facts checklist", () => {
+  const brief = buildCopyBrief({
+    pageTitle: "Colorado Mentors",
+    role: "subhead",
+    audience: "first-time Colorado founders",
+    singleMove: "Compare mentors by past-year hours mentored and community impact rating",
+    facts: ["6 regions covered", "1 to 5 Karma rating", "Updated from public sources"],
+    proofLine: "Every record links a first-party HTTPS source",
+  });
+  assert.equal(brief.maxWords, 22);
+  assert.equal(brief.factsChecklist.length, 3);
+  assert.ok(brief.template.includes("Colorado Mentors:"));
+  assert.ok(brief.rules.some((r) => r.includes("zero em dashes")));
+});

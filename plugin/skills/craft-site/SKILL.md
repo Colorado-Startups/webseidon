@@ -37,7 +37,7 @@ flowchart LR
 | Strict script CSP | Hash built inline `<script>` tags cleanly at build time (`csp-hashes.mjs`) instead of `'unsafe-inline'` |
 | Motion switch | Button toggles `data-motion="paused"` on `<html>`, persists in `try { localStorage }`, respects `prefers-reduced-motion` |
 | Accessible wrappers | Keep a visually hidden `<span class="sr-only">` label whenever search boxes or icon controls combine SVG and text |
-| Copy checks | Configure `WORDS` (`banned`, `block`, `warn <= 30 words`) against rendered HTML |
+| Copy checks | Configure `WORDS` (`banned`, `block`, `warn <= 30 words`) against rendered HTML and run `human-copy` (`packages/copy/`) |
 | Staging & ship | Build once, share private per-page previews, stage commits by path, merge green PRs, verify live URLs |
 | CI & credit failover | Wire [Bastion](https://github.com/SoulCraft-Org/bastion) `ci-overflow.yml` in `ci.yml` and `pages.yml` with `CI_OVERFLOW_RUNNER` and `vars.CI_FREE_POOL` under `$0` caps |
 

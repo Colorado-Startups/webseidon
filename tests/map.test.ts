@@ -189,6 +189,30 @@ test("placement handles overlaps, tie-breaks, cutoffs, MultiPolygon holes, wrap 
   const explicitCapped = classifyAddressPlacement({ region: "alpha", lat: 39.75, lon: -105.5 }, twins, { surroundingMaxKm: 10 });
   assert.equal(explicitCapped.placement, "elsewhere");
 
+  // Record tagged with Region A whose coordinates sit inside Region B beyond Region A's cutoff falls through to Region B
+  const retaggedPayload = buildMapPayload(
+    "Retagged",
+    "genome-basin",
+    ZONES,
+    {
+      startups: [
+        {
+          id: "wrong-tag",
+          name: "Mis-tagged Co",
+          region: "photon-mountain",
+          lat: 39.7482,
+          lon: -104.8397,
+          address: "12635 E Montview Blvd, Aurora, CO 80045",
+        },
+      ],
+    },
+    { surroundingMaxKm: 5 },
+  );
+  assert.equal(retaggedPayload.pins.length, 1);
+  assert.equal(retaggedPayload.pins[0]!.regionId, "genome-basin");
+  assert.equal(retaggedPayload.pins[0]!.placement, "inside");
+  assert.equal(retaggedPayload.counts?.inside.startups, 1);
+
   const cityFallback = classifyAddressPlacement({ city: "Westminster, CO" }, twins, {
     cityLookup: new Map([["westminster", { region: "photon-mountain", placement: "surrounding" }]]),
   });

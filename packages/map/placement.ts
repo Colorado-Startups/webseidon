@@ -160,17 +160,16 @@ export function classifyAddressPlacement(
           return { region: explicitRaw, placement: "inside", distanceKm: 0 };
         }
         const km = distanceToFeatureKm(input.lat!, input.lon!, feature);
-        if (!Number.isFinite(km)) {
-          return { region: "elsewhere", placement: "elsewhere" };
+        if (Number.isFinite(km) && km <= maxKmFor(explicitRaw, options)) {
+          return { region: explicitRaw, placement: "surrounding", distanceKm: roundKm(km) };
         }
-        const rounded = roundKm(km);
-        if (km <= maxKmFor(explicitRaw, options)) {
-          return { region: explicitRaw, placement: "surrounding", distanceKm: rounded };
-        }
-        return { region: "elsewhere", placement: "elsewhere", distanceKm: rounded };
+        // Outside tagged polygon beyond its cutoff: fall through to coordinate search across all regions.
+      } else {
+        return { region: explicitRaw, placement: "inside" };
       }
+    } else {
+      return { region: explicitRaw, placement: "inside" };
     }
-    return { region: explicitRaw, placement: "inside" };
   }
 
   if (hasCoords && features.length > 0) {

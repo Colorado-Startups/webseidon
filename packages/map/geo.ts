@@ -39,6 +39,7 @@ export interface RegionRing {
   name: string;
   color: string;
   coordinates: [number, number][][];
+  polygons?: [number, number][][][];
 }
 
 export interface CityDatasetCounts {
@@ -47,6 +48,10 @@ export interface CityDatasetCounts {
   sponsors: number;
   resources: number;
   events: number;
+}
+
+export interface CityEntry extends CityCoord, CityDatasetCounts {
+  insideCounts?: CityDatasetCounts;
 }
 
 export interface PlacementCounts {
@@ -76,7 +81,7 @@ export interface Map3DPayload {
   siteName: string;
   regionId: string | null;
   regions: RegionRing[];
-  cities: (CityCoord & CityDatasetCounts)[];
+  cities: CityEntry[];
   pins: MapPinRecord[];
   counts?: PlacementCounts;
 }
@@ -181,13 +186,18 @@ export function clampPillarHeight(total: number): number {
 }
 
 export function buildCityPillars(
-  cities: readonly (CityCoord & CityDatasetCounts)[],
+  cities: readonly CityEntry[],
   category: MapCategory = "all",
   defaultColor = "#D4AF37",
+  placementFilter: PlacementFilter = "all",
 ) {
+  if (placementFilter === "surrounding") {
+    return { type: "FeatureCollection" as const, features: [] };
+  }
   const features = cities
     .map((c) => {
-      const total = countForCategory(c, category);
+      const src = placementFilter === "inside" && c.insideCounts ? c.insideCounts : c;
+      const total = countForCategory(src, category);
       if (total <= 0 && category !== "all") return null;
       return {
         type: "Feature" as const,
@@ -197,11 +207,11 @@ export function buildCityPillars(
           regionId: c.regionId ?? "",
           regionName: c.regionName ?? "",
           color: c.color ?? defaultColor,
-          startups: c.startups,
-          investors: c.investors,
-          sponsors: c.sponsors,
-          resources: c.resources,
-          events: c.events,
+          startups: src.startups,
+          investors: src.investors,
+          sponsors: src.sponsors,
+          resources: src.resources,
+          events: src.events,
           total,
           height: clampPillarHeight(total),
         } satisfies PillarProperties,
@@ -224,7 +234,9 @@ export function buildAddressPins(
 ) {
   const features = pins
     .filter((p) => {
-      if (typeof p.lon !== "number" || typeof p.lat !== "number") return false;
+      if (typeof p.lon !== "number" || !Number.isFinite(p.lon) || typeof p.lat !== "number" || !Number.isFinite(p.lat)) {
+        return false;
+      }
       if (category !== "all" && p.category !== category) return false;
       if (placementFilter === "inside" && p.placement !== "inside") return false;
       if (placementFilter === "surrounding" && p.placement !== "surrounding") return false;
@@ -256,7 +268,7 @@ export function buildAddressPins(
 }
 
 export function buildOverviewPins(
-  cities: readonly (CityCoord & CityDatasetCounts)[],
+  cities: readonly CityEntry[],
   pins: readonly MapPinRecord[],
   category: MapCategory = "all",
   defaultColor = "#D4AF37",
@@ -269,7 +281,8 @@ export function buildOverviewPins(
       ? []
       : cities
           .map((c) => {
-            const total = countForCategory(c, category);
+            const src = placementFilter === "inside" && c.insideCounts ? c.insideCounts : c;
+            const total = countForCategory(src, category);
             if (total <= 0 && category !== "all") return null;
             return {
               type: "Feature" as const,
@@ -284,11 +297,11 @@ export function buildOverviewPins(
                 color: c.color ?? defaultColor,
                 href: null,
                 total,
-                startups: c.startups,
-                investors: c.investors,
-                sponsors: c.sponsors,
-                resources: c.resources,
-                events: c.events,
+                startups: src.startups,
+                investors: src.investors,
+                sponsors: src.sponsors,
+                resources: src.resources,
+                events: src.events,
               } satisfies PinProperties,
               geometry: {
                 type: "Point" as const,

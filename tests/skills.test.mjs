@@ -40,6 +40,7 @@ test('all Webseidon plugin skills exist with SKILL.md and clean metadata', () =>
   const expected = [
     'cloudflare-edge',
     'craft-site',
+    'map-builder',
     'mcp-setup',
     'prompt-fibo',
     'prompt-ltx',

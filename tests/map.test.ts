@@ -3,13 +3,16 @@ import test from "node:test";
 
 import {
   buildAddressPins,
+  buildCityPillars,
   buildMapPayload,
   buildOverviewPins,
   classifyAddressPlacement,
   distanceToFeatureKm,
   haversineKm,
+  pointInPolygonFeature,
   projectSvgPoster,
   renderPopupHtml,
+  serializeMapPayload,
   type GeoZoneFeature,
   type PolygonFeature,
 } from "../packages/map/index.ts";
@@ -91,6 +94,15 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
         website: "https://example.com/bio",
       },
       {
+        id: "anschutz-inside",
+        name: "Anschutz Cell Labs",
+        hq_city: "Aurora",
+        address: "12635 E Montview Blvd, Aurora, CO 80045",
+        lat: 39.7482,
+        lon: -104.8397,
+        website: "https://example.com/cell",
+      },
+      {
         id: "near-airport",
         name: "East Corridor Logistics",
         hq_city: "Aurora",
@@ -102,10 +114,10 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
     ],
   });
 
-  assert.equal(payload.pins.length, 3);
-  assert.equal(payload.counts?.inside.startups, 2);
+  assert.equal(payload.pins.length, 4);
+  assert.equal(payload.counts?.inside.startups, 3);
   assert.equal(payload.counts?.surrounding.startups, 1);
-  assert.equal(payload.counts?.insidePins, 2);
+  assert.equal(payload.counts?.insidePins, 3);
   assert.equal(payload.counts?.surroundingPins, 1);
 
   const photonPin = payload.pins.find((p) => p.id === "boulder-co")!;
@@ -118,7 +130,7 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
   assert.equal(bioPin.placement, "inside");
 
   const insideOnly = buildAddressPins(payload.pins, "all", "inside");
-  assert.equal(insideOnly.features.length, 2);
+  assert.equal(insideOnly.features.length, 3);
 
   const surroundingOnly = buildOverviewPins(payload.cities, payload.pins, "all", "#D4AF37", "surrounding");
   assert.equal(surroundingOnly.features.length, 1);
@@ -131,7 +143,105 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
     assert.match(popup, /Surrounding Genome Basin/);
   }
 
-  const poster = projectSvgPoster(payload.regions, payload.cities, payload.pins);
-  assert.equal(poster.addressPins.length, 3);
-  assert.ok(poster.cities.every((c) => c.cy >= 16 && c.cy <= poster.height - 16));
+  const poster = projectSvgPoster(payload.regions, payload.cities, [
+    ...payload.pins,
+    { id: "bad-nan", title: "Bad", category: "startups", city: "Denver", regionId: "photon-mountain", lon: Number.NaN, lat: 39.7 },
+  ]);
+  assert.equal(poster.addressPins.length, 4);
+  assert.ok(poster.cities.every((c) => c.cx >= 16 && c.cx <= poster.width - 16 && c.cy >= 16 && c.cy <= poster.height - 16));
+
+  // Verify matchCity does not leak genome-basin "Denver" records into photon-mountain's Denver summary.
+  const denverCity = payload.cities.find((c) => c.regionId === "photon-mountain" && c.name === "Denver")!;
+  assert.equal(denverCity.startups, 1);
+
+  // Verify buildOverviewPins & buildCityPillars filter "inside" without inflating city counts with surrounding records.
+  const insideOverview = buildOverviewPins(payload.cities, payload.pins, "all", "#D4AF37", "inside");
+  const auroraCityPin = insideOverview.features.find((f) => f.properties.kind === "pin" && f.properties.city === "Aurora");
+  assert.ok(auroraCityPin && auroraCityPin.properties.kind === "pin");
+  assert.equal(auroraCityPin.properties.startups, 1);
+
+  const pillars = buildCityPillars(payload.cities, "all", "#D4AF37", "inside");
+  const auroraPillar = pillars.features.find((f) => f.properties.city === "Aurora");
+  assert.equal(auroraPillar?.properties.total, 1);
+  assert.equal(buildCityPillars(payload.cities, "all", "#D4AF37", "surrounding").features.length, 0);
+});
+
+test("placement handles overlaps, tie-breaks, cutoffs, MultiPolygon holes, wrap edges, and XSS escaping", () => {
+  // Overlapping polygons must throw strictly.
+  const overlapping: PolygonFeature[] = [
+    { id: "a", properties: { id: "a" }, geometry: { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] } },
+    { id: "b", properties: { id: "b" }, geometry: { type: "Polygon", coordinates: [[[1, 1], [3, 1], [3, 3], [1, 3], [1, 1]]] } },
+  ];
+  assert.throws(() => classifyAddressPlacement({ id: "overlap-pt", lat: 1.5, lon: 1.5 }, overlapping), /match multiple regions/);
+
+  // Tie-breaking honors regionOrder then alphabetical fallback; surroundingMaxKm caps distant explicit and auto placements.
+  const twins: PolygonFeature[] = [
+    { id: "zeta", properties: { id: "zeta" }, geometry: { type: "Polygon", coordinates: [[[-105.2, 39.7], [-105.1, 39.7], [-105.1, 39.8], [-105.2, 39.8]]] } },
+    { id: "alpha", properties: { id: "alpha" }, geometry: { type: "Polygon", coordinates: [[[-105.0, 39.7], [-104.9, 39.7], [-104.9, 39.8], [-105.0, 39.8]]] } },
+  ];
+  const ordered = classifyAddressPlacement({ lat: 39.75, lon: -105.05 }, twins, { regionOrder: ["zeta", "alpha"] });
+  assert.equal(ordered.region, "zeta");
+  assert.equal(ordered.placement, "surrounding");
+
+  const capped = classifyAddressPlacement({ lat: 39.75, lon: -105.05 }, twins, { surroundingMaxKm: 1 });
+  assert.equal(capped.placement, "elsewhere");
+
+  const explicitCapped = classifyAddressPlacement({ region: "alpha", lat: 39.75, lon: -105.5 }, twins, { surroundingMaxKm: 10 });
+  assert.equal(explicitCapped.placement, "elsewhere");
+
+  const cityFallback = classifyAddressPlacement({ city: "Westminster, CO" }, twins, {
+    cityLookup: new Map([["westminster", { region: "photon-mountain", placement: "surrounding" }]]),
+  });
+  assert.deepEqual(cityFallback, { region: "photon-mountain", placement: "surrounding" });
+
+  // MultiPolygon with hole and unclosed closing edge
+  const donutMulti: PolygonFeature = {
+    id: "donut",
+    properties: { id: "donut" },
+    geometry: {
+      type: "MultiPolygon",
+      coordinates: [
+        [
+          [[-105.4, 39.7], [-105.1, 39.7], [-105.1, 40.0], [-105.4, 40.0]],
+          [[-105.3, 39.8], [-105.2, 39.8], [-105.2, 39.9], [-105.3, 39.9]],
+        ],
+        [[[-104.9, 39.7], [-104.8, 39.7], [-104.8, 39.8], [-104.9, 39.8], [-104.9, 39.7]]],
+      ],
+    },
+  };
+  assert.equal(pointInPolygonFeature(-105.25, 39.85, donutMulti), false);
+  assert.equal(pointInPolygonFeature(-105.35, 39.75, donutMulti), true);
+  assert.equal(pointInPolygonFeature(-104.85, 39.75, donutMulti), true);
+  assert.ok(distanceToFeatureKm(39.85, -105.25, donutMulti) > 0);
+
+  const poster = projectSvgPoster(
+    [
+      {
+        id: "donut",
+        name: "Donut",
+        color: "#0568A4",
+        coordinates: (donutMulti.geometry.coordinates as [number, number][][][]).flat(),
+        polygons: donutMulti.geometry.coordinates as [number, number][][][],
+      },
+    ],
+    [{ name: "Edge", lon: -105.5, lat: 40.05, startups: 2, investors: 0, sponsors: 0, resources: 0, events: 0 }],
+  );
+  assert.ok(poster.rings[0]!.d.split("Z").length >= 4);
+  assert.ok(poster.cities[0]!.cx >= 16 && poster.cities[0]!.cy >= 16);
+
+  // Popup XSS & script-breakout serialization safety
+  const html = renderPopupHtml({
+    kind: "address",
+    title: '<script>alert(1)</script>',
+    category: "startups",
+    address: '100 Main "St" & <Suite>',
+    href: "javascript:alert(1)",
+  });
+  assert.equal(html.includes("<script>"), false);
+  assert.equal(html.includes("javascript:"), false);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+
+  const json = serializeMapPayload({ siteName: "<a>", regionId: null, regions: [], cities: [], pins: [] });
+  assert.equal(json.includes("<"), false);
+  assert.match(json, /\\u003c/);
 });

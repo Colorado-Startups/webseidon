@@ -227,7 +227,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
           commerce_description: 'Webseidon MCP and the open-source CLI and Web Studio are free Apache-2.0 tools with no in-chat billing.',
         },
         publication: {
-          release_notes: 'Initial Webseidon remote MCP and 10-skill website builder plugin.',
+          release_notes: 'Initial Webseidon remote MCP and 11-skill website builder plugin.',
         },
       },
     },

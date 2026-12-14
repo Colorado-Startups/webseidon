@@ -36,4 +36,4 @@ flowchart LR
 1. **Craft Wing**: Structure (`docs/page-roles.md`), Theme (`#001970` Colorado Light + Pause motion), Brand Guidelines (`DESIGN.md`, zero em dashes, `<25k`-tri GLB provenance).
 2. **Reach Wing**: SEO Mastery (meta, OG, sitemap, `<= 15 KB` gzip JS, `CLS <= 0.1`) and AEO / AI Findability (`/llms.txt`, `/llms-full.txt`, `/mcp`, `server.json`, `FAQPage` JSON-LD).
 3. **Fortress Wing**: Security & Privacy (SHA-256 CSP, GPC/DNT), Custom Domain & DNSSEC/SPF/DKIM/DMARC, and Launch Loop (Workers Previews, Project Board, Visual Wiki).
-4. **3D Map & Address Builder**: Follow `plugin/skills/map-builder/SKILL.md` (`packages/map/`) for interactive 3D terrain, real geography, road labels above fills, and verified street-address pins with inside-boundary vs surrounding closest-geography placement.
+4. **3D Map & Address Builder**: Follow `map-builder` (`plugin/skills/map-builder/SKILL.md`, with source-repo TypeScript helpers in `packages/map/`) for interactive 3D terrain, real geography, road labels above fills, and verified street-address pins with inside-boundary vs surrounding closest-geography placement.

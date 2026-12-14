@@ -159,11 +159,15 @@ export function classifyAddressPlacement(
         if (pointInPolygonFeature(input.lon!, input.lat!, feature)) {
           return { region: explicitRaw, placement: "inside", distanceKm: 0 };
         }
-        return {
-          region: explicitRaw,
-          placement: "surrounding",
-          distanceKm: roundKm(distanceToFeatureKm(input.lat!, input.lon!, feature)),
-        };
+        const km = distanceToFeatureKm(input.lat!, input.lon!, feature);
+        if (!Number.isFinite(km)) {
+          return { region: "elsewhere", placement: "elsewhere" };
+        }
+        const rounded = roundKm(km);
+        if (km <= maxKmFor(explicitRaw, options)) {
+          return { region: explicitRaw, placement: "surrounding", distanceKm: rounded };
+        }
+        return { region: "elsewhere", placement: "elsewhere", distanceKm: rounded };
       }
     }
     return { region: explicitRaw, placement: "inside" };
@@ -174,8 +178,9 @@ export function classifyAddressPlacement(
     const lon = input.lon!;
     const hits: string[] = [];
     for (const f of features) {
-      if (pointInPolygonFeature(lon, lat, f)) {
-        hits.push(f.properties.id || f.id || "");
+      const fid = f.properties.id || f.id || "";
+      if (fid && pointInPolygonFeature(lon, lat, f)) {
+        hits.push(fid);
       }
     }
     if (hits.length > 1) {
@@ -192,22 +197,26 @@ export function classifyAddressPlacement(
       .filter((entry) => entry.id && Number.isFinite(entry.km));
 
     if (distances.length > 0) {
-      let minKm = Number.POSITIVE_INFINITY;
+      const eligible = distances.filter((d) => d.km <= maxKmFor(d.id, options));
+      if (eligible.length > 0) {
+        let minKm = Number.POSITIVE_INFINITY;
+        for (const d of eligible) {
+          if (d.km < minKm) minKm = d.km;
+        }
+        const tied = eligible.filter((d) => d.km <= minKm + 0.001);
+        tied.sort((a, b) => {
+          const oa = orderOf.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+          const ob = orderOf.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+          return oa !== ob ? oa - ob : a.id.localeCompare(b.id);
+        });
+        const winner = tied[0]!;
+        return { region: winner.id, placement: "surrounding", distanceKm: roundKm(winner.km) };
+      }
+      let minAll = Number.POSITIVE_INFINITY;
       for (const d of distances) {
-        if (d.km < minKm) minKm = d.km;
+        if (d.km < minAll) minAll = d.km;
       }
-      const tied = distances.filter((d) => d.km <= minKm + 0.001);
-      tied.sort((a, b) => {
-        const oa = orderOf.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-        const ob = orderOf.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-        return oa !== ob ? oa - ob : a.id.localeCompare(b.id);
-      });
-      const winner = tied[0]!;
-      const rounded = roundKm(winner.km);
-      if (minKm <= maxKmFor(winner.id, options)) {
-        return { region: winner.id, placement: "surrounding", distanceKm: rounded };
-      }
-      return { region: "elsewhere", placement: "elsewhere", distanceKm: rounded };
+      return { region: "elsewhere", placement: "elsewhere", distanceKm: roundKm(minAll) };
     }
   }
 

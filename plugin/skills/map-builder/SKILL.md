@@ -21,9 +21,11 @@ flowchart LR
 | --- | --- | --- |
 | Inside boundary | Point sits inside a region polygon (`distanceKm = 0`, solid marker) | `classifyAddressPlacement()` |
 | Surrounding area | Point outside all polygons within threshold picks closest boundary segment | `distanceToFeatureKm()` |
-| Road legibility | Insert polygon fills and 3D pillars below `firstSymbolLayerId()` | `packages/map/geo.ts` |
-| Street popup | Show category, placement badge, street address, distance, and listing URL | `renderPopupHtml()` |
+| Road legibility | Insert polygon fills and 3D pillars below `firstSymbolLayerId()` | `packages/map/geo.ts` (source repo reference) |
+| Street popup | Show category, placement badge, street address, distance, and listing URL | `renderPopupHtml()` (source repo reference) |
 | Zero fabrication | Never guess coordinates; attach verified `geo_source` HTTPS URL or keep city fallback | `$0` Census / OSM geocoding |
+
+Monorepo adopters copy or re-export the reference TypeScript helpers from `packages/map/` (`placement.ts`, `geo.ts`, `payload.ts`) in the `Colorado-Startups/webseidon` source repository.
 
 ## Verification Checklist
 

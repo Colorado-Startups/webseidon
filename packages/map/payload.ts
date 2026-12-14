@@ -2,8 +2,8 @@
 import {
   boundsFromCoords,
   CATEGORY_ACCENT,
-  type CityCoord,
   type CityDatasetCounts,
+  type CityEntry,
   type Map3DPayload,
   type MapPinRecord,
   type PlacementCounts,
@@ -98,19 +98,21 @@ export function buildMapPayload(
 
   const regions: RegionRing[] = selected.map((z) => {
     const id = z.properties.id || z.id;
-    const coords =
+    const polygons: [number, number][][][] =
       z.geometry.type === "Polygon"
-        ? (z.geometry.coordinates as [number, number][][])
-        : (z.geometry.coordinates as [number, number][][][]).flat();
+        ? [z.geometry.coordinates as [number, number][][]]
+        : (z.geometry.coordinates as [number, number][][][]);
+    const coords = polygons.flat();
     return {
       id,
       name: z.properties.name,
       color: REGION_ACCENT[id] ?? "#0568A4",
       coordinates: coords,
+      polygons,
     };
   });
 
-  const cityMap = new Map<string, CityCoord & CityDatasetCounts>();
+  const cityMap = new Map<string, CityEntry>();
   const cityLookup = new Map<string, { region: string; placement: "inside" | "surrounding" }>();
 
   for (const z of zones) {
@@ -141,11 +143,12 @@ export function buildMapPayload(
         regionName: z.properties.name,
         color,
         ...emptyCounts(),
+        insideCounts: emptyCounts(),
       });
     }
   }
 
-  const byCityName = new Map<string, (CityCoord & CityDatasetCounts)[]>();
+  const byCityName = new Map<string, CityEntry[]>();
   for (const entry of cityMap.values()) {
     const k = normalizePlaceKey(entry.name);
     const list = byCityName.get(k) ?? [];
@@ -157,11 +160,15 @@ export function buildMapPayload(
     const text = (raw ?? "").trim();
     if (!text) return undefined;
     const parts = text.split(",").map((p) => normalizePlaceKey(p.trimEnd().replace(/(?:^|\s)\d{5}(?:-\d{4})?$/, "")));
+    const hasScopedRegion = Boolean(resolvedRegion && resolvedRegion !== "elsewhere" && resolvedRegion !== "statewide");
     for (let i = parts.length - 1; i >= 0; i--) {
       const part = parts[i]!;
       if (!part || part === "co" || part === "colorado" || part === "usa") continue;
-      const exact = resolvedRegion ? cityMap.get(`${resolvedRegion}:${part}`) : undefined;
-      if (exact) return exact;
+      if (hasScopedRegion) {
+        const exact = cityMap.get(`${resolvedRegion}:${part}`);
+        if (exact) return exact;
+        continue;
+      }
       const fallback = byCityName.get(part)?.[0];
       if (fallback) return fallback;
     }
@@ -220,7 +227,12 @@ export function buildMapPayload(
         else if (result.placement === "surrounding") counts.surrounding[category] += 1;
 
         const cityHit = matchCity(r.hq_city ?? r.city ?? r.location ?? "", result.region);
-        if (cityHit) cityHit[category] += 1;
+        if (cityHit) {
+          cityHit[category] += 1;
+          if (result.placement === "inside" && cityHit.insideCounts) {
+            cityHit.insideCounts[category] += 1;
+          }
+        }
       }
 
       if (hasCoords && (!regionId || result.region === regionId)) {
@@ -267,16 +279,18 @@ export function serializeMapPayload(payload: Map3DPayload): string {
 
 export function projectSvgPoster(
   regions: readonly RegionRing[],
-  cities: readonly (CityCoord & CityDatasetCounts)[],
+  cities: readonly CityEntry[],
   pins: readonly MapPinRecord[] = [],
   width = 640,
   height = 340,
 ) {
-  const allCoords = [
-    ...regions.flatMap((r) => r.coordinates[0] ?? []),
-    ...pins
-      .filter((p) => typeof p.lon === "number" && typeof p.lat === "number")
-      .map((p) => [p.lon!, p.lat!] as [number, number]),
+  const finitePins = pins.filter(
+    (p) => typeof p.lon === "number" && Number.isFinite(p.lon) && typeof p.lat === "number" && Number.isFinite(p.lat),
+  );
+  const allCoords: [number, number][] = [
+    ...regions.flatMap((r) => (r.polygons ? r.polygons.flat(2) : r.coordinates.flat())),
+    ...cities.map((c) => [c.lon, c.lat] as [number, number]),
+    ...finitePins.map((p) => [p.lon!, p.lat!] as [number, number]),
   ];
   const [[w, s], [e, n]] = boundsFromCoords(allCoords);
   const pad = 28;
@@ -291,43 +305,59 @@ export function projectSvgPoster(
     Number((height - oy - (lat - s) * scale).toFixed(1)),
   ];
 
+  const svgPathForRing = (ring: readonly [number, number][]) => {
+    if (ring.length === 0) return "";
+    return `${ring.map((pt, idx) => {
+      const [x, y] = project(pt);
+      return `${idx === 0 ? "M" : "L"}${x},${y}`;
+    }).join(" ")} Z`;
+  };
+
   return {
     width,
     height,
-    rings: regions.map((r) => ({
-      id: r.id,
-      name: r.name,
-      color: r.color,
-      points: (r.coordinates[0] ?? []).map(project).map(([x, y]) => `${x},${y}`).join(" "),
-    })),
+    rings: regions.map((r) => {
+      const polygons = r.polygons ?? [r.coordinates];
+      const d = polygons
+        .flat()
+        .map(svgPathForRing)
+        .filter(Boolean)
+        .join(" ");
+      return {
+        id: r.id,
+        name: r.name,
+        color: r.color,
+        points: (r.coordinates[0] ?? []).map(project).map(([x, y]) => `${x},${y}`).join(" "),
+        d,
+      };
+    }),
     cities: cities.map((c) => {
       const [cx, cy] = project([c.lon, c.lat]);
       const total = c.startups + c.investors + c.sponsors + c.resources + c.events;
+      const clampX = Math.max(16, Math.min(width - 16, cx));
       const clampY = Math.max(16, Math.min(height - 16, cy));
       return {
         name: c.name,
         regionName: c.regionName ?? "",
         color: c.color ?? "#0568A4",
-        cx,
+        cx: clampX,
         cy: clampY,
         r: Math.min(11, Math.max(4, Math.round(3 + Math.sqrt(total)))),
         total,
       };
     }),
-    addressPins: pins
-      .filter((p) => typeof p.lon === "number" && typeof p.lat === "number")
-      .map((p) => {
-        const [cx, cy] = project([p.lon!, p.lat!]);
-        return {
-          id: p.id,
-          title: p.title,
-          category: p.category,
-          placement: p.placement ?? "inside",
-          address: p.address ?? null,
-          color: CATEGORY_ACCENT[p.category] ?? "#0568A4",
-          cx,
-          cy,
-        };
-      }),
+    addressPins: finitePins.map((p) => {
+      const [cx, cy] = project([p.lon!, p.lat!]);
+      return {
+        id: p.id,
+        title: p.title,
+        category: p.category,
+        placement: p.placement ?? "inside",
+        address: p.address ?? null,
+        color: CATEGORY_ACCENT[p.category] ?? "#0568A4",
+        cx: Math.max(8, Math.min(width - 8, cx)),
+        cy: Math.max(8, Math.min(height - 8, cy)),
+      };
+    }),
   };
 }

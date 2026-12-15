@@ -8,6 +8,58 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../packages/cli/index.ts';
 
+test('create generates a complete site with matching origin and refuses existing files or symlink destinations', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'webseidon-create-'));
+  try {
+    const target = join(tmp, 'regional-site');
+    const result = runCli(['create', 'Regional Site', '--dir', target, '--url', 'https://regional.example.org', '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+    assert.equal(manifest.name, 'regional-site');
+    assert.equal(manifest.overrides['css-what'], '8.1.0');
+    assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).name, 'regional-site');
+    assert.match(readFileSync(join(target, 'astro.config.mjs'), 'utf8'), /https:\/\/regional\.example\.org/);
+    for (const file of ['src/pages/index.astro', 'src/worker.mjs', 'src/mcp-handler.mjs', 'src/harbor-model.mjs', 'public/_headers', '.webseidon/harbor.json']) {
+      assert.ok(existsSync(join(target, file)), file);
+    }
+    const original = readFileSync(join(target, 'package.json'), 'utf8');
+    assert.equal(runCli(['create', '--dir', target, '--force']).code, 1);
+    assert.equal(readFileSync(join(target, 'package.json'), 'utf8'), original);
+    const occupied = join(tmp, 'occupied');
+    mkdirSync(occupied);
+    writeFileSync(join(occupied, 'keep.txt'), 'user content');
+    assert.equal(runCli(['create', '--dir', occupied]).code, 1);
+    assert.equal(existsSync(join(occupied, '.webseidon')), false);
+    const linked = join(tmp, 'linked');
+    symlinkSync(occupied, linked);
+    assert.equal(runCli(['create', '--dir', linked]).code, 1);
+    assert.equal(runCli(['create', '--help'], tmp).code, 0);
+    assert.equal(existsSync(join(tmp, 'my-webseidon-site')), false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('published tarball contains a self-contained create command and complete starter', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'webseidon-package-'));
+  try {
+    const root = fileURLToPath(new URL('../', import.meta.url));
+    const report = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', tmp], { cwd: root, encoding: 'utf8' }));
+    const [packed] = Array.isArray(report) ? report : Object.values(report) as { filename: string }[];
+    execFileSync('tar', ['-xf', join(tmp, packed.filename), '-C', tmp]);
+    const target = join(tmp, 'generated');
+    const output = execFileSync(process.execPath, [join(tmp, 'package/bin/webseidon.js'), 'create', 'Packed Site', '--dir', target, '--json'], { encoding: 'utf8' });
+    assert.equal(JSON.parse(output).siteName, 'packed-site');
+    assert.ok(existsSync(join(target, 'src/pages/index.astro')));
+    assert.ok(existsSync(join(target, 'src/mcp-handler.mjs')));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    execFileSync(process.execPath, ['--test', 'src/worker.test.mjs'], { cwd: target, encoding: 'utf8', env });
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, writes setup ZIP, and evaluates harbor state', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'webseidon-cli-'));
   try {

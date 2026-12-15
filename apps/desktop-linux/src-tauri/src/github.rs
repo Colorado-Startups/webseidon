@@ -3,10 +3,13 @@
 use serde::{Deserialize, Serialize};
 
 /// Registered fine-grained Colorado Startups GitHub App (Device Flow, zero secret, zero classic OAuth scopes).
+const DEFAULT_GITHUB_CLIENT_ID: &str = "Iv23li8FD2h9CKzkqx6l";
+const DEFAULT_GITHUB_APP_INSTALL_URL: &str = "https://github.com/apps/colorado-startups-webseidon-app/installations/new";
 pub const GITHUB_CLIENT_ID: &str = match option_env!("WEBSEIDON_GH_CLIENT_ID") {
     Some(v) if !v.is_empty() => v,
-    _ => "Iv23li8FD2h9CKzkqx6l",
+    _ => DEFAULT_GITHUB_CLIENT_ID,
 };
+pub const GITHUB_APP_INSTALL_URL: Option<&str> = option_env!("WEBSEIDON_GH_APP_INSTALL_URL");
 pub const GITHUB_API: &str = "https://api.github.com";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,7 +128,7 @@ pub fn validate_client_id(client_id: &str) -> Result<&str, String> {
         || trimmed.contains("PENDING")
         || !trimmed.starts_with("Iv")
         || trimmed.len() < 4
-        || trimmed.bytes().any(|b| b <= b' ' || b == 0x7f)
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
     {
         return Err(String::from("Webseidon requires a registered fine-grained GitHub App Client ID (Iv...)."));
     }
@@ -182,9 +185,60 @@ struct InstallationAccount {
     description: Option<String>,
 }
 
+#[derive(Deserialize, Default)]
+struct InstallationPermissions {
+    administration: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct InstallationEntry {
     account: Option<InstallationAccount>,
+    #[serde(default)]
+    permissions: Option<InstallationPermissions>,
+}
+
+fn installation_can_create_repos(entry: &InstallationEntry) -> bool {
+    match entry.permissions.as_ref().and_then(|p| p.administration.as_deref()) {
+        Some(level) => level == "write",
+        None => true,
+    }
+}
+
+fn app_install_guidance(client_id: &str, install_url: Option<&str>, target: &str) -> String {
+    if let Some(url) = install_url.map(str::trim).filter(|u| !u.is_empty() && (u.starts_with("https://") || u.starts_with("http://"))) {
+        return format!("The configured GitHub App is not installed on {target}. Open {url} to install it there, then retry.");
+    }
+    if client_id.trim() == DEFAULT_GITHUB_CLIENT_ID {
+        return format!("Colorado Startups Webseidon App is not installed on {target}. Open {DEFAULT_GITHUB_APP_INSTALL_URL} to install it there, then retry.");
+    }
+    format!(
+        "The configured GitHub App ({}) is not installed on {target}. Install that GitHub App on {target} from GitHub Settings, then retry.",
+        client_id.trim()
+    )
+}
+
+async fn check_org_membership(http: &reqwest::Client, api_base: &str, gh_token: &str, org: &str) -> Option<bool> {
+    #[derive(Deserialize)]
+    struct OrgMembership {
+        state: Option<String>,
+    }
+    let resp = http
+        .get(format!("{api_base}/user/memberships/orgs/{org}"))
+        .bearer_auth(gh_token)
+        .header("user-agent", "webseidon-desktop/1.0.0")
+        .header("accept", "application/vnd.github+json")
+        .send()
+        .await
+        .ok()?;
+    let status = resp.status().as_u16();
+    if status == 200 {
+        let parsed: OrgMembership = resp.json().await.ok()?;
+        return Some(parsed.state.as_deref() == Some("active"));
+    }
+    if status == 404 {
+        return Some(false);
+    }
+    None
 }
 
 #[derive(Deserialize)]
@@ -217,11 +271,17 @@ async fn list_installation_orgs(http: &reqwest::Client, api_base: &str, gh_token
     let mut seen = std::collections::HashSet::new();
     let mut orgs = Vec::new();
     for entry in list_installations(http, api_base, gh_token).await? {
+        if !installation_can_create_repos(&entry) {
+            continue;
+        }
         if let Some(acct) = entry.account
             && acct.kind.as_deref() == Some("Organization")
             && let Some(login) = acct.login.filter(|s| !s.is_empty())
             && seen.insert(login.clone())
         {
+            if check_org_membership(http, api_base, gh_token, &login).await == Some(false) {
+                continue;
+            }
             orgs.push(OrgEntry { login, description: acct.description });
         }
     }
@@ -268,6 +328,9 @@ async fn ensure_target_installation(http: &reqwest::Client, api_base: &str, gh_t
     let target_org = owner_org.map(str::trim).filter(|s| !s.is_empty());
     let installs = list_installations(http, api_base, gh_token).await?;
     let matched = installs.into_iter().any(|entry| {
+        if !installation_can_create_repos(&entry) {
+            return false;
+        }
         let Some(acct) = entry.account else { return false };
         match target_org {
             Some(org) => acct.kind.as_deref() == Some("Organization")
@@ -277,9 +340,7 @@ async fn ensure_target_installation(http: &reqwest::Client, api_base: &str, gh_t
     });
     if !matched {
         let target = target_org.unwrap_or("your Personal Account");
-        return Err(format!(
-            "Colorado Startups Webseidon App is not installed on {target}. Open https://github.com/apps/colorado-startups-webseidon-app/installations/new to install it there, then retry."
-        ));
+        return Err(app_install_guidance(GITHUB_CLIENT_ID, GITHUB_APP_INSTALL_URL, target));
     }
     Ok(())
 }
@@ -318,7 +379,18 @@ pub async fn create_and_seed_repo(
         }))
         .send().await.map_err(|e| e.without_url().to_string())?;
     if !create.status().is_success() {
-        return Err(format!("GitHub repo creation returned HTTP {}", create.status().as_u16()));
+        let code = create.status().as_u16();
+        if matches!(code, 403 | 404) {
+            return Err(match clean_org.as_deref() {
+                Some(org) => format!(
+                    "GitHub denied repository creation in {org} (HTTP {code}). Confirm you are an active organization member allowed to create repositories and that the GitHub App is installed on {org} with Administration, Contents, and Workflows write access."
+                ),
+                None => format!(
+                    "GitHub denied personal repository creation (HTTP {code}). Confirm the GitHub App is installed on your Personal Account with Administration, Contents, and Workflows write access."
+                ),
+            });
+        }
+        return Err(format!("GitHub repo creation returned HTTP {code}"));
     }
     let info: serde_json::Value = create.json().await.map_err(|e| e.to_string())?;
     let full_name = info["full_name"].as_str().ok_or_else(|| String::from("Missing repo full_name"))?.to_owned();
@@ -407,7 +479,17 @@ mod tests {
             assert!(start_device_flow(&http, &format!("http://127.0.0.1:{port}"), "WEBSEIDON_GH_CLIENT_ID_PENDING").await.is_err());
             assert!(validate_client_id("Iv").is_err());
             assert!(validate_client_id("Iv23 bad").is_err());
+            assert!(validate_client_id("Iv23\u{00A0}abc").is_err());
             assert!(poll_device_token(&http, &format!("http://127.0.0.1:{port}"), "Ov23liBZxlSZyL2TjTs2", "dev1").await.is_err());
+
+            let default_msg = app_install_guidance(DEFAULT_GITHUB_CLIENT_ID, None, "your Personal Account");
+            assert!(default_msg.contains(DEFAULT_GITHUB_APP_INSTALL_URL));
+            let custom_msg = app_install_guidance("Iv23CustomApp123", None, "acme");
+            assert!(!custom_msg.contains(DEFAULT_GITHUB_APP_INSTALL_URL));
+            assert!(custom_msg.contains("Iv23CustomApp123"));
+            let custom_url_msg = app_install_guidance("Iv23CustomApp123", Some("https://github.com/apps/staging-app/installations/new"), "acme");
+            assert!(custom_url_msg.contains("https://github.com/apps/staging-app/installations/new"));
+            assert!(!custom_url_msg.contains(DEFAULT_GITHUB_APP_INSTALL_URL));
         });
     }
 
@@ -418,26 +500,91 @@ mod tests {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
             let port = listener.local_addr().unwrap().port();
             tokio::spawn(async move {
-                for _ in 0..2 {
-                    let (mut sock, _) = listener.accept().await.unwrap();
+                loop {
+                    let Ok((mut sock, _)) = listener.accept().await else { break };
                     let mut buf = [0u8; 4096];
                     let n = sock.read(&mut buf).await.unwrap();
                     let req = String::from_utf8_lossy(&buf[..n]);
-                    assert!(req.starts_with("GET /user/installations"), "Expected /user/installations request, got: {req}");
-                    let body = r#"{"total_count":1,"installations":[{"account":{"login":"colorado-startups","type":"Organization","description":"Startup community"}}]}"#;
-                    let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+                    let (status, body) = if req.starts_with("GET /user/installations") {
+                        (
+                            "200 OK",
+                            r#"{"total_count":4,"installations":[{"account":{"login":"colorado-startups","type":"Organization","description":"Startup community"},"permissions":{"administration":"write"}},{"account":{"login":"outside-org","type":"Organization","description":"Collaborator only"},"permissions":{"administration":"write"}},{"account":{"login":"readonly-org","type":"Organization","description":"Read only"},"permissions":{"administration":"read"}},{"account":{"login":"unverified-org","type":"Organization","description":"Members hidden"},"permissions":{"administration":"write"}}]}"#,
+                        )
+                    } else if req.starts_with("GET /user/memberships/orgs/colorado-startups") {
+                        ("200 OK", r#"{"state":"active"}"#)
+                    } else if req.starts_with("GET /user/memberships/orgs/outside-org") {
+                        ("404 Not Found", r#"{"message":"Not Found"}"#)
+                    } else if req.starts_with("GET /user/memberships/orgs/unverified-org") {
+                        ("403 Forbidden", r#"{"message":"Resource not accessible"}"#)
+                    } else {
+                        panic!("Unexpected request: {req}");
+                    };
+                    let resp = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
                     sock.write_all(resp.as_bytes()).await.unwrap();
                 }
             });
             let http = reqwest::Client::new();
             let orgs = list_orgs(&http, &format!("http://127.0.0.1:{port}"), "ghu_test_token").await.unwrap();
-            assert_eq!(orgs.len(), 1);
+            assert_eq!(orgs.len(), 2);
             assert_eq!(orgs[0].login, "colorado-startups");
+            assert_eq!(orgs[1].login, "unverified-org");
 
             let err = create_and_seed_repo(&http, &format!("http://127.0.0.1:{port}"), "ghu_test_token", "my-site", false, "startup", "https://my-site.workers.dev", None)
                 .await
                 .unwrap_err();
             assert!(err.contains("https://github.com/apps/colorado-startups-webseidon-app/installations/new"), "unexpected err: {err}");
+        });
+    }
+
+    #[test]
+    fn non_ghu_org_fallbacks_user_install_and_actionable_403() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let call = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let call_srv = call.clone();
+            tokio::spawn(async move {
+                loop {
+                    let Ok((mut sock, _)) = listener.accept().await else { break };
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap();
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let step = call_srv.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let (status, body) = if req.starts_with("GET /user/orgs") && step == 0 {
+                        ("403 Forbidden", r#"{"message":"Forbidden"}"#)
+                    } else if req.starts_with("GET /user/orgs") {
+                        ("200 OK", r#"[]"#)
+                    } else if req.starts_with("GET /user/installations") {
+                        ("200 OK", r#"{"total_count":2,"installations":[{"account":{"login":"alice","type":"User","description":null},"permissions":{"administration":"write"}},{"account":{"login":"acme-org","type":"Organization","description":"Acme"},"permissions":{"administration":"write"}}]}"#)
+                    } else if req.starts_with("GET /user/memberships/orgs/acme-org") {
+                        ("200 OK", r#"{"state":"active"}"#)
+                    } else if req.starts_with("POST /orgs/acme-org/repos") {
+                        ("403 Forbidden", r#"{"message":"Must have admin rights"}"#)
+                    } else {
+                        panic!("Unexpected request ({step}): {req}");
+                    };
+                    let resp = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+                    sock.write_all(resp.as_bytes()).await.unwrap();
+                }
+            });
+            let http = reqwest::Client::new();
+            let orgs_from_403 = list_orgs(&http, &format!("http://127.0.0.1:{port}"), "tok_fine").await.unwrap();
+            assert_eq!(orgs_from_403.len(), 1);
+            assert_eq!(orgs_from_403[0].login, "acme-org");
+
+            let orgs_from_empty = list_orgs(&http, &format!("http://127.0.0.1:{port}"), "tok_fine").await.unwrap();
+            assert_eq!(orgs_from_empty.len(), 1);
+            assert_eq!(orgs_from_empty[0].login, "acme-org");
+
+            assert!(ensure_target_installation(&http, &format!("http://127.0.0.1:{port}"), "ghu_tok", None).await.is_ok());
+            assert!(ensure_target_installation(&http, &format!("http://127.0.0.1:{port}"), "ghu_tok", Some("missing-org")).await.is_err());
+
+            let create_err = create_and_seed_repo(&http, &format!("http://127.0.0.1:{port}"), "ghu_tok", "my-site", false, "startup", "https://my-site.workers.dev", Some("acme-org"))
+                .await
+                .unwrap_err();
+            assert!(create_err.contains("active organization member"), "unexpected create_err: {create_err}");
+            assert!(create_err.contains("Administration, Contents, and Workflows write access"), "unexpected create_err: {create_err}");
         });
     }
 

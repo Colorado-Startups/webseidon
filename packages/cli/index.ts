@@ -3,7 +3,6 @@
  * @colorado-startups/webseidon CLI: scaffold .webseidon/harbor.json, generate 13-client MCP snippets & ZIPs,
  * and evaluate Harbor tier, Voyage XP, 8 Adventures, and Boss Audits locally.
  */
-import { PRC_BLOCKED_DOMAINS } from '@colorado-startups/character-kit/pack';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +13,7 @@ import {
   buildSetupBundle,
   DESKTOP_CLIENTS,
   exportHarborSnapshot,
+  isBlockedPrcDomain,
   normalizeState,
   parseHarborSnapshot,
   sanitizeSiteSlug,
@@ -175,8 +175,8 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
         parsed.flags.get('--url') ?? 'https://webseidon-game.coloradostartups.workers.dev',
         siteName,
       );
-      const hostname = new URL(workersUrl).hostname.trim().toLowerCase().replace(/\.+$/, '');
-      if (PRC_BLOCKED_DOMAINS.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`))) {
+      const hostname = new URL(workersUrl).hostname;
+      if (isBlockedPrcDomain(hostname)) {
         throw new Error(`Blocked host: ${hostname}`);
       }
       const outPath = resolve(cwd, parsed.flags.get('--out') ?? `${siteName}-webseidon-setup.zip`);

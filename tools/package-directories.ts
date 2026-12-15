@@ -3,12 +3,12 @@
  * DESKTOP_CLIENTS, and MCP_TOOLS for OpenAI Apps, Claude Connectors, Official MCP Registry,
  * Antigravity, VS Code Copilot, Zed, Goose, and OpenCode.
  */
+import { assertSafePublicUrl, buildZip } from '@colorado-startups/character-kit/pack';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet, sanitizeWorkersUrl } from '../packages/core/clients.ts';
-import { createStoredZip } from '../packages/core/zip.ts';
 import { MCP_TOOLS } from '../packages/mcp-worker/handler.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -116,6 +116,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
   zipBytes: Uint8Array;
 } {
   const safeOrigin = sanitizeWorkersUrl(workersOrigin).replace(/\/+$/, '');
+  assertSafePublicUrl(safeOrigin);
   const endpoint = `${safeOrigin}/mcp`;
   const pluginMeta = JSON.parse(readFileSync(join(ROOT, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')) as {
     version: string;
@@ -255,7 +256,7 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
   return {
     pluginJson,
     mcpJson,
-    zipBytes: createStoredZip(zipFiles),
+    zipBytes: buildZip(Object.entries(zipFiles).map(([path, content]) => ({ path, content }))),
   };
 }
 

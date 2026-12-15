@@ -19,7 +19,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   U["Founder or Builder"] --> LINUX["Free Linux App (.AppImage / .deb · v1.0.0)"]
-  U --> PRO["Webseidon App ($99 Mac & MS Store · webseidon-pro)"]
+  U --> PRO["Webseidon App (Mac & MS Store)"]
   U --> CLI["@colorado-startups/webseidon CLI + Astro 7 Starter"]
   LINUX --> CF["Cloudflare Workers + Static Assets ($0 Free Tier)"]
   PRO --> CF
@@ -29,15 +29,16 @@ flowchart LR
   CF --> GAME["3D Web Studio · 5 Voyage · 8 Adventures · 5 Boss Audits"]
 ```
 
-## Live Surfaces (`2026-12-12`)
+## Live Surfaces (`2026-12-15`)
 
 | Surface | Status | Link |
 |---|---|---|
 | **3D Web Studio (`webseidon-game`)** | Live (`v2.0.0`, `HTTP 200`) | [`webseidon-game.coloradostartups.workers.dev`](https://webseidon-game.coloradostartups.workers.dev) |
 | **Official MCP Registry** | Live (`io.github.Colorado-Startups/webseidon`, `active`) | [`registry.modelcontextprotocol.io`](https://registry.modelcontextprotocol.io/v0/servers?search=Colorado-Startups%2Fwebseidon) |
 | **Free Linux Desktop (`v1.0.0`)** | `.AppImage`, `.deb`, `SHA256SUMS` (`ubuntu-22.04`) | [`Colorado-Startups/webseidon/releases`](https://github.com/Colorado-Startups/webseidon/releases) |
-| **Companion Store App (`$99`)** | Reserved (`9P6PWGXGTVGG`) · `noindex` preview | [`coloradostartups.org/webseidon-app/`](https://coloradostartups.org/webseidon-app/) |
-| **Claude Connectors Directory** | `Webseidon` (`In review`) | [`claude.ai/directory/manage/webseidon`](https://claude.ai/directory/manage/webseidon) |
+| **Companion Store App** | Reserved (`9P6PWGXGTVGG`) · `noindex` preview · Store Portals On Hold (`2026-12-14`) | [`coloradostartups.org/webseidon-app/`](https://coloradostartups.org/webseidon-app/) |
+| **OpenAI Plugins ZIP (`#38`)** | Done (`webseidon-openai-plugin.zip`, [Board #28](https://github.com/orgs/Colorado-Startups/projects/28)) | [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) |
+| **Claude Connectors Directory (`#40`)** | Pending (`#40` org hold / needs changes check) | [`claude.ai/directory/manage/webseidon`](https://claude.ai/directory/manage/webseidon) |
 | **npm Scope (`@colorado-startups`)** | `@colorado-startups/webseidon` OIDC bootstrap Done ([Board #28](https://github.com/orgs/Colorado-Startups/projects/28)) | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
 | **Character Kit Wave H (`v1.1.8`)** | Merged (`#50`, `1f4ce0e`): imports `/worker` & `/pack`, `1` shared MCP version set | [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) |
 | **Quality & Process Telemetry** | Live (`pages.yml`) | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |

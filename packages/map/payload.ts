@@ -23,6 +23,7 @@ export interface GeoZoneFeature {
     id: string;
     name: string;
     cityPoints?: { name: string; lon: number; lat: number }[];
+    townPoints?: { name: string; lon: number; lat: number }[];
     cities?: string[];
     nearby?: string[];
     towns?: string[];
@@ -56,6 +57,7 @@ export interface RawDatasets {
   startups?: readonly RawMapRecord[];
   investors?: readonly RawMapRecord[];
   sponsors?: readonly RawMapRecord[];
+  mentors?: readonly RawMapRecord[];
   resources?: readonly RawMapRecord[];
   events?: readonly RawMapRecord[];
 }
@@ -70,7 +72,7 @@ export const REGION_ACCENT: Record<string, string> = {
 };
 
 function emptyCounts(): CityDatasetCounts {
-  return { startups: 0, investors: 0, sponsors: 0, resources: 0, events: 0 };
+  return { startups: 0, investors: 0, sponsors: 0, mentors: 0, resources: 0, events: 0 };
 }
 
 function extractCityText(raw: string | null | undefined): string {
@@ -113,7 +115,21 @@ export function buildMapPayload(
   });
 
   const cityMap = new Map<string, CityEntry>();
+  const knownPlacePoints = new Map<string, { lon: number; lat: number }>();
   const cityLookup = new Map<string, { region: string; placement: "inside" | "surrounding" }>();
+  const regionCenters = new Map<string, [number, number]>();
+  const synthesizedWithoutCoords = new Set<string>();
+  const synthesizedNeedsInsideCoords = new Set<string>();
+
+  for (const z of selected) {
+    const zId = z.properties.id || z.id;
+    const zCoords =
+      z.geometry.type === "Polygon"
+        ? (z.geometry.coordinates as [number, number][][]).flat()
+        : (z.geometry.coordinates as [number, number][][][]).flat(2);
+    const [[zw, zs], [ze, zn]] = boundsFromCoords(zCoords);
+    regionCenters.set(zId, [(zw + ze) / 2, (zs + zn) / 2]);
+  }
 
   for (const z of zones) {
     const zId = z.properties.id || z.id;
@@ -127,14 +143,24 @@ export function buildMapPayload(
     for (const c of z.properties.cityPoints ?? []) {
       const k = normalizePlaceKey(c.name);
       if (!cityLookup.has(k)) cityLookup.set(k, { region: zId, placement: "inside" });
+      if (!knownPlacePoints.has(k)) knownPlacePoints.set(k, { lon: c.lon, lat: c.lat });
+    }
+    for (const t of z.properties.townPoints ?? []) {
+      const k = normalizePlaceKey(t.name);
+      if (!knownPlacePoints.has(k)) knownPlacePoints.set(k, { lon: t.lon, lat: t.lat });
     }
   }
 
   for (const z of selected) {
     const zId = z.properties.id || z.id;
     const color = REGION_ACCENT[zId] ?? "#0568A4";
-    for (const c of z.properties.cityPoints ?? []) {
+    const entries: Array<{ name: string; lon: number; lat: number; isCore: boolean }> = [
+      ...(z.properties.cityPoints ?? []).map((c) => ({ ...c, isCore: true })),
+      ...(z.properties.townPoints ?? []).map((t) => ({ ...t, isCore: false })),
+    ];
+    for (const c of entries) {
       const key = `${zId}:${normalizePlaceKey(c.name)}`;
+      if (cityMap.has(key)) continue;
       cityMap.set(key, {
         name: c.name,
         lon: c.lon,
@@ -142,8 +168,10 @@ export function buildMapPayload(
         regionId: zId,
         regionName: z.properties.name,
         color,
+        isCore: c.isCore,
         ...emptyCounts(),
         insideCounts: emptyCounts(),
+        surroundingCounts: emptyCounts(),
       });
     }
   }
@@ -196,17 +224,95 @@ export function buildMapPayload(
   };
   const pins: MapPinRecord[] = [];
 
+  const isValidCityLabel = (name: string) =>
+    Boolean(name) &&
+    name.length <= 40 &&
+    !/\d|https?:|\/|@/i.test(name) &&
+    !/^(?:online|statewide|virtual|remote|tbd|tba|unknown|elsewhere|co|colorado|usa)$/i.test(name);
+
+  const upgradeSynthesizedCity = (
+    entry: CityEntry,
+    regionKey: string,
+    placement: string,
+    lon?: number | null,
+    lat?: number | null,
+  ) => {
+    const key = `${regionKey}:${normalizePlaceKey(entry.name)}`;
+    if (!synthesizedWithoutCoords.has(key) && !synthesizedNeedsInsideCoords.has(key)) return;
+    if (placement === "inside") entry.isCore = true;
+    const hasPoint = typeof lat === "number" && Number.isFinite(lat) && typeof lon === "number" && Number.isFinite(lon);
+    if (hasPoint && (synthesizedWithoutCoords.has(key) || (placement === "inside" && synthesizedNeedsInsideCoords.has(key)))) {
+      entry.lon = lon!;
+      entry.lat = lat!;
+      synthesizedWithoutCoords.delete(key);
+      if (placement === "inside") synthesizedNeedsInsideCoords.delete(key);
+    }
+  };
+
+  const ensureDynamicCity = (
+    regionKey: string,
+    cityLabel: string,
+    placement: string,
+    lon?: number | null,
+    lat?: number | null,
+  ): CityEntry | undefined => {
+    if (!isValidCityLabel(cityLabel)) return undefined;
+    if (!regionNameById.has(regionKey)) return undefined;
+    const key = `${regionKey}:${normalizePlaceKey(cityLabel)}`;
+    const existing = cityMap.get(key);
+    const hasPoint = typeof lat === "number" && Number.isFinite(lat) && typeof lon === "number" && Number.isFinite(lon);
+    if (existing) {
+      upgradeSynthesizedCity(existing, regionKey, placement, lon, lat);
+      return existing;
+    }
+    const refPoint = knownPlacePoints.get(normalizePlaceKey(cityLabel)) ?? regionCenters.get(regionKey);
+    const fallbackLon = refPoint ? (Array.isArray(refPoint) ? refPoint[0] : refPoint.lon) : -104.99;
+    const fallbackLat = refPoint ? (Array.isArray(refPoint) ? refPoint[1] : refPoint.lat) : 39.74;
+    const entry: CityEntry = {
+      name: cityLabel,
+      lon: hasPoint ? lon! : fallbackLon,
+      lat: hasPoint ? lat! : fallbackLat,
+      regionId: regionKey,
+      regionName: regionNameById.get(regionKey) ?? regionKey,
+      color: REGION_ACCENT[regionKey] ?? "#0568A4",
+      isCore: placement === "inside",
+      ...emptyCounts(),
+      insideCounts: emptyCounts(),
+      surroundingCounts: emptyCounts(),
+    };
+    if (!hasPoint) {
+      synthesizedWithoutCoords.add(key);
+      synthesizedNeedsInsideCoords.add(key);
+    } else if (placement !== "inside") {
+      synthesizedNeedsInsideCoords.add(key);
+    }
+    cityMap.set(key, entry);
+    const k = normalizePlaceKey(entry.name);
+    byCityName.set(k, [...(byCityName.get(k) ?? []), entry]);
+    return entry;
+  };
+
   const processCategory = (
     rows: readonly RawMapRecord[] | undefined,
     category: keyof CityDatasetCounts,
   ) => {
     for (const r of rows ?? []) {
-      const cityText = extractCityText(r.hq_city ?? r.city ?? r.location ?? "");
       const hasCoords =
         typeof r.lat === "number" &&
         Number.isFinite(r.lat) &&
         typeof r.lon === "number" &&
         Number.isFinite(r.lon);
+      const explicitCity = extractCityText(r.city ?? "");
+      const hasExplicitCity = isValidCityLabel(explicitCity);
+      const addressCity = r.address && r.address.includes(",") ? extractCityText(r.address) : "";
+      const hasVerifiedAddrCity = hasCoords && isValidCityLabel(addressCity);
+      const citySource = hasExplicitCity
+        ? (r.city ?? "")
+        : hasVerifiedAddrCity
+          ? addressCity
+          : (r.location ?? r.hq_city ?? "");
+      const cityText = extractCityText(citySource);
+      const allowDynamicCity = !hasCoords || hasExplicitCity || hasVerifiedAddrCity || Boolean(r.location);
       const result = classifyAddressPlacement(
         {
           id: r.id,
@@ -223,14 +329,21 @@ export function buildMapPayload(
 
       const belongsToSite = regionId ? result.region === regionId : result.region !== "elsewhere" && result.region !== "statewide";
       if (belongsToSite) {
-        if (result.placement === "inside") counts.inside[category] += 1;
-        else if (result.placement === "surrounding") counts.surrounding[category] += 1;
+        if (result.placement === "inside") counts.inside[category] = (counts.inside[category] ?? 0) + 1;
+        else if (result.placement === "surrounding") counts.surrounding[category] = (counts.surrounding[category] ?? 0) + 1;
 
-        const cityHit = matchCity(r.hq_city ?? r.city ?? r.location ?? "", result.region);
+        let cityHit = matchCity(citySource, result.region);
         if (cityHit) {
-          cityHit[category] += 1;
+          upgradeSynthesizedCity(cityHit, result.region, result.placement, r.lon, r.lat);
+        } else if (allowDynamicCity && (regionId || knownPlacePoints.has(normalizePlaceKey(cityText)))) {
+          cityHit = ensureDynamicCity(result.region, cityText, result.placement, r.lon, r.lat);
+        }
+        if (cityHit) {
+          cityHit[category] = (cityHit[category] ?? 0) + 1;
           if (result.placement === "inside" && cityHit.insideCounts) {
-            cityHit.insideCounts[category] += 1;
+            cityHit.insideCounts[category] = (cityHit.insideCounts[category] ?? 0) + 1;
+          } else if (result.placement === "surrounding" && cityHit.surroundingCounts) {
+            cityHit.surroundingCounts[category] = (cityHit.surroundingCounts[category] ?? 0) + 1;
           }
         }
       }
@@ -260,6 +373,7 @@ export function buildMapPayload(
   processCategory(datasets.startups, "startups");
   processCategory(datasets.investors, "investors");
   processCategory(datasets.sponsors, "sponsors");
+  processCategory(datasets.mentors, "mentors");
   processCategory(datasets.resources, "resources");
   processCategory(datasets.events, "events");
 
@@ -331,21 +445,44 @@ export function projectSvgPoster(
         d,
       };
     }),
-    cities: cities.map((c) => {
-      const [cx, cy] = project([c.lon, c.lat]);
-      const total = c.startups + c.investors + c.sponsors + c.resources + c.events;
-      const clampX = Math.max(16, Math.min(width - 16, cx));
-      const clampY = Math.max(16, Math.min(height - 16, cy));
-      return {
-        name: c.name,
-        regionName: c.regionName ?? "",
-        color: c.color ?? "#0568A4",
-        cx: clampX,
-        cy: clampY,
-        r: Math.min(11, Math.max(4, Math.round(3 + Math.sqrt(total)))),
-        total,
-      };
-    }),
+    cities: (() => {
+      const projected = cities.map((c) => {
+        const [cx, cy] = project([c.lon, c.lat]);
+        const total = c.startups + c.investors + c.sponsors + (c.mentors ?? 0) + c.resources + c.events;
+        const clampX = Math.max(16, Math.min(width - 16, cx));
+        const clampY = Math.max(16, Math.min(height - 16, cy));
+        return {
+          name: c.name,
+          regionName: c.regionName ?? "",
+          color: c.color ?? "#0568A4",
+          cx: clampX,
+          cy: clampY,
+          r: Math.min(11, Math.max(4, Math.round(3 + Math.sqrt(total)))),
+          total,
+          isCore: c.isCore !== false,
+          showLabel: false,
+        };
+      });
+      const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+      const order = projected
+        .map((c, idx) => ({ c, idx }))
+        .sort((a, b) => Number(b.c.isCore) - Number(a.c.isCore) || b.c.total - a.c.total || a.idx - b.idx);
+      for (const { c } of order) {
+        if (!c.isCore && c.total === 0) continue;
+        const labelW = Math.max(48, `${c.name} (${c.total})`.length * 7.2);
+        const anchorEnd = c.cx > width - 120;
+        const x1 = (anchorEnd ? c.cx - c.r - 5 - labelW : c.cx + c.r + 5) - 3;
+        const x2 = (anchorEnd ? c.cx - c.r - 5 : c.cx + c.r + 5 + labelW) + 3;
+        const y1 = c.cy - 10;
+        const y2 = c.cy + 6;
+        const overlaps = placed.some((b) => !(x2 < b.x1 || x1 > b.x2 || y2 < b.y1 || y1 > b.y2));
+        if (!overlaps) {
+          c.showLabel = true;
+          placed.push({ x1, y1, x2, y2 });
+        }
+      }
+      return projected;
+    })(),
     addressPins: finitePins.map((p) => {
       const [cx, cy] = project([p.lon!, p.lat!]);
       return {

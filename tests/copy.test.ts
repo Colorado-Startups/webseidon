@@ -225,4 +225,8 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   );
   assert.equal(scriptBodyBait.passed, false);
   assert.ok(scriptBodyBait.issues.some((i) => i.rule === "ai-tell"));
+
+  const seamlessAdverb = tightenCopy("We seamlessly connect Colorado founders at https://coloradostartups.org/.", "subhead");
+  assert.ok(seamlessAdverb.tightened.includes("smoothly connect"));
+  assert.ok(seamlessAdverb.tightened.includes("https://coloradostartups.org/"));
 });

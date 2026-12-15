@@ -3,12 +3,17 @@ import test from "node:test";
 
 import {
   buildAddressPins,
+  buildBuildings3DLayerSpec,
   buildCityPillars,
+  buildDistrictHudModel,
   buildMapPayload,
   buildOverviewPins,
+  CAMERA_PRESETS,
   classifyAddressPlacement,
   distanceToFeatureKm,
   haversineKm,
+  MAP_LIGHT_SPEC,
+  MAP_SKY_SPEC,
   pointInPolygonFeature,
   projectSvgPoster,
   renderPopupHtml,
@@ -133,15 +138,27 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
   assert.equal(insideOnly.features.length, 3);
 
   const surroundingOnly = buildOverviewPins(payload.cities, payload.pins, "all", "#D4AF37", "surrounding");
-  assert.equal(surroundingOnly.features.length, 1);
-  const firstProp = surroundingOnly.features[0]!.properties;
-  assert.equal(firstProp.kind, "address");
-  if (firstProp.kind === "address") {
-    assert.equal(firstProp.placement, "surrounding");
-    const popup = renderPopupHtml(firstProp);
-    assert.match(popup, /24000 E Colfax Ave/);
-    assert.match(popup, /Surrounding Genome Basin/);
-  }
+  assert.equal(surroundingOnly.features.length, 2);
+  const addressProp = surroundingOnly.features.find((f) => f.properties.kind === "address")?.properties;
+  assert.ok(addressProp && addressProp.kind === "address");
+  assert.equal(addressProp.placement, "surrounding");
+  const popup = renderPopupHtml(addressProp);
+  assert.match(popup, /24000 E Colfax Ave/);
+  assert.match(popup, /Nearby Genome Basin/);
+
+  // Verify 3D buildings, sunlit sky/light specs, and District Command HUD model
+  const layerSpec = buildBuildings3DLayerSpec("carto-positron");
+  assert.equal(layerSpec.type, "fill-extrusion");
+  assert.ok(MAP_SKY_SPEC["sky-color"] && MAP_LIGHT_SPEC.intensity > 0);
+  assert.deepEqual(
+    CAMERA_PRESETS.map((c) => c.id),
+    ["strategic", "isometric", "street"],
+  );
+  const hud = buildDistrictHudModel(payload, "all", "all");
+  assert.equal(hud.mode, "statewide");
+  assert.equal(hud.telemetry.inside, 3);
+  assert.equal(hud.telemetry.surrounding, 1);
+  assert.equal(hud.targets.length, 2);
 
   const poster = projectSvgPoster(payload.regions, payload.cities, [
     ...payload.pins,
@@ -154,16 +171,18 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
   const denverCity = payload.cities.find((c) => c.regionId === "photon-mountain" && c.name === "Denver")!;
   assert.equal(denverCity.startups, 1);
 
-  // Verify buildOverviewPins & buildCityPillars filter "inside" without inflating city counts with surrounding records.
+  // Verify buildOverviewPins & buildCityPillars filter "inside" (2 verified Aurora pins) without inflating with surrounding (1).
   const insideOverview = buildOverviewPins(payload.cities, payload.pins, "all", "#D4AF37", "inside");
   const auroraCityPin = insideOverview.features.find((f) => f.properties.kind === "pin" && f.properties.city === "Aurora");
   assert.ok(auroraCityPin && auroraCityPin.properties.kind === "pin");
-  assert.equal(auroraCityPin.properties.startups, 1);
+  assert.equal(auroraCityPin.properties.startups, 2);
 
   const pillars = buildCityPillars(payload.cities, "all", "#D4AF37", "inside");
   const auroraPillar = pillars.features.find((f) => f.properties.city === "Aurora");
-  assert.equal(auroraPillar?.properties.total, 1);
-  assert.equal(buildCityPillars(payload.cities, "all", "#D4AF37", "surrounding").features.length, 0);
+  assert.equal(auroraPillar?.properties.total, 2);
+  const surroundingPillars = buildCityPillars(payload.cities, "all", "#D4AF37", "surrounding");
+  assert.equal(surroundingPillars.features.length, 1);
+  assert.equal(surroundingPillars.features[0]?.properties.total, 1);
 });
 
 test("placement handles overlaps, tie-breaks, cutoffs, MultiPolygon holes, wrap edges, and XSS escaping", () => {

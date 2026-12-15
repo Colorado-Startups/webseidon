@@ -10,17 +10,39 @@ export const FLY_MS = 1400;
 export const GLOBE_ZOOM = 1.5;
 export const TERRAIN_EXAGGERATION = 1.5;
 export const TERRAIN_PITCH = 58;
+export const TERRAIN_BEARING = -16;
 export const PILLAR_MIN_ZOOM = 11;
 export const PILLAR_MIN_HEIGHT_M = 350;
 export const PILLAR_MAX_HEIGHT_M = 6000;
+export const BUILDING_MIN_ZOOM = 12.5;
+export const BUILDING_FOCUS_ZOOM = 13.2;
+export const BUILDING_LAYER_ID = "ws-buildings-3d";
 
-export type MapCategory = "all" | "startups" | "investors" | "sponsors" | "resources" | "events";
+export const MAP_LIGHT_SPEC = {
+  anchor: "viewport" as const,
+  color: "#FFF6E5",
+  intensity: 0.42,
+  position: [1.3, 225, 36] as [number, number, number],
+};
+
+export const MAP_SKY_SPEC = {
+  "sky-color": "#7BA8DA",
+  "sky-horizon-blend": 0.45,
+  "horizon-color": "#F7EFE2",
+  "horizon-fog-blend": 0.5,
+  "fog-color": "#EFF3F8",
+  "fog-ground-blend": 0.45,
+  "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 2, 0.9, 8, 0.55, 13, 0.25],
+};
+
+export type MapCategory = "all" | "startups" | "investors" | "sponsors" | "mentors" | "resources" | "events";
 export type PlacementFilter = "all" | "inside" | "surrounding";
 
 export const CATEGORY_ACCENT: Readonly<Record<Exclude<MapCategory, "all">, string>> = {
   startups: "#0568A4",
   investors: "#9A4901",
   sponsors: "#7A3B8E",
+  mentors: "#0F766E",
   resources: "#067272",
   events: "#B45309",
 };
@@ -32,6 +54,7 @@ export interface CityCoord {
   regionId?: string;
   regionName?: string;
   color?: string;
+  isCore?: boolean;
 }
 
 export interface RegionRing {
@@ -46,12 +69,14 @@ export interface CityDatasetCounts {
   startups: number;
   investors: number;
   sponsors: number;
+  mentors?: number;
   resources: number;
   events: number;
 }
 
 export interface CityEntry extends CityCoord, CityDatasetCounts {
   insideCounts?: CityDatasetCounts;
+  surroundingCounts?: CityDatasetCounts;
 }
 
 export interface PlacementCounts {
@@ -60,6 +85,7 @@ export interface PlacementCounts {
   totalPins: number;
   insidePins: number;
   surroundingPins: number;
+  byRegion?: Readonly<Record<string, { inside: CityDatasetCounts; surrounding: CityDatasetCounts }>>;
 }
 
 export interface MapPinRecord {
@@ -113,6 +139,7 @@ export interface PinProperties {
   startups?: number;
   investors?: number;
   sponsors?: number;
+  mentors?: number;
   resources?: number;
   events?: number;
 }
@@ -174,9 +201,9 @@ function octagonRing(lon: number, lat: number, radiusMeters = 520): [number, num
 
 export function countForCategory(counts: CityDatasetCounts, category: MapCategory): number {
   if (category === "all") {
-    return counts.startups + counts.investors + counts.sponsors + counts.resources + counts.events;
+    return counts.startups + counts.investors + counts.sponsors + (counts.mentors ?? 0) + counts.resources + counts.events;
   }
-  return counts[category];
+  return counts[category] ?? 0;
 }
 
 export function clampPillarHeight(total: number): number {
@@ -185,20 +212,32 @@ export function clampPillarHeight(total: number): number {
   return Math.min(PILLAR_MAX_HEIGHT_M, Math.max(PILLAR_MIN_HEIGHT_M, scaled));
 }
 
+export const ZERO_CITY_COUNTS: CityDatasetCounts = {
+  startups: 0,
+  investors: 0,
+  sponsors: 0,
+  mentors: 0,
+  resources: 0,
+  events: 0,
+};
+
+export function countsForPlacement(city: CityEntry, placementFilter: PlacementFilter): CityDatasetCounts {
+  if (placementFilter === "inside") return city.insideCounts ?? city;
+  if (placementFilter === "surrounding") return city.surroundingCounts ?? ZERO_CITY_COUNTS;
+  return city;
+}
+
 export function buildCityPillars(
   cities: readonly CityEntry[],
   category: MapCategory = "all",
   defaultColor = "#D4AF37",
   placementFilter: PlacementFilter = "all",
 ) {
-  if (placementFilter === "surrounding") {
-    return { type: "FeatureCollection" as const, features: [] };
-  }
   const features = cities
     .map((c) => {
-      const src = placementFilter === "inside" && c.insideCounts ? c.insideCounts : c;
+      const src = countsForPlacement(c, placementFilter);
       const total = countForCategory(src, category);
-      if (total <= 0 && category !== "all") return null;
+      if (total <= 0 && (category !== "all" || placementFilter !== "all")) return null;
       return {
         type: "Feature" as const,
         properties: {
@@ -210,6 +249,7 @@ export function buildCityPillars(
           startups: src.startups,
           investors: src.investors,
           sponsors: src.sponsors,
+          ...(src.mentors ? { mentors: src.mentors } : {}),
           resources: src.resources,
           events: src.events,
           total,
@@ -276,40 +316,38 @@ export function buildOverviewPins(
 ) {
   const geoPins = buildAddressPins(pins, category, placementFilter, defaultColor).features;
 
-  const citySummaryPins =
-    placementFilter === "surrounding"
-      ? []
-      : cities
-          .map((c) => {
-            const src = placementFilter === "inside" && c.insideCounts ? c.insideCounts : c;
-            const total = countForCategory(src, category);
-            if (total <= 0 && category !== "all") return null;
-            return {
-              type: "Feature" as const,
-              properties: {
-                kind: "pin" as const,
-                id: `city-${c.regionId ?? "co"}-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-                title: c.name,
-                category,
-                city: c.name,
-                regionId: c.regionId ?? "",
-                regionName: c.regionName ?? "",
-                color: c.color ?? defaultColor,
-                href: null,
-                total,
-                startups: src.startups,
-                investors: src.investors,
-                sponsors: src.sponsors,
-                resources: src.resources,
-                events: src.events,
-              } satisfies PinProperties,
-              geometry: {
-                type: "Point" as const,
-                coordinates: [c.lon, c.lat] as [number, number],
-              },
-            };
-          })
-          .filter((f): f is NonNullable<typeof f> => f !== null);
+  const citySummaryPins = cities
+    .map((c) => {
+      const src = countsForPlacement(c, placementFilter);
+      const total = countForCategory(src, category);
+      if (total <= 0 && (category !== "all" || placementFilter !== "all")) return null;
+      return {
+        type: "Feature" as const,
+        properties: {
+          kind: "pin" as const,
+          id: `city-${c.regionId ?? "co"}-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+          title: c.name,
+          category,
+          city: c.name,
+          regionId: c.regionId ?? "",
+          regionName: c.regionName ?? "",
+          color: c.color ?? defaultColor,
+          href: null,
+          total,
+          startups: src.startups,
+          investors: src.investors,
+          sponsors: src.sponsors,
+          ...(src.mentors ? { mentors: src.mentors } : {}),
+          resources: src.resources,
+          events: src.events,
+        } satisfies PinProperties,
+        geometry: {
+          type: "Point" as const,
+          coordinates: [c.lon, c.lat] as [number, number],
+        },
+      };
+    })
+    .filter((f): f is NonNullable<typeof f> => f !== null);
 
   return {
     type: "FeatureCollection" as const,
@@ -321,11 +359,11 @@ function placementBadge(placement?: PlacementKind, distanceKm?: number, regionNa
   if (!placement || placement === "statewide") return "";
   const area = escapeHtml(regionName || "region");
   if (placement === "inside") {
-    return `<div style="font-size:11px;color:#067272;font-weight:600;margin-top:2px;">Inside ${area} boundary</div>`;
+    return `<div style="font-size:11px;color:#067272;font-weight:600;margin-top:2px;">Core ${area} corridor</div>`;
   }
   if (placement === "surrounding") {
-    const miles = typeof distanceKm === "number" ? ` (${(distanceKm * 0.621371).toFixed(1)} mi away)` : "";
-    return `<div style="font-size:11px;color:#9A4901;font-weight:600;margin-top:2px;">Surrounding ${area}${miles}</div>`;
+    const miles = typeof distanceKm === "number" && Number.isFinite(distanceKm) ? ` (${(distanceKm * 0.621371).toFixed(1)} mi from core loop)` : "";
+    return `<div style="font-size:11px;color:#9A4901;font-weight:600;margin-top:2px;">Nearby ${area}${miles}</div>`;
   }
   return `<div style="font-size:11px;color:#384C8F;font-weight:600;margin-top:2px;">Elsewhere in Colorado</div>`;
 }
@@ -346,6 +384,7 @@ export function renderPopupHtml(props: PopupProps): string {
     const s = Number(props.startups ?? 0);
     const inv = Number(props.investors ?? 0);
     const sp = Number(props.sponsors ?? 0);
+    const m = Number(props.mentors ?? 0);
     const res = Number(props.resources ?? 0);
     const ev = Number(props.events ?? 0);
     return `
@@ -354,7 +393,7 @@ export function renderPopupHtml(props: PopupProps): string {
         <strong>${title}</strong>
         <div style="margin-top:4px;font-size:12px;">
           ${s} startups · ${inv} investors · ${sp} sponsors<br/>
-          ${res} resources · ${ev} events
+          ${m > 0 ? `${m} mentors · ` : ""}${res} resources · ${ev} events
         </div>
         ${link}
       </div>
@@ -363,7 +402,7 @@ export function renderPopupHtml(props: PopupProps): string {
 
   const cat = escapeHtml(String(props.category ?? "record"));
   const addrLine = props.address
-    ? `<div style="margin-top:3px;font-size:12px;color:#1E293B;">${escapeHtml(props.address)}</div>`
+    ? `<div style="margin-top:3px;font-size:12px;color:#1E293B;">${escapeHtml(String(props.address))}</div>`
     : "";
   const badge = placementBadge(props.placement, props.distanceKm, props.regionName || props.regionId);
   return `
@@ -373,6 +412,102 @@ export function renderPopupHtml(props: PopupProps): string {
       ${addrLine}
       ${badge}
       ${link}
+    </div>
+  `.trim();
+}
+
+export function buildBuildings3DLayerSpec(source = "openmaptiles") {
+  return {
+    id: BUILDING_LAYER_ID,
+    type: "fill-extrusion" as const,
+    source,
+    "source-layer": "building",
+    minzoom: BUILDING_MIN_ZOOM,
+    filter: ["!", ["has", "hide_3d"]],
+    paint: {
+      "fill-extrusion-color": [
+        "interpolate",
+        ["linear"],
+        ["coalesce", ["get", "render_height"], 10],
+        0,
+        "#E6E2D8",
+        18,
+        "#D2D8E4",
+        45,
+        "#9CB0CC",
+        110,
+        "#6E87AD",
+      ],
+      "fill-extrusion-height": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        BUILDING_MIN_ZOOM,
+        0,
+        BUILDING_FOCUS_ZOOM,
+        ["coalesce", ["get", "render_height"], 10],
+      ],
+      "fill-extrusion-base": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        BUILDING_MIN_ZOOM,
+        0,
+        BUILDING_FOCUS_ZOOM,
+        ["coalesce", ["get", "render_min_height"], 0],
+      ],
+      "fill-extrusion-opacity": ["interpolate", ["linear"], ["zoom"], BUILDING_MIN_ZOOM, 0, BUILDING_FOCUS_ZOOM, 0.88],
+      "fill-extrusion-vertical-gradient": true,
+    },
+  };
+}
+
+export function pickPrimaryCityCenter(cities: readonly CityEntry[]): [number, number] | null {
+  let best: CityEntry | null = null;
+  let bestScore = -1;
+  for (const c of cities) {
+    if (!Number.isFinite(c.lon) || !Number.isFinite(c.lat)) continue;
+    const total = countForCategory(c, "all");
+    const coreBonus = c.isCore !== false ? 0.5 : 0;
+    const score = total + coreBonus;
+    if (score > bestScore) {
+      best = c;
+      bestScore = score;
+    }
+  }
+  return best ? [best.lon, best.lat] : null;
+}
+
+export function dedupePopupFeatures(features: readonly PopupProps[]): PopupProps[] {
+  const seen = new Set<string>();
+  const out: PopupProps[] = [];
+  for (const f of features) {
+    const key =
+      typeof f.total === "number"
+        ? `city:${f.regionId ?? ""}:${f.city ?? ""}`
+        : `pin:${f.id ?? ""}:${f.category ?? ""}:${f.title ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(f);
+  }
+  return out;
+}
+
+export function renderPopupStackHtml(items: readonly PopupProps[], activeIndex = 0): string {
+  if (items.length === 0) return "";
+  if (items.length === 1) return renderPopupHtml(items[0]!);
+  const safeIdx = ((activeIndex % items.length) + items.length) % items.length;
+  const body = renderPopupHtml(items[safeIdx]!);
+  const btnStyle =
+    "border:1px solid #C5D0E6;border-radius:4px;background:#FFFDF7;color:#001970;font-size:11px;font-weight:700;padding:2px 8px;cursor:pointer;";
+  return `
+    <div>
+      ${body}
+      <div style="margin-top:8px;padding-top:6px;border-top:1px solid #E2E8F0;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#001970;font-size:11px;font-weight:600;">
+        <button type="button" data-map3d-step="prev" aria-label="Previous overlapping item" style="${btnStyle}">Prev</button>
+        <span>${safeIdx + 1} of ${items.length}</span>
+        <button type="button" data-map3d-step="next" aria-label="Next overlapping item" style="${btnStyle}">Next</button>
+      </div>
     </div>
   `.trim();
 }

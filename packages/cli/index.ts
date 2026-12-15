@@ -3,7 +3,7 @@
  * @colorado-startups/webseidon CLI: scaffold .webseidon/harbor.json, generate 13-client MCP snippets & ZIPs,
  * and evaluate Harbor tier, Voyage XP, 8 Adventures, and Boss Audits locally.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,6 +69,8 @@ function formatHelp(): string {
     'Usage: webseidon <command> [options]',
     '',
     'Commands:',
+    '  create [site-name] --url <https-site-origin> [--dir <empty-path>] [--class <site-class>] [--json]',
+    '      Generate a complete Astro + Worker site in an empty directory. Never overwrites existing files.',
     '  init [site-name] [--dir <path>] [--url <workers-url>] [--class <site-class>] [--force] [--json]',
     '      Create <dir>/.webseidon/harbor.json (schemaVersion 2) without overwriting existing progress unless --force.',
     '  pair [--client <id>] [--url <workers-url>] [--json]',
@@ -78,6 +80,50 @@ function formatHelp(): string {
     '  harbor [--file <path/to/harbor.json>] [--json]',
     '      Evaluate Harbor tier, Voyage %, 8 Adventures, and 5 Sea-Monster Boss shields.',
   ].join('\n');
+}
+
+function requireSiteOrigin(raw: string | undefined): string {
+  if (!raw) throw new Error('create requires --url with your actual HTTPS site origin.');
+  const url = new URL(raw);
+  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('create requires an HTTPS root origin without credentials, path, query or fragment.');
+  }
+  return url.origin;
+}
+
+function scaffoldStarter(targetDir: string, siteName: string, origin: string): void {
+  if (existsSync(targetDir) && (lstatSync(targetDir).isSymbolicLink() || !lstatSync(targetDir).isDirectory() || readdirSync(targetDir).length > 0)) {
+    throw new Error(`Site directory must be empty and not a symlink: ${targetDir}`);
+  }
+  const moduleDir = dirname(realpathSync(fileURLToPath(import.meta.url)));
+  const starter = [resolve(moduleDir, '../starter'), resolve(moduleDir, '../../starter')].find((candidate) => existsSync(join(candidate, 'astro.config.mjs')));
+  if (!starter) throw new Error('Complete starter is missing from the Webseidon installation.');
+  const files = new Map<string, Buffer>();
+  const collect = (dir: string, prefix = '') => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (['node_modules', 'dist', '.astro', '.git', '.wrangler'].includes(entry.name)) continue;
+      const relative = join(prefix, entry.name);
+      if (entry.isDirectory()) collect(join(dir, entry.name), relative);
+      else if (entry.isFile()) files.set(relative, readFileSync(join(dir, entry.name)));
+      else throw new Error(`Unsupported starter entry: ${relative}`);
+    }
+  };
+  collect(starter);
+  for (const name of ['LICENSE', 'NOTICE']) files.set(name, readFileSync(join(starter, '..', name)));
+  const manifest = JSON.parse(files.get('package.json')!.toString());
+  manifest.name = siteName;
+  files.set('package.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
+  const wrangler = JSON.parse(files.get('wrangler.jsonc')!.toString());
+  wrangler.name = siteName;
+  files.set('wrangler.jsonc', Buffer.from(`${JSON.stringify(wrangler, null, 2)}\n`));
+  const config = files.get('astro.config.mjs')!.toString();
+  if (!config.includes("site: 'https://example.org'")) throw new Error('Starter site-origin configuration has changed.');
+  files.set('astro.config.mjs', Buffer.from(config.replace("site: 'https://example.org'", `site: ${JSON.stringify(new URL(origin).origin)}`)));
+  for (const [relative, bytes] of files) {
+    const dest = join(targetDir, relative);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, bytes, { flag: 'wx' });
+  }
 }
 
 export function runCli(argv: readonly string[], cwd: string = process.cwd()): CliResult {
@@ -98,14 +144,14 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
   const asJson = parsed.bools.has('--json');
 
   try {
-    if (sub === 'init') {
+    if (sub === 'init' || sub === 'create') {
       const rawSite = parsed.flags.get('--site') ?? parsed.positionals[0] ?? 'my-webseidon-site';
       const siteName = sanitizeSiteSlug(rawSite);
-      const targetDir = resolve(cwd, parsed.flags.get('--dir') ?? '.');
-      const workersUrl = sanitizeWorkersUrl(
-        parsed.flags.get('--url') ?? 'https://webseidon-game.coloradostartups.workers.dev',
-        siteName,
-      );
+      const targetDir = resolve(cwd, parsed.flags.get('--dir') ?? (sub === 'create' ? siteName : '.'));
+      const workersUrl = sub === 'create'
+        ? requireSiteOrigin(parsed.flags.get('--url'))
+        : sanitizeWorkersUrl(parsed.flags.get('--url') ?? 'https://webseidon-game.coloradostartups.workers.dev', siteName);
+      if (sub === 'create') scaffoldStarter(targetDir, siteName, workersUrl);
       const siteClass = parsed.flags.get('--class') ?? 'startup';
       const state = normalizeState({ siteName, workersUrl, siteClass });
       const snapshot = exportHarborSnapshot(state);
@@ -132,12 +178,15 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
         mcpEndpoint: `${state.workersUrl.replace(/\/+$/, '')}/mcp`,
         clientsSupported: DESKTOP_CLIENTS.length,
         harbor: snapshot,
+        ...(sub === 'create' ? { directory: targetDir, nextSteps: ['npm install', 'npm run build', 'npm run preview'] } : {}),
       };
       return {
         code: 0,
         stdout: asJson
           ? JSON.stringify(summary, null, 2)
-          : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
+          : sub === 'create'
+            ? `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.`
+            : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
         stderr: '',
       };
     }

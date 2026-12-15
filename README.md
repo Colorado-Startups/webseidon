@@ -86,7 +86,7 @@ npm run test:engine
 | Build CSP & Overlay | Deterministic SHA-256 script hashes & synthetic fixture overlays | [templates/csp/README.md](templates/csp/README.md) · [templates/overlay/README.md](templates/overlay/README.md) |
 | Quality & Process Packs | Six-tab scorecard, 4 Bastion Process maps (`media`, `stage`, `reveal`, `open`) | [templates/quality/README.md](templates/quality/README.md) · [templates/process/README.md](templates/process/README.md) · [maps/README.md](maps/README.md) |
 | Board & Visual Wiki Starters | Copyable Project v2 board & Mermaid Wiki Home templates (`templates/`) | [templates/board-template/README.md](templates/board-template/README.md) · [templates/wiki-starter/README.md](templates/wiki-starter/README.md) |
-| `@colorado-startups/webseidon` CLI | Scaffold `.webseidon/harbor.json`, pair 13+ AI clients, build ZIPs | [`packages/cli/index.ts`](packages/cli/index.ts) |
+| `@colorado-startups/webseidon` CLI | `webseidon create my-site --url https://your-site.example.org` generates a complete Astro/Worker site; `init` remains state-only. Run `npm install`, `npm run build`, then `npm run preview` inside it. Pair 13+ AI clients and build ZIPs | [`packages/cli/index.ts`](packages/cli/index.ts) |
 | Free Linux Desktop App | Apache-2.0 Tauri 2 `.AppImage` & `.deb` (`ubuntu-22.04`) | [`apps/desktop-linux/README.md`](apps/desktop-linux/README.md) · [Releases](https://github.com/Colorado-Startups/webseidon/releases) |
 | Live Telemetry | Public Quality, Speed, Consumption, and Process pages | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
 

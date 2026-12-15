@@ -14,10 +14,12 @@
   },
   "files": [
     "bin/",
+    "starter/",
     "plugin/skills/",
     "templates/",
     "server.json",
     "LICENSE",
+    "NOTICE",
     "PRIVACY.md",
     "README.md"
   ],

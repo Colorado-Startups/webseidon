@@ -2,8 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Registered on Colorado-Startups GitHub org (Device Flow, public client_id only).
-pub const GITHUB_CLIENT_ID: &str = "Ov23liBZxlSZyL2TjTs2";
+/// Registered fine-grained Colorado Startups GitHub App (Device Flow, zero secret, zero classic OAuth scopes).
+pub const GITHUB_CLIENT_ID: &str = match option_env!("WEBSEIDON_GH_CLIENT_ID") {
+    Some(v) if !v.is_empty() => v,
+    _ => "Iv23li8FD2h9CKzkqx6l",
+};
 pub const GITHUB_API: &str = "https://api.github.com";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,12 +120,13 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str, de
 }
 
 pub async fn start_device_flow(http: &reqwest::Client, oauth_base: &str, client_id: &str) -> Result<DeviceCodeResponse, String> {
-    if client_id.contains("PENDING") || client_id.trim().is_empty() {
-        return Err(String::from("Webseidon GitHub OAuth Client ID awaits owner registration."));
+    let trimmed = client_id.trim();
+    if trimmed.is_empty() || trimmed.contains("PENDING") || !trimmed.starts_with("Iv") {
+        return Err(String::from("Webseidon requires a registered fine-grained GitHub App Client ID (Iv...)."));
     }
     let resp = http.post(format!("{oauth_base}/login/device/code"))
         .header("accept", "application/json")
-        .form(&[("client_id", client_id), ("scope", "public_repo repo workflow read:org")])
+        .form(&[("client_id", trimmed)])
         .send().await.map_err(|e| e.without_url().to_string())?;
     if !resp.status().is_success() {
         return Err(format!("GitHub Device Flow start returned HTTP {}", resp.status().as_u16()));
@@ -273,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn device_flow_requests_workflow_scope_for_seed_files() {
+    fn device_flow_uses_fine_grained_app_without_classic_scopes() {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(async {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
@@ -293,9 +297,10 @@ mod tests {
             let res = start_device_flow(&http, &format!("http://127.0.0.1:{port}"), GITHUB_CLIENT_ID).await.unwrap();
             assert_eq!(res.user_code, "ABCD-1234");
             let req = rx.await.unwrap();
-            assert!(req.contains("workflow"), "Expected workflow OAuth scope in request: {req}");
-            assert!(req.contains("read%3Aorg") || req.contains("read:org"), "Expected read:org OAuth scope in request: {req}");
-            assert!(req.contains(GITHUB_CLIENT_ID));
+            assert!(!req.contains("scope="), "Fine-grained GitHub App must not request classic OAuth scopes: {req}");
+            assert!(!req.contains("public_repo"), "Must not request classic public_repo scope: {req}");
+            assert!(req.contains("Iv23li8FD2h9CKzkqx6l") || req.contains(GITHUB_CLIENT_ID));
+            assert!(start_device_flow(&http, &format!("http://127.0.0.1:{port}"), "Ov23liBZxlSZyL2TjTs2").await.is_err());
             assert!(start_device_flow(&http, &format!("http://127.0.0.1:{port}"), "WEBSEIDON_GH_CLIENT_ID_PENDING").await.is_err());
         });
     }

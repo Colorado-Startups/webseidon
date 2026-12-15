@@ -85,6 +85,7 @@ export interface PlacementCounts {
   totalPins: number;
   insidePins: number;
   surroundingPins: number;
+  byRegion?: Readonly<Record<string, { inside: CityDatasetCounts; surrounding: CityDatasetCounts }>>;
 }
 
 export interface MapPinRecord {

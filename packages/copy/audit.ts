@@ -282,20 +282,49 @@ function decodeBasicEntities(value: string): string {
 }
 
 const NON_VISIBLE_OPEN_RX = /^<(title|script|style|noscript|template|code|pre|svg)(?=[\s/>])/i;
+const BODY_OPEN_RX = /^<body(?=[\s/>])/i;
+const BODY_CLOSE_RX = /^<\/body(?:\s|>)/i;
+const HEAD_OPEN_RX = /^<head(?=[\s/>])/i;
+const HEAD_CLOSE_RX = /^<\/head(?:\s|>)/i;
+
+function findTagEnd(html: string, start: number): number {
+  let quote: string | null = null;
+  for (let i = start + 1; i < html.length; i += 1) {
+    const ch = html[i]!;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
 
 function stripNonVisibleHtml(html: string): string {
-  let out = "";
+  let allOut = "";
+  let bodyOut = "";
+  let hasRealBody = false;
+  let inRealBody = false;
+  let inHead = false;
   let pos = 0;
+
+  const append = (chunk: string) => {
+    if (!inHead) allOut += chunk;
+    if (inRealBody) bodyOut += chunk;
+  };
+
   while (pos < html.length) {
     const lt = html.indexOf("<", pos);
     if (lt === -1) {
-      out += html.slice(pos);
+      append(html.slice(pos));
       break;
     }
-    out += html.slice(pos, lt);
+    append(html.slice(pos, lt));
     if (html.startsWith("<!--", lt)) {
       const end = html.indexOf("-->", lt + 4);
-      out += " ";
+      append(" ");
       if (end === -1) break;
       pos = end + 3;
       continue;
@@ -303,8 +332,8 @@ function stripNonVisibleHtml(html: string): string {
     const openMatch = NON_VISIBLE_OPEN_RX.exec(html.slice(lt, lt + 16));
     if (openMatch) {
       const tag = openMatch[1]!.toLowerCase();
-      const gt = html.indexOf(">", lt + 1);
-      out += " ";
+      const gt = findTagEnd(html, lt);
+      append(" ");
       if (gt === -1) break;
       if (gt > lt && html[gt - 1] === "/" && tag !== "script" && tag !== "style") {
         pos = gt + 1;
@@ -317,11 +346,38 @@ function stripNonVisibleHtml(html: string): string {
       pos = closeMatch.index + closeMatch[0].length;
       continue;
     }
-    out += "<";
-    pos = lt + 1;
+    const gt = findTagEnd(html, lt);
+    if (gt === -1) {
+      append(html.slice(lt));
+      break;
+    }
+    const tagToken = html.slice(lt, gt + 1);
+    if (HEAD_OPEN_RX.test(tagToken)) {
+      inHead = tagToken[tagToken.length - 2] !== "/";
+      pos = gt + 1;
+      continue;
+    }
+    if (HEAD_CLOSE_RX.test(tagToken)) {
+      inHead = false;
+      pos = gt + 1;
+      continue;
+    }
+    if (BODY_OPEN_RX.test(tagToken)) {
+      hasRealBody = true;
+      inHead = false;
+      inRealBody = tagToken[tagToken.length - 2] !== "/";
+      pos = gt + 1;
+      continue;
+    }
+    if (BODY_CLOSE_RX.test(tagToken)) {
+      inRealBody = false;
+      pos = gt + 1;
+      continue;
+    }
+    append(tagToken);
+    pos = gt + 1;
   }
-  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body\s*>/i.exec(out);
-  return bodyMatch ? bodyMatch[1] : out;
+  return hasRealBody ? bodyOut : allOut;
 }
 
 const CTA_ATTR_RX =

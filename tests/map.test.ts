@@ -288,3 +288,31 @@ test("placement handles overlaps, tie-breaks, cutoffs, MultiPolygon holes, wrap 
   assert.equal(json.includes("<"), false);
   assert.match(json, /\\u003c/);
 });
+
+test("HUD totals count unmatched inside pins, skip 'United States' city suffix, and avoid fake district centers", () => {
+  const regPayload = buildMapPayload("Photon Mountain", "photon-mountain", ZONES, {
+    startups: [
+      {
+        id: "niwot-pin",
+        name: "Niwot Lab",
+        hq_city: "Boulder",
+        address: "123 Main St, Boulder, CO 80301, United States",
+        lat: 40.05,
+        lon: -105.2,
+      },
+      {
+        id: "niwot-nocoord",
+        name: "Niwot Unlocated",
+        city: "Niwot",
+        region: "photon-mountain",
+      },
+    ],
+  });
+  assert.equal(regPayload.cities.some((c) => c.name === "United States"), false);
+  assert.equal(regPayload.cities.some((c) => c.name === "Niwot"), false);
+  assert.equal(regPayload.cities.find((c) => c.name === "Boulder")?.startups, 1);
+
+  const hud = buildDistrictHudModel(regPayload, "all", "all");
+  assert.equal(hud.telemetry.inside, 2);
+  assert.equal(hud.telemetry.total, 2);
+});

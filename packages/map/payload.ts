@@ -75,17 +75,36 @@ function emptyCounts(): CityDatasetCounts {
   return { startups: 0, investors: 0, sponsors: 0, mentors: 0, resources: 0, events: 0 };
 }
 
+const SKIP_GEO_LABELS = new Set([
+  "co",
+  "colorado",
+  "us",
+  "usa",
+  "u.s.",
+  "u.s.a.",
+  "united states",
+  "united states of america",
+]);
+
+function stripZipCode(raw: string): string {
+  return raw.trimEnd().replace(/(?:^|\s)\d{5}(?:-\d{4})?$/, "").trim();
+}
+
+function isSkippedGeoPart(part: string): boolean {
+  const low = part.toLowerCase();
+  return !low || SKIP_GEO_LABELS.has(low) || SKIP_GEO_LABELS.has(stripZipCode(low));
+}
+
 function extractCityText(raw: string | null | undefined): string {
   const text = (raw ?? "").trim();
   if (!text) return "";
-  const parts = text.split(",").map((p) => p.trimEnd().replace(/(?:^|\s)\d{5}(?:-\d{4})?$/, "").trim());
+  const parts = text.split(",").map((p) => stripZipCode(p));
   for (let i = parts.length - 1; i >= 0; i--) {
     const part = parts[i] ?? "";
-    const low = part.toLowerCase();
-    if (!low || low === "co" || low === "colorado" || low === "usa") continue;
+    if (isSkippedGeoPart(part)) continue;
     return part;
   }
-  return text;
+  return text.includes(",") ? "" : text;
 }
 
 export function buildMapPayload(
@@ -187,11 +206,11 @@ export function buildMapPayload(
   const matchCity = (raw: string | null | undefined, resolvedRegion?: string) => {
     const text = (raw ?? "").trim();
     if (!text) return undefined;
-    const parts = text.split(",").map((p) => normalizePlaceKey(p.trimEnd().replace(/(?:^|\s)\d{5}(?:-\d{4})?$/, "")));
+    const parts = text.split(",").map((p) => normalizePlaceKey(stripZipCode(p)));
     const hasScopedRegion = Boolean(resolvedRegion && resolvedRegion !== "elsewhere" && resolvedRegion !== "statewide");
     for (let i = parts.length - 1; i >= 0; i--) {
       const part = parts[i]!;
-      if (!part || part === "co" || part === "colorado" || part === "usa") continue;
+      if (isSkippedGeoPart(part)) continue;
       if (hasScopedRegion) {
         const exact = cityMap.get(`${resolvedRegion}:${part}`);
         if (exact) return exact;
@@ -215,12 +234,14 @@ export function buildMapPayload(
     cityLookup: classifyOptions?.cityLookup ?? cityLookup,
   };
 
+  const byRegion: Record<string, { inside: CityDatasetCounts; surrounding: CityDatasetCounts }> = {};
   const counts: PlacementCounts = {
     inside: emptyCounts(),
     surrounding: emptyCounts(),
     totalPins: 0,
     insidePins: 0,
     surroundingPins: 0,
+    byRegion,
   };
   const pins: MapPinRecord[] = [];
 
@@ -228,7 +249,8 @@ export function buildMapPayload(
     Boolean(name) &&
     name.length <= 40 &&
     !/\d|https?:|\/|@/i.test(name) &&
-    !/^(?:online|statewide|virtual|remote|tbd|tba|unknown|elsewhere|co|colorado|usa)$/i.test(name);
+    !SKIP_GEO_LABELS.has(name.toLowerCase()) &&
+    !/^(?:online|statewide|virtual|remote|tbd|tba|unknown|elsewhere)$/i.test(name);
 
   const upgradeSynthesizedCity = (
     entry: CityEntry,
@@ -265,9 +287,10 @@ export function buildMapPayload(
       upgradeSynthesizedCity(existing, regionKey, placement, lon, lat);
       return existing;
     }
-    const refPoint = knownPlacePoints.get(normalizePlaceKey(cityLabel)) ?? regionCenters.get(regionKey);
-    const fallbackLon = refPoint ? (Array.isArray(refPoint) ? refPoint[0] : refPoint.lon) : -104.99;
-    const fallbackLat = refPoint ? (Array.isArray(refPoint) ? refPoint[1] : refPoint.lat) : 39.74;
+    const refPoint = knownPlacePoints.get(normalizePlaceKey(cityLabel));
+    if (!hasPoint && !refPoint) return undefined;
+    const fallbackLon = refPoint ? refPoint.lon : 0;
+    const fallbackLat = refPoint ? refPoint.lat : 0;
     const entry: CityEntry = {
       name: cityLabel,
       lon: hasPoint ? lon! : fallbackLon,
@@ -329,13 +352,22 @@ export function buildMapPayload(
 
       const belongsToSite = regionId ? result.region === regionId : result.region !== "elsewhere" && result.region !== "statewide";
       if (belongsToSite) {
-        if (result.placement === "inside") counts.inside[category] = (counts.inside[category] ?? 0) + 1;
-        else if (result.placement === "surrounding") counts.surrounding[category] = (counts.surrounding[category] ?? 0) + 1;
+        if (!byRegion[result.region]) {
+          byRegion[result.region] = { inside: emptyCounts(), surrounding: emptyCounts() };
+        }
+        const regionBucket = byRegion[result.region]!;
+        if (result.placement === "inside") {
+          counts.inside[category] = (counts.inside[category] ?? 0) + 1;
+          regionBucket.inside[category] = (regionBucket.inside[category] ?? 0) + 1;
+        } else if (result.placement === "surrounding") {
+          counts.surrounding[category] = (counts.surrounding[category] ?? 0) + 1;
+          regionBucket.surrounding[category] = (regionBucket.surrounding[category] ?? 0) + 1;
+        }
 
         let cityHit = matchCity(citySource, result.region);
         if (cityHit) {
           upgradeSynthesizedCity(cityHit, result.region, result.placement, r.lon, r.lat);
-        } else if (allowDynamicCity && (regionId || knownPlacePoints.has(normalizePlaceKey(cityText)))) {
+        } else if (allowDynamicCity && (hasCoords || knownPlacePoints.has(normalizePlaceKey(cityText)))) {
           cityHit = ensureDynamicCity(result.region, cityText, result.placement, r.lon, r.lat);
         }
         if (cityHit) {

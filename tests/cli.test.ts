@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +65,18 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     assert.equal(bundleJson.clientCount, 13);
     assert.ok(existsSync(zipOut));
     assert.equal(readFileSync(zipOut).subarray(0, 2).toString('ascii'), 'PK');
+
+    // Bundle preserves non-PRC .cn storefront URLs (matching init/pair) and rejects PRC_BLOCKED_DOMAINS + subdomains.
+    const cnZipOut = join(tmp, 'storefront-cn.zip');
+    assert.equal(runCli(['bundle', '--url', 'https://storefront.example.cn', '--out', cnZipOut, '--json']).code, 0);
+    assert.equal(runCli(['bundle', '--url', 'https://deepseek.com', '--out', join(tmp, 'blocked.zip'), '--json']).code, 1);
+    assert.equal(runCli(['bundle', '--url', 'https://api.deepseek.com', '--out', join(tmp, 'blocked-sub.zip'), '--json']).code, 1);
+
+    // Direct execution of compiled bin/webseidon.js produces zero stray stderr from bundled sub-guards.
+    const directHelp = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/webseidon.js', import.meta.url)), '--help'], { encoding: 'utf8' });
+    assert.equal(directHelp.status, 0);
+    assert.equal(directHelp.stderr, '');
+    assert.ok(directHelp.stdout.includes('Usage: webseidon'));
 
     // Execute compiled bin/webseidon.js via symlink inside simulated node_modules/ over pipe (> 8 KiB JSON).
     const nmBin = join(tmp, 'node_modules', 'webseidon', 'bin', 'webseidon.js');

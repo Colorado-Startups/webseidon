@@ -1246,6 +1246,10 @@ ${formatHelp()}` };
         parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev",
         siteName
       );
+      const hostname = new URL(workersUrl).hostname;
+      if (isBlockedPrcDomain(hostname)) {
+        throw new Error(`Blocked host: ${hostname}`);
+      }
       const outPath = resolve(cwd, parsed.flags.get("--out") ?? `${siteName}-webseidon-setup.zip`);
       const state = normalizeState({ siteName, workersUrl });
       const snapshot = exportHarborSnapshot(state);

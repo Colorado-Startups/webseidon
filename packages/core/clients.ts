@@ -38,7 +38,7 @@ function basenameOf(pathStr: string): string {
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
 }
 
-function isBlockedPrcDomain(hostname: string): boolean {
+export function isBlockedPrcDomain(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
   return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }

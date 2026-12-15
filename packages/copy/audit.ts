@@ -313,8 +313,7 @@ function isHtmlTagStart(html: string, lt: number): boolean {
 function findContainerCloseEnd(html: string, afterOpenGt: number, containerTag: string): number {
   let depth = 1;
   let pos = afterOpenGt + 1;
-  let svgDepth = containerTag === "svg" ? 1 : 0;
-  let foreignDepth = 0;
+  const nsStack: Array<"svg" | "html"> = containerTag === "svg" ? ["svg"] : [];
   const openRx = new RegExp(`^<${containerTag}(?=[\\s/>])`, "i");
   const closeRx = new RegExp(`^<\\/${containerTag}(?:\\s|>)`, "i");
   const svgOpenRx = /^<svg(?=[\s/>])/i;
@@ -322,6 +321,15 @@ function findContainerCloseEnd(html: string, afterOpenGt: number, containerTag: 
   const foreignOpenRx = /^<foreignobject(?=[\s/>])/i;
   const foreignCloseRx = /^<\/foreignobject(?:\s|>)/i;
   const rawOpenRx = /^<(script|style|title|textarea)(?=[\s/>])/i;
+
+  const popNamespace = (kind: "svg" | "html") => {
+    for (let i = nsStack.length - 1; i >= 0; i -= 1) {
+      if (nsStack[i] === kind) {
+        nsStack.length = i;
+        break;
+      }
+    }
+  };
 
   while (pos < html.length && depth > 0) {
     const lt = html.indexOf("<", pos);
@@ -341,8 +349,8 @@ function findContainerCloseEnd(html: string, afterOpenGt: number, containerTag: 
       const rawTag = rawMatch[1]!.toLowerCase();
       const rgt = findTagEnd(html, lt);
       if (rgt === -1) return html.length;
-      const inForeignSvg = svgDepth > 0 && foreignDepth === 0;
-      if (rgt > lt && html[rgt - 1] === "/" && (inForeignSvg || (rawTag !== "script" && rawTag !== "style"))) {
+      const inForeignSvg = nsStack[nsStack.length - 1] === "svg";
+      if (rgt > lt && html[rgt - 1] === "/" && inForeignSvg) {
         pos = rgt + 1;
         continue;
       }
@@ -358,13 +366,13 @@ function findContainerCloseEnd(html: string, afterOpenGt: number, containerTag: 
     const token = html.slice(lt, gt + 1);
     const selfClosing = token[token.length - 2] === "/";
     if (svgCloseRx.test(token)) {
-      if (svgDepth > 0) svgDepth -= 1;
+      popNamespace("svg");
     } else if (svgOpenRx.test(token) && !selfClosing) {
-      svgDepth += 1;
+      nsStack.push("svg");
     } else if (foreignCloseRx.test(token)) {
-      if (foreignDepth > 0) foreignDepth -= 1;
+      popNamespace("html");
     } else if (foreignOpenRx.test(token) && !selfClosing) {
-      foreignDepth += 1;
+      nsStack.push("html");
     }
     if (closeRx.test(token)) {
       depth -= 1;
@@ -418,7 +426,7 @@ function stripNonVisibleHtml(html: string): string {
       }
       if (!inHead) append(" ");
       if (gt === -1) break;
-      if (gt > lt && html[gt - 1] === "/" && tag !== "script" && tag !== "style") {
+      if (gt > lt && html[gt - 1] === "/" && tag === "svg") {
         pos = gt + 1;
         continue;
       }
@@ -526,16 +534,22 @@ function scanTagElements(
       out += html.slice(pos);
       break;
     }
-    if (!isHtmlTagStart(html, lt) || !openRx.test(html.slice(lt, lt + tagName.length + 3))) {
+    if (!isHtmlTagStart(html, lt)) {
       out += html.slice(pos, lt + 1);
       pos = lt + 1;
       continue;
     }
-    const openGt = findTagEnd(html, lt);
-    if (openGt === -1) {
+    const tagGt = findTagEnd(html, lt);
+    if (tagGt === -1) {
       out += html.slice(pos);
       break;
     }
+    if (!openRx.test(html.slice(lt, tagGt + 1))) {
+      out += html.slice(pos, tagGt + 1);
+      pos = tagGt + 1;
+      continue;
+    }
+    const openGt = tagGt;
     let search = openGt + 1;
     let closeLt = -1;
     let closeGt = -1;
@@ -576,12 +590,16 @@ function splitLeftoverBlocks(html: string): string[] {
   while (pos < html.length) {
     const lt = html.indexOf("<", pos);
     if (lt === -1) break;
-    if (!isHtmlTagStart(html, lt) || !LEFTOVER_BLOCK_TAG_RX.test(html.slice(lt, lt + 16))) {
+    if (!isHtmlTagStart(html, lt)) {
       pos = lt + 1;
       continue;
     }
     const gt = findTagEnd(html, lt);
     if (gt === -1) break;
+    if (!LEFTOVER_BLOCK_TAG_RX.test(html.slice(lt, gt + 1))) {
+      pos = gt + 1;
+      continue;
+    }
     chunks.push(html.slice(start, lt));
     start = gt + 1;
     pos = gt + 1;

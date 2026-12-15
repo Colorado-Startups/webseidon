@@ -286,4 +286,32 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   );
   assert.equal(quotedBodyAttr.passed, true);
   assert.equal(quotedBodyAttr.words, 6);
+
+  const unfinishedAttrTagExample = auditHtmlCopy(
+    '<div data-example="<button type"><button>Browse all Colorado startup mentors today</button></div>',
+  );
+  assert.equal(unfinishedAttrTagExample.passed, false);
+  assert.ok(unfinishedAttrTagExample.issues.some((i) => i.rule === "role-word-budget"));
+
+  const unfinishedLeftoverBoundary = auditHtmlCopy(
+    '<span data-example="<div class"></span><div>Discover</div><div>how to apply</div>',
+  );
+  assert.equal(unfinishedLeftoverBoundary.passed, true);
+
+  const completeTagInAttr = auditHtmlCopy(
+    '<div data-label="<p>Unlock</p>">Apply by Friday.</div>',
+  );
+  assert.equal(completeTagInAttr.passed, true);
+
+  const nonVoidTextareaSlash = auditHtmlCopy(
+    "<p>Apply by Friday.</p><template><textarea/><template></textarea></template><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(nonVoidTextareaSlash.passed, false);
+  assert.ok(nonVoidTextareaSlash.issues.some((i) => i.rule === "ai-tell"));
+
+  const svgInsideForeignObject = auditHtmlCopy(
+    "<p>Apply by Friday.</p><template><svg><foreignObject><svg><style/></svg></foreignObject></template><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(svgInsideForeignObject.passed, false);
+  assert.ok(svgInsideForeignObject.issues.some((i) => i.rule === "ai-tell"));
 });

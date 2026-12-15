@@ -3,6 +3,7 @@
  * @colorado-startups/webseidon CLI: scaffold .webseidon/harbor.json, generate 13-client MCP snippets & ZIPs,
  * and evaluate Harbor tier, Voyage XP, 8 Adventures, and Boss Audits locally.
  */
+import { isBlockedPrcHost } from '@colorado-startups/character-kit/pack';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -174,6 +175,9 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
         parsed.flags.get('--url') ?? 'https://webseidon-game.coloradostartups.workers.dev',
         siteName,
       );
+      if (isBlockedPrcHost(new URL(workersUrl).hostname)) {
+        throw new Error(`Blocked host: ${new URL(workersUrl).hostname}`);
+      }
       const outPath = resolve(cwd, parsed.flags.get('--out') ?? `${siteName}-webseidon-setup.zip`);
       const state = normalizeState({ siteName, workersUrl });
       const snapshot = exportHarborSnapshot(state);

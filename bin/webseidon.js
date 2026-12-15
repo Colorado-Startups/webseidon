@@ -1,8 +1,819 @@
 #!/usr/bin/env node
 
+// node_modules/@colorado-startups/character-kit/packages/pack/cli.mjs
+import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+
+// node_modules/@colorado-startups/character-kit/packages/pack/zip.mjs
+import { deflateRawSync } from "node:zlib";
+var DOS_EPOCH_TIME = 0;
+var DOS_EPOCH_DATE = 33;
+var UTF8_FLAG = 2048;
+var enc = new TextEncoder();
+var CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let c = i;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? (3988292384 ^ c >>> 1) >>> 0 : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(bytes) {
+  let crc = 4294967295;
+  for (let i = 0; i < bytes.length; i += 1) {
+    crc = CRC_TABLE[(crc ^ bytes[i]) & 255] ^ crc >>> 8;
+  }
+  return (crc ^ 4294967295) >>> 0;
+}
+function normalizeZipPath(rawPath) {
+  if (typeof rawPath !== "string" || rawPath.length === 0) {
+    throw new TypeError("ZIP entry path must be a non-empty string");
+  }
+  if (rawPath.includes("\0") || rawPath.includes("\\")) {
+    throw new TypeError(`ZIP entry path contains invalid characters: ${rawPath}`);
+  }
+  if (rawPath.startsWith("/")) {
+    throw new TypeError(`ZIP entry path must be relative: ${rawPath}`);
+  }
+  const parts = rawPath.split("/");
+  const clean = [];
+  for (const seg of parts) {
+    if (!seg || seg === "." || seg === "..") {
+      throw new TypeError(`ZIP entry path contains invalid segment: ${rawPath}`);
+    }
+    clean.push(seg);
+  }
+  const joined = clean.join("/");
+  if (enc.encode(joined).length > 65535) {
+    throw new RangeError(`ZIP entry path exceeds 65535 bytes: ${joined}`);
+  }
+  return joined;
+}
+function toBytes(content) {
+  if (typeof content === "string") return enc.encode(content);
+  if (content instanceof Uint8Array) return content;
+  if (ArrayBuffer.isView(content)) {
+    return new Uint8Array(content.buffer, content.byteOffset, content.byteLength);
+  }
+  throw new TypeError("ZIP entry content must be a string or Uint8Array");
+}
+function u16(view, offset, val) {
+  view.setUint16(offset, val & 65535, true);
+}
+function u32(view, offset, val) {
+  view.setUint32(offset, val >>> 0, true);
+}
+function buildZip(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new TypeError("buildZip requires a non-empty array of entries");
+  }
+  if (entries.length > 65535) {
+    throw new RangeError("ZIP archive cannot contain more than 65535 entries");
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const normalized = entries.map((entry) => {
+    if (!entry || typeof entry !== "object") {
+      throw new TypeError("Each ZIP entry must be an object with path and content");
+    }
+    const cleanPath = normalizeZipPath(entry.path);
+    if (seen.has(cleanPath)) {
+      throw new TypeError(`Duplicate ZIP entry path: ${cleanPath}`);
+    }
+    seen.add(cleanPath);
+    const raw = toBytes(entry.content);
+    const deflated = raw.length > 0 ? deflateRawSync(raw) : raw;
+    const useDeflate = raw.length > 0 && deflated.length < raw.length;
+    const payload = useDeflate ? deflated : raw;
+    return {
+      path: cleanPath,
+      nameBytes: enc.encode(cleanPath),
+      method: useDeflate ? 8 : 0,
+      crc: crc32(raw),
+      rawSize: raw.length,
+      compSize: payload.length,
+      payload
+    };
+  });
+  normalized.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const item of normalized) {
+    const localHeader = new Uint8Array(30 + item.nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    u32(lv, 0, 67324752);
+    u16(lv, 4, 20);
+    u16(lv, 6, UTF8_FLAG);
+    u16(lv, 8, item.method);
+    u16(lv, 10, DOS_EPOCH_TIME);
+    u16(lv, 12, DOS_EPOCH_DATE);
+    u32(lv, 14, item.crc);
+    u32(lv, 18, item.compSize);
+    u32(lv, 22, item.rawSize);
+    u16(lv, 26, item.nameBytes.length);
+    u16(lv, 28, 0);
+    localHeader.set(item.nameBytes, 30);
+    const centralHeader = new Uint8Array(46 + item.nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    u32(cv, 0, 33639248);
+    u16(cv, 4, 798);
+    u16(cv, 6, 20);
+    u16(cv, 8, UTF8_FLAG);
+    u16(cv, 10, item.method);
+    u16(cv, 12, DOS_EPOCH_TIME);
+    u16(cv, 14, DOS_EPOCH_DATE);
+    u32(cv, 16, item.crc);
+    u32(cv, 20, item.compSize);
+    u32(cv, 24, item.rawSize);
+    u16(cv, 28, item.nameBytes.length);
+    u16(cv, 30, 0);
+    u16(cv, 32, 0);
+    u16(cv, 34, 0);
+    u16(cv, 36, 0);
+    u32(cv, 38, 33188 << 16);
+    u32(cv, 42, offset);
+    centralHeader.set(item.nameBytes, 46);
+    localParts.push(localHeader, item.payload);
+    centralParts.push(centralHeader);
+    offset += localHeader.length + item.payload.length;
+  }
+  let cdSize = 0;
+  for (const part of centralParts) cdSize += part.length;
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  u32(ev, 0, 101010256);
+  u16(ev, 4, 0);
+  u16(ev, 6, 0);
+  u16(ev, 8, normalized.length);
+  u16(ev, 10, normalized.length);
+  u32(ev, 12, cdSize);
+  u32(ev, 16, offset);
+  u16(ev, 20, 0);
+  const totalSize = offset + cdSize + eocd.length;
+  const archive = new Uint8Array(totalSize);
+  let cursor = 0;
+  for (const part of localParts) {
+    archive.set(part, cursor);
+    cursor += part.length;
+  }
+  for (const part of centralParts) {
+    archive.set(part, cursor);
+    cursor += part.length;
+  }
+  archive.set(eocd, cursor);
+  return archive;
+}
+
+// node_modules/@colorado-startups/character-kit/packages/pack/manifests.mjs
+var SERVER_SCHEMA_URL = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json";
+var PRC_BLOCKED_DOMAINS = Object.freeze([
+  "deepseek.com",
+  "moonshot.ai",
+  "moonshot.cn",
+  "zhipuai.cn",
+  "bigmodel.cn",
+  "baichuan-ai.com",
+  "minimax.chat",
+  "minimaxi.com",
+  "01.ai",
+  "aliyun.com",
+  "alibabacloud.com",
+  "aliyuncs.com",
+  "volces.com",
+  "bytedance.com",
+  "baidu.com",
+  "tencent.com",
+  "sensetime.com",
+  "lingyiwanwu.com"
+]);
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+function stripTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+function stripTrailingDots(value) {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 46) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+function requireNonEmptyString(value, label) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new TypeError(`${label} must be a non-empty string`);
+  }
+  return value.trim();
+}
+function isBlockedPrcHost(hostname) {
+  const normalized = stripTrailingDots(String(hostname || "").trim().toLowerCase());
+  if (!normalized) return false;
+  if (normalized === "cn" || normalized.endsWith(".cn")) return true;
+  return PRC_BLOCKED_DOMAINS.some((domain) => normalized === domain || normalized.endsWith(`.${domain}`));
+}
+function assertSafePublicUrl(rawUrl, label = "URL", opts = {}) {
+  const clean = requireNonEmptyString(rawUrl, label);
+  for (let i = 0; i < clean.length; i += 1) {
+    const code = clean.charCodeAt(i);
+    if (code <= 31 || code === 127 || code === 34 || code === 39 || code === 32) {
+      throw new TypeError(`${label} contains unsafe whitespace, quotes, or control characters`);
+    }
+  }
+  const hasHttpsPrefix = clean.startsWith("https://");
+  const hasLocalHttpPrefix = opts.allowLocalhostHttp === true && (clean.startsWith("http://localhost:") || clean.startsWith("http://localhost/") || clean === "http://localhost" || clean.startsWith("http://127.0.0.1:") || clean.startsWith("http://127.0.0.1/") || clean === "http://127.0.0.1");
+  if (!hasHttpsPrefix && !hasLocalHttpPrefix) {
+    throw new TypeError(`${label} must start with https://`);
+  }
+  let parsed;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    throw new TypeError(`${label} is not a valid URL: ${clean}`);
+  }
+  const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (parsed.protocol !== "https:" && !(opts.allowLocalhostHttp === true && isLocal && parsed.protocol === "http:")) {
+    throw new TypeError(`${label} must use https:// (got ${parsed.protocol})`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new TypeError(`${label} must not embed credentials`);
+  }
+  if (isBlockedPrcHost(parsed.hostname)) {
+    throw new TypeError(`${label} references a blocked PRC-hosted domain: ${parsed.hostname}`);
+  }
+  return parsed;
+}
+function validateToolAnnotations(tools) {
+  if (!Array.isArray(tools) || tools.length === 0) {
+    throw new TypeError("tools must be a non-empty array");
+  }
+  const seen = /* @__PURE__ */ new Set();
+  return tools.map((tool, index) => {
+    if (!isPlainObject(tool)) {
+      throw new TypeError(`tools[${index}] must be an object`);
+    }
+    const name = requireNonEmptyString(tool.name, `tools[${index}].name`);
+    if (seen.has(name)) {
+      throw new TypeError(`Duplicate tool name: ${name}`);
+    }
+    seen.add(name);
+    const description = requireNonEmptyString(tool.description, `tools[${index}].description`);
+    if (!isPlainObject(tool.inputSchema)) {
+      throw new TypeError(`tools[${index}].inputSchema must be an object`);
+    }
+    if (!isPlainObject(tool.annotations)) {
+      throw new TypeError(`Tool "${name}" must define annotations`);
+    }
+    const title = requireNonEmptyString(tool.annotations.title, `Tool "${name}" annotations.title`);
+    return {
+      name,
+      description,
+      inputSchema: tool.inputSchema,
+      annotations: { ...tool.annotations, title }
+    };
+  });
+}
+function jsonText(obj) {
+  return `${JSON.stringify(obj, null, 2)}
+`;
+}
+function expandUrlTemplateForCheck(url, label) {
+  if (!url.startsWith("https://")) {
+    throw new TypeError(`${label} must start with https://`);
+  }
+  let out = "";
+  let i = 0;
+  while (i < url.length) {
+    const ch = url[i];
+    if (ch === "{") {
+      const close = url.indexOf("}", i + 1);
+      if (close === -1) {
+        throw new TypeError(`${label} has an unclosed placeholder`);
+      }
+      const name = url.slice(i + 1, close);
+      if (!name || name.includes("{") || !/^[A-Za-z0-9_.-]+$/.test(name)) {
+        throw new TypeError(`${label} has an invalid placeholder: {${name}}`);
+      }
+      const authorityTail = out.slice(8);
+      const inPortSlot = out.endsWith(":") && !authorityTail.includes("/") && !authorityTail.includes("?") && !authorityTail.includes("#");
+      out += inPortSlot ? "8443" : "var";
+      i = close + 1;
+    } else if (ch === "}") {
+      throw new TypeError(`${label} has an unmatched closing brace`);
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return assertSafePublicUrl(out, label, { allowLocalhostHttp: false });
+}
+function buildServerJson(config) {
+  if (!isPlainObject(config)) {
+    throw new TypeError("config must be an object");
+  }
+  if (Array.isArray(config.tools)) {
+    validateToolAnnotations(config.tools);
+  }
+  const name = requireNonEmptyString(config.name, "name");
+  const title = requireNonEmptyString(config.title, "title");
+  const description = requireNonEmptyString(config.description, "description");
+  const version = requireNonEmptyString(config.version, "version");
+  const websiteUrl = stripTrailingSlashes(assertSafePublicUrl(config.websiteUrl, "websiteUrl").toString());
+  const repoUrl = assertSafePublicUrl(config.repository?.url, "repository.url").toString();
+  if (!Array.isArray(config.remotes) || config.remotes.length === 0) {
+    throw new TypeError("remotes must be a non-empty array");
+  }
+  const remotes = config.remotes.map((remote, idx) => {
+    if (!isPlainObject(remote)) {
+      throw new TypeError(`remotes[${idx}] must be an object`);
+    }
+    const type = requireNonEmptyString(remote.type || "streamable-http", `remotes[${idx}].type`);
+    const url = requireNonEmptyString(remote.url, `remotes[${idx}].url`);
+    if (!url.includes("{") && !url.includes("}")) {
+      assertSafePublicUrl(url, `remotes[${idx}].url`, { allowLocalhostHttp: false });
+    } else {
+      expandUrlTemplateForCheck(url, `remotes[${idx}].url`);
+    }
+    return {
+      type,
+      url,
+      ...isPlainObject(remote.variables) ? { variables: remote.variables } : {}
+    };
+  });
+  return {
+    $schema: SERVER_SCHEMA_URL,
+    name,
+    title,
+    description,
+    repository: {
+      url: repoUrl,
+      source: requireNonEmptyString(config.repository?.source || "github", "repository.source")
+    },
+    version,
+    websiteUrl,
+    remotes
+  };
+}
+var MCPB_SERVER_TYPES = /* @__PURE__ */ new Set(["node", "python", "binary"]);
+function validatePlatformOverrides(rawOverrides) {
+  if (!isPlainObject(rawOverrides) || Object.keys(rawOverrides).length === 0) {
+    throw new TypeError("MCPB server.mcp_config.platform_overrides must be a non-empty object");
+  }
+  const normalized = {};
+  for (const [platform, entry] of Object.entries(rawOverrides)) {
+    const cleanPlatform = requireNonEmptyString(platform, "platform_overrides key");
+    if (!isPlainObject(entry)) {
+      throw new TypeError(`platform_overrides.${cleanPlatform} must be an object`);
+    }
+    const out = {};
+    if (entry.command !== void 0) {
+      out.command = requireNonEmptyString(entry.command, `platform_overrides.${cleanPlatform}.command`);
+    }
+    if (entry.args !== void 0) {
+      if (!Array.isArray(entry.args)) {
+        throw new TypeError(`platform_overrides.${cleanPlatform}.args must be an array`);
+      }
+      out.args = entry.args.map(String);
+    }
+    if (entry.env !== void 0) {
+      if (!isPlainObject(entry.env)) {
+        throw new TypeError(`platform_overrides.${cleanPlatform}.env must be an object`);
+      }
+      const cleanEnv = {};
+      for (const [ek, ev] of Object.entries(entry.env)) {
+        cleanEnv[ek] = String(ev);
+      }
+      out.env = cleanEnv;
+    }
+    normalized[cleanPlatform] = out;
+  }
+  return normalized;
+}
+function validateMcpbServer(server) {
+  if (!isPlainObject(server)) {
+    throw new TypeError("MCPB 0.3 requires a server object (type, entry_point, mcp_config)");
+  }
+  const type = requireNonEmptyString(server.type, "server.type");
+  if (!MCPB_SERVER_TYPES.has(type)) {
+    throw new TypeError(`MCPB server.type must be node, python, or binary (got ${type})`);
+  }
+  const entryPoint = requireNonEmptyString(server.entry_point, "server.entry_point");
+  if (!isPlainObject(server.mcp_config)) {
+    throw new TypeError("MCPB server.mcp_config must be an object with command");
+  }
+  const command = requireNonEmptyString(server.mcp_config.command, "server.mcp_config.command");
+  const args = Array.isArray(server.mcp_config.args) ? server.mcp_config.args.map(String) : void 0;
+  const env = isPlainObject(server.mcp_config.env) ? server.mcp_config.env : void 0;
+  const platformOverrides = server.mcp_config.platform_overrides !== void 0 ? validatePlatformOverrides(server.mcp_config.platform_overrides) : void 0;
+  return {
+    type,
+    entry_point: entryPoint,
+    mcp_config: {
+      command,
+      ...args ? { args } : {},
+      ...env ? { env } : {},
+      ...platformOverrides ? { platform_overrides: platformOverrides } : {}
+    }
+  };
+}
+function buildMcpbBundle(config) {
+  if (!isPlainObject(config)) {
+    throw new TypeError("config must be an object");
+  }
+  const id = requireNonEmptyString(config.id || config.name, "id");
+  const displayName = requireNonEmptyString(config.displayName || config.title, "displayName");
+  const version = requireNonEmptyString(config.version, "version");
+  const description = requireNonEmptyString(config.description, "description");
+  const authorName = requireNonEmptyString(config.author?.name || "Colorado Startups", "author.name");
+  const tools = Array.isArray(config.tools) ? validateToolAnnotations(config.tools) : [];
+  const homepage = config.homepage ? assertSafePublicUrl(config.homepage, "homepage").toString() : void 0;
+  const documentation = config.documentation ? assertSafePublicUrl(config.documentation, "documentation").toString() : void 0;
+  const server = validateMcpbServer(config.server);
+  const manifest = {
+    manifest_version: "0.3",
+    name: id,
+    display_name: displayName,
+    version,
+    description,
+    author: {
+      name: authorName,
+      ...config.author?.url ? { url: assertSafePublicUrl(config.author.url, "author.url").toString() } : {}
+    },
+    ...homepage ? { homepage } : {},
+    ...documentation ? { documentation } : {},
+    license: requireNonEmptyString(config.license || "Apache-2.0", "license"),
+    server,
+    ...tools.length > 0 ? {
+      tools: tools.map((t) => ({ name: t.name, title: t.annotations.title, description: t.description }))
+    } : {}
+  };
+  const entries = [{ path: "manifest.json", content: jsonText(manifest) }];
+  if (Array.isArray(config.files)) {
+    for (const file of config.files) entries.push(file);
+  }
+  return {
+    manifest,
+    entries,
+    zip: buildZip(entries)
+  };
+}
+var OPENAI_CLIENT_MODES = /* @__PURE__ */ new Set(["dcr", "provided", "cimd"]);
+function buildOpenAiOAuthAuth(oauth) {
+  if (!isPlainObject(oauth)) {
+    throw new TypeError("OpenAI oauth authType requires an oauth configuration object");
+  }
+  if ("clientSecret" in oauth || "client_secret" in oauth || "clientSecret" in (oauth.client || {}) || "client_secret" in (oauth.client || {})) {
+    throw new TypeError("OpenAI plugin bundle must never contain client secrets");
+  }
+  if (!isPlainObject(oauth.client)) {
+    throw new TypeError("oauth.client object is required (mode: dcr | provided | cimd)");
+  }
+  const clientMode = requireNonEmptyString(oauth.client.mode, "oauth.client.mode");
+  if (!OPENAI_CLIENT_MODES.has(clientMode)) {
+    throw new TypeError(`oauth.client.mode must be dcr, provided, or cimd (got ${clientMode})`);
+  }
+  const client = {
+    mode: clientMode,
+    ...clientMode === "provided" ? { clientId: requireNonEmptyString(oauth.client.clientId, "oauth.client.clientId") } : oauth.client.clientId ? { clientId: requireNonEmptyString(oauth.client.clientId, "oauth.client.clientId") } : {},
+    ...oauth.client.tokenEndpointAuthMethod ? { tokenEndpointAuthMethod: requireNonEmptyString(oauth.client.tokenEndpointAuthMethod, "oauth.client.tokenEndpointAuthMethod") } : {}
+  };
+  const authorizationUrl = assertSafePublicUrl(oauth.authorizationUrl, "oauth.authorizationUrl").toString();
+  const tokenUrl = assertSafePublicUrl(oauth.tokenUrl, "oauth.tokenUrl").toString();
+  const registrationUrl = clientMode === "dcr" || oauth.registrationUrl !== void 0 ? assertSafePublicUrl(oauth.registrationUrl, "oauth.registrationUrl").toString() : void 0;
+  return {
+    type: "oauth",
+    client,
+    authorizationUrl,
+    tokenUrl,
+    ...registrationUrl ? { registrationUrl } : {},
+    ...oauth.authorizationServerBase ? { authorizationServerBase: assertSafePublicUrl(oauth.authorizationServerBase, "oauth.authorizationServerBase").toString() } : {},
+    ...oauth.resource ? { resource: assertSafePublicUrl(oauth.resource, "oauth.resource").toString() } : {},
+    ...Array.isArray(oauth.baseScopes) ? { baseScopes: oauth.baseScopes.map(String) } : {},
+    ...Array.isArray(oauth.defaultScopes) ? { defaultScopes: oauth.defaultScopes.map(String) } : {}
+  };
+}
+function buildOpenAiPluginBundle(config) {
+  if (!isPlainObject(config)) {
+    throw new TypeError("config must be an object");
+  }
+  const id = requireNonEmptyString(config.id, "id");
+  const displayName = requireNonEmptyString(config.displayName || config.title, "displayName");
+  const shortDescription = requireNonEmptyString(config.shortDescription, "shortDescription");
+  const longDescription = requireNonEmptyString(config.longDescription || config.description || shortDescription, "longDescription");
+  const version = requireNonEmptyString(config.version, "version");
+  const websiteURL = assertSafePublicUrl(config.websiteURL || config.websiteUrl, "websiteURL").toString();
+  const supportURL = assertSafePublicUrl(config.supportURL, "supportURL").toString();
+  const privacyPolicyURL = assertSafePublicUrl(config.privacyPolicyURL, "privacyPolicyURL").toString();
+  const termsOfServiceURL = assertSafePublicUrl(config.termsOfServiceURL || config.termsUrl, "termsOfServiceURL").toString();
+  const mcpUrl = assertSafePublicUrl(config.mcpUrl, "mcpUrl").toString();
+  const pluginSchema = config.pluginSchema ? assertSafePublicUrl(config.pluginSchema, "pluginSchema").toString() : "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+  const mcpSchema = config.mcpSchema ? assertSafePublicUrl(config.mcpSchema, "mcpSchema").toString() : "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
+  if (Array.isArray(config.tools)) {
+    validateToolAnnotations(config.tools);
+  }
+  const pluginJson = {
+    $schema: pluginSchema,
+    name: id,
+    version,
+    description: shortDescription,
+    license: requireNonEmptyString(config.license || "Apache-2.0", "license"),
+    extensions: {
+      "com.openai": {
+        interface: {
+          displayName,
+          shortDescription,
+          longDescription,
+          developerName: requireNonEmptyString(config.developerName || "Colorado Startups", "developerName"),
+          category: requireNonEmptyString(config.category || "Productivity", "category"),
+          capabilities: Array.isArray(config.capabilities) && config.capabilities.length > 0 ? config.capabilities : ["Interactive"],
+          websiteURL,
+          supportURL,
+          privacyPolicyURL,
+          termsOfServiceURL,
+          ...Array.isArray(config.defaultPrompt) ? { defaultPrompt: config.defaultPrompt } : {},
+          ...config.composerIconPath ? { composerIcon: config.composerIconPath } : {},
+          ...config.logoPath ? { logo: config.logoPath } : {},
+          ...config.brandColor ? { brandColor: config.brandColor } : {}
+        }
+      }
+    }
+  };
+  const rawAuthType = config.authType ?? "none";
+  if (rawAuthType !== "none" && rawAuthType !== "oauth") {
+    throw new TypeError(`Unsupported OpenAI plugin authType: ${rawAuthType}`);
+  }
+  const authMode = rawAuthType === "oauth" ? buildOpenAiOAuthAuth(config.oauth) : { type: "none" };
+  const mcpJson = {
+    $schema: mcpSchema,
+    mcpServers: {
+      [id]: {
+        type: "streamable-http",
+        url: mcpUrl,
+        extensions: {
+          "com.openai": {
+            auth: authMode
+          }
+        }
+      }
+    }
+  };
+  const entries = [
+    { path: "plugin.json", content: jsonText(pluginJson) },
+    { path: "mcp.json", content: jsonText(mcpJson) }
+  ];
+  if (typeof config.skillMarkdown === "string" && config.skillMarkdown.trim()) {
+    entries.push({ path: `skills/${id}/SKILL.md`, content: config.skillMarkdown });
+  }
+  if (Array.isArray(config.assets)) {
+    for (const asset of config.assets) entries.push(asset);
+  }
+  return {
+    pluginJson,
+    mcpJson,
+    entries,
+    zip: buildZip(entries)
+  };
+}
+function buildM365Bundle(config) {
+  if (!isPlainObject(config)) {
+    throw new TypeError("config must be an object");
+  }
+  const id = requireNonEmptyString(config.id, "id");
+  const appId = requireNonEmptyString(config.appId, "appId");
+  const name = requireNonEmptyString(config.name || config.title, "name");
+  const shortDescription = requireNonEmptyString(config.shortDescription, "shortDescription");
+  const longDescription = requireNonEmptyString(config.longDescription || shortDescription, "longDescription");
+  const version = requireNonEmptyString(config.version, "version");
+  const websiteUrl = assertSafePublicUrl(config.websiteUrl, "websiteUrl").toString();
+  const privacyUrl = assertSafePublicUrl(config.privacyUrl, "privacyUrl").toString();
+  const termsOfUseUrl = assertSafePublicUrl(config.termsOfUseUrl || config.termsUrl, "termsOfUseUrl").toString();
+  const mcpUrl = assertSafePublicUrl(config.mcpUrl, "mcpUrl").toString();
+  const tools = validateToolAnnotations(config.tools);
+  const rawAuthType = config.auth?.type ?? "none";
+  if (rawAuthType !== "none" && rawAuthType !== "oauth") {
+    throw new TypeError(`Unsupported M365 plugin auth.type: ${rawAuthType}`);
+  }
+  const authMode = rawAuthType === "oauth" ? "OAuthPluginVault" : "None";
+  const referenceId = authMode === "OAuthPluginVault" ? requireNonEmptyString(config.auth?.referenceId, "auth.referenceId") : void 0;
+  const manifestJson = {
+    $schema: "https://developer.microsoft.com/en-us/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
+    manifestVersion: "1.19",
+    id: appId,
+    version,
+    developer: {
+      name: requireNonEmptyString(config.developerName || "Colorado Startups", "developerName"),
+      websiteUrl,
+      privacyUrl,
+      termsOfUseUrl
+    },
+    name: { short: name.slice(0, 30), full: name },
+    description: { short: shortDescription.slice(0, 80), full: longDescription.slice(0, 4e3) },
+    icons: {
+      color: config.colorIcon || "color.png",
+      outline: config.outlineIcon || "outline.png"
+    },
+    accentColor: config.accentColor || "#002868",
+    copilotAgents: {
+      declarativeAgents: [{ id, file: "declarativeAgent.json" }]
+    }
+  };
+  const declarativeAgentJson = {
+    $schema: "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.3/schema.json",
+    version: "v1.3",
+    id,
+    name,
+    description: shortDescription,
+    instructions: requireNonEmptyString(config.instructions || longDescription, "instructions"),
+    actions: [{ id: `${id}-mcp`, file: "ai-plugin.json" }]
+  };
+  const aiPluginJson = {
+    $schema: "https://developer.microsoft.com/json-schemas/copilot/plugin/v2.4/schema.json",
+    schema_version: "v2.4",
+    name_for_human: name,
+    description_for_human: shortDescription,
+    description_for_model: longDescription,
+    namespace: id,
+    functions: tools.map((t) => ({
+      name: t.name,
+      description: `${t.annotations.title}: ${t.description}`,
+      parameters: t.inputSchema
+    })),
+    runtimes: [
+      {
+        type: "RemoteMCPServer",
+        spec: { url: mcpUrl },
+        auth: {
+          type: authMode,
+          ...referenceId ? { reference_id: referenceId } : {}
+        },
+        run_for_functions: tools.map((t) => t.name)
+      }
+    ]
+  };
+  const entries = [
+    { path: "manifest.json", content: jsonText(manifestJson) },
+    { path: "declarativeAgent.json", content: jsonText(declarativeAgentJson) },
+    { path: "ai-plugin.json", content: jsonText(aiPluginJson) }
+  ];
+  if (Array.isArray(config.assets)) {
+    for (const asset of config.assets) entries.push(asset);
+  }
+  return {
+    manifestJson,
+    declarativeAgentJson,
+    aiPluginJson,
+    entries,
+    zip: buildZip(entries)
+  };
+}
+
+// node_modules/@colorado-startups/character-kit/packages/pack/cli.mjs
+var FLAGS_WITH_VALUE = /* @__PURE__ */ new Set(["--config", "--out", "--terms-url"]);
+var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["--server-json", "--mcpb", "--openai-zip", "--m365", "--quiet"]);
+function parsePackCli(argv) {
+  if (!Array.isArray(argv)) {
+    throw new TypeError("argv must be an array");
+  }
+  const opts = {
+    configPath: "",
+    outDir: "",
+    termsUrl: "",
+    serverJson: false,
+    mcpb: false,
+    openaiZip: false,
+    m365: false,
+    quiet: false
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (BOOLEAN_FLAGS.has(arg)) {
+      if (arg === "--server-json") opts.serverJson = true;
+      else if (arg === "--mcpb") opts.mcpb = true;
+      else if (arg === "--openai-zip") opts.openaiZip = true;
+      else if (arg === "--m365") opts.m365 = true;
+      else if (arg === "--quiet") opts.quiet = true;
+      continue;
+    }
+    if (FLAGS_WITH_VALUE.has(arg)) {
+      const next = argv[i + 1];
+      if (!next || next.startsWith("-")) {
+        throw new Error(`Missing value after ${arg}`);
+      }
+      i += 1;
+      if (arg === "--config") opts.configPath = next;
+      else if (arg === "--out") opts.outDir = next;
+      else if (arg === "--terms-url") opts.termsUrl = next;
+      continue;
+    }
+    throw new Error(`Unknown flag: ${arg}`);
+  }
+  if (!opts.configPath) {
+    throw new Error("Missing required --config <file.json> argument");
+  }
+  if (!opts.serverJson && !opts.mcpb && !opts.openaiZip && !opts.m365) {
+    throw new Error("Select at least one output target: --server-json, --mcpb, --openai-zip, or --m365");
+  }
+  if (opts.termsUrl) {
+    assertSafePublicUrl(opts.termsUrl, "--terms-url");
+  }
+  return opts;
+}
+function readAssetEntries(baseDir, items) {
+  if (!Array.isArray(items)) return [];
+  const realBase = realpathSync(baseDir);
+  return items.map((item) => {
+    if (typeof item?.content === "string" || item?.content instanceof Uint8Array) {
+      return { path: item.path, content: item.content };
+    }
+    if (typeof item?.source === "string") {
+      const absSource = resolve(baseDir, item.source);
+      const realSource = realpathSync(absSource);
+      const rel = relative(realBase, realSource);
+      if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+        throw new Error(`Asset source escapes config directory: ${item.source}`);
+      }
+      if (!statSync(realSource).isFile()) {
+        throw new Error(`Asset source is not a regular file: ${item.source}`);
+      }
+      return { path: item.path, content: readFileSync(realSource) };
+    }
+    throw new TypeError(`Asset entry "${item?.path}" needs content or source`);
+  });
+}
+function runPackCli(argv, cwd = process.cwd()) {
+  const opts = parsePackCli(argv);
+  const absConfig = resolve(cwd, opts.configPath);
+  const configDir = dirname(absConfig);
+  const raw = JSON.parse(readFileSync(absConfig, "utf8"));
+  const slug = String(raw.slug || raw.id || "app").replace(/[^a-zA-Z0-9._-]/g, "-");
+  const outDir = resolve(cwd, opts.outDir || join(configDir, "dist"));
+  mkdirSync(outDir, { recursive: true });
+  const written = [];
+  if (opts.serverJson) {
+    const serverConfig = raw.serverJson || raw;
+    const outPath = join(outDir, "server.json");
+    writeFileSync(outPath, `${JSON.stringify(buildServerJson(serverConfig), null, 2)}
+`, "utf8");
+    written.push(outPath);
+  }
+  if (opts.mcpb) {
+    const mcpbRaw = raw.mcpb || raw;
+    const bundle = buildMcpbBundle({
+      ...mcpbRaw,
+      files: readAssetEntries(configDir, mcpbRaw.files)
+    });
+    const outPath = join(outDir, `${slug}.mcpb`);
+    writeFileSync(outPath, bundle.zip);
+    written.push(outPath);
+  }
+  if (opts.openaiZip) {
+    const oaRaw = raw.openai || raw;
+    const bundle = buildOpenAiPluginBundle({
+      ...oaRaw,
+      ...opts.termsUrl ? { termsOfServiceURL: opts.termsUrl } : {},
+      assets: readAssetEntries(configDir, oaRaw.assets)
+    });
+    const outPath = join(outDir, `${slug}-openai-plugin.zip`);
+    writeFileSync(outPath, bundle.zip);
+    written.push(outPath);
+  }
+  if (opts.m365) {
+    const m365Raw = raw.m365 || raw;
+    const bundle = buildM365Bundle({
+      ...m365Raw,
+      ...opts.termsUrl ? { termsOfUseUrl: opts.termsUrl } : {},
+      assets: readAssetEntries(configDir, m365Raw.assets)
+    });
+    const outPath = join(outDir, `${slug}-m365.zip`);
+    writeFileSync(outPath, bundle.zip);
+    written.push(outPath);
+  }
+  return { outDir, written };
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const result = runPackCli(process.argv.slice(2));
+    if (!process.argv.includes("--quiet")) {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}
+`);
+    }
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}
+`);
+    process.exitCode = 2;
+  }
+}
+
 // packages/cli/index.ts
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync as mkdirSync2, readFileSync as readFileSync2, realpathSync as realpathSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname2, join as join2, resolve as resolve2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // node_modules/@colorado-startups/character-kit/registry/ai-clients.json
@@ -297,7 +1108,7 @@ var ai_clients_default = {
 var REGISTRY_VERSION = ai_clients_default.schemaVersion;
 var CHECKED_AT = ai_clients_default.checkedAt;
 var AI_CLIENTS = Object.freeze(ai_clients_default.clients);
-var PRC_BLOCKED_DOMAINS = Object.freeze([
+var PRC_BLOCKED_DOMAINS2 = Object.freeze([
   "deepseek.com",
   "moonshot.ai",
   "moonshot.cn",
@@ -343,14 +1154,14 @@ function getClient(idOrAlias) {
 }
 
 // packages/core/clients.ts
-var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
+var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS2.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
 }
 function isBlockedPrcDomain(hostname) {
   const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  return PRC_BLOCKED_DOMAINS2.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 function buildClientDescriptors() {
   const descriptors = [];
@@ -980,8 +1791,8 @@ function exportHarborSnapshot(raw = {}) {
     graceWeeksUsed: ev.state.graceWeeksUsed
   };
 }
-function parseHarborSnapshot(jsonText) {
-  const parsed = JSON.parse(String(jsonText));
+function parseHarborSnapshot(jsonText2) {
+  const parsed = JSON.parse(String(jsonText2));
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Number(parsed.schemaVersion) !== 1 && Number(parsed.schemaVersion) !== 2) {
     throw new Error("Invalid .webseidon/harbor.json snapshot schemaVersion");
   }
@@ -989,7 +1800,7 @@ function parseHarborSnapshot(jsonText) {
 }
 
 // packages/core/zip.ts
-var CRC_TABLE = (() => {
+var CRC_TABLE2 = (() => {
   const t = new Uint32Array(256);
   for (let i = 0; i < 256; i++) {
     let c = i;
@@ -998,20 +1809,20 @@ var CRC_TABLE = (() => {
   }
   return t;
 })();
-function crc32(bytes) {
+function crc322(bytes) {
   let c = 4294967295;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE2[(c ^ bytes[i]) & 255] ^ c >>> 8;
   return (c ^ 4294967295) >>> 0;
 }
 function createStoredZip(files) {
-  const enc = new TextEncoder();
+  const enc2 = new TextEncoder();
   const localParts = [];
   const centralParts = [];
   let offset = 0;
   for (const [rawName, rawContent] of Object.entries(files)) {
-    const nameBytes = enc.encode(rawName);
-    const data = rawContent instanceof Uint8Array ? rawContent : enc.encode(String(rawContent));
-    const crc = crc32(data);
+    const nameBytes = enc2.encode(rawName);
+    const data = rawContent instanceof Uint8Array ? rawContent : enc2.encode(String(rawContent));
+    const crc = crc322(data);
     const lh = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(lh.buffer);
     lv.setUint32(0, 67324752, true);
@@ -1180,7 +1991,7 @@ ${formatHelp()}` };
     if (sub === "init") {
       const rawSite = parsed.flags.get("--site") ?? parsed.positionals[0] ?? "my-webseidon-site";
       const siteName = sanitizeSiteSlug(rawSite);
-      const targetDir = resolve(cwd, parsed.flags.get("--dir") ?? ".");
+      const targetDir = resolve2(cwd, parsed.flags.get("--dir") ?? ".");
       const workersUrl = sanitizeWorkersUrl(
         parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev",
         siteName
@@ -1188,12 +1999,12 @@ ${formatHelp()}` };
       const siteClass = parsed.flags.get("--class") ?? "startup";
       const state = normalizeState({ siteName, workersUrl, siteClass });
       const snapshot = exportHarborSnapshot(state);
-      const outDir = join(targetDir, ".webseidon");
-      const outFile = join(outDir, "harbor.json");
-      mkdirSync(outDir, { recursive: true });
+      const outDir = join2(targetDir, ".webseidon");
+      const outFile = join2(outDir, "harbor.json");
+      mkdirSync2(outDir, { recursive: true });
       const writeFlag = parsed.bools.has("--force") ? "w" : "wx";
       try {
-        writeFileSync(outFile, `${JSON.stringify(snapshot, null, 2)}
+        writeFileSync2(outFile, `${JSON.stringify(snapshot, null, 2)}
 `, { flag: writeFlag });
       } catch (err) {
         if (err?.code === "EEXIST") {
@@ -1246,7 +2057,11 @@ ${formatHelp()}` };
         parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev",
         siteName
       );
-      const outPath = resolve(cwd, parsed.flags.get("--out") ?? `${siteName}-webseidon-setup.zip`);
+      const hostname = new URL(workersUrl).hostname.trim().toLowerCase().replace(/\.+$/, "");
+      if (PRC_BLOCKED_DOMAINS.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`))) {
+        throw new Error(`Blocked host: ${hostname}`);
+      }
+      const outPath = resolve2(cwd, parsed.flags.get("--out") ?? `${siteName}-webseidon-setup.zip`);
       const state = normalizeState({ siteName, workersUrl });
       const snapshot = exportHarborSnapshot(state);
       const endpoint = `${state.workersUrl.replace(/\/+$/, "")}/mcp`;
@@ -1256,8 +2071,8 @@ ${formatHelp()}` };
         workersUrl: state.workersUrl,
         harborSnapshot: snapshot
       });
-      mkdirSync(dirname(outPath), { recursive: true });
-      writeFileSync(outPath, zipBytes);
+      mkdirSync2(dirname2(outPath), { recursive: true });
+      writeFileSync2(outPath, zipBytes);
       const summary = { outPath, endpoint, clientCount, byteLength: zipBytes.byteLength };
       return {
         code: 0,
@@ -1266,11 +2081,11 @@ ${formatHelp()}` };
       };
     }
     if (sub === "harbor") {
-      const filePath = resolve(cwd, parsed.flags.get("--file") ?? ".webseidon/harbor.json");
+      const filePath = resolve2(cwd, parsed.flags.get("--file") ?? ".webseidon/harbor.json");
       if (!existsSync(filePath)) {
         return { code: 1, stdout: "", stderr: `Harbor file not found: ${filePath}` };
       }
-      const rawText = readFileSync(filePath, "utf8");
+      const rawText = readFileSync2(filePath, "utf8");
       const evaluation = parseHarborSnapshot(rawText);
       if (asJson) {
         return { code: 0, stdout: JSON.stringify(evaluation, null, 2), stderr: "" };
@@ -1295,9 +2110,9 @@ ${formatHelp()}` };
 function isCliEntry() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+    return realpathSync2(resolve2(process.argv[1])) === realpathSync2(fileURLToPath(import.meta.url));
   } catch {
-    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+    return resolve2(process.argv[1]) === fileURLToPath(import.meta.url);
   }
 }
 if (isCliEntry()) {

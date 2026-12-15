@@ -66,6 +66,11 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     assert.ok(existsSync(zipOut));
     assert.equal(readFileSync(zipOut).subarray(0, 2).toString('ascii'), 'PK');
 
+    // Bundle preserves non-PRC .cn storefront URLs (matching init/pair) and rejects PRC_BLOCKED_DOMAINS.
+    const cnZipOut = join(tmp, 'storefront-cn.zip');
+    assert.equal(runCli(['bundle', '--url', 'https://storefront.example.cn', '--out', cnZipOut, '--json']).code, 0);
+    assert.equal(runCli(['bundle', '--url', 'https://deepseek.com', '--out', join(tmp, 'blocked.zip'), '--json']).code, 1);
+
     // Execute compiled bin/webseidon.js via symlink inside simulated node_modules/ over pipe (> 8 KiB JSON).
     const nmBin = join(tmp, 'node_modules', 'webseidon', 'bin', 'webseidon.js');
     mkdirSync(join(tmp, 'node_modules', 'webseidon', 'bin'), { recursive: true });

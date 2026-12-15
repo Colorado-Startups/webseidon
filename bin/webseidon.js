@@ -1187,6 +1187,7 @@ function scaffoldStarter(targetDir, siteName, origin) {
     }
   };
   collect(starter);
+  files.set(".gitignore", Buffer.from("node_modules/\ndist/\n.astro/\n.wrangler/\n.env\n.env.*\n!.env.example\n"));
   for (const name of ["LICENSE", "NOTICE"]) files.set(name, readFileSync(join(starter, "..", name)));
   const manifest = JSON.parse(files.get("package.json").toString());
   manifest.name = siteName;

@@ -17,6 +17,9 @@ test('create generates a complete site with matching origin and refuses existing
     const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
     assert.equal(manifest.name, 'regional-site');
     assert.equal(manifest.overrides['css-what'], '8.1.0');
+    execFileSync('git', ['init', '--quiet', target]);
+    const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n', encoding: 'utf8' }).trim().split('\n');
+    assert.deepEqual(ignored, ['node_modules/pkg/index.js', 'dist/index.html', '.astro/types.d.ts', '.wrangler/state', '.env', '.env.local']);
     assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).name, 'regional-site');
     assert.match(readFileSync(join(target, 'astro.config.mjs'), 'utf8'), /https:\/\/regional\.example\.org/);
     for (const file of ['src/pages/index.astro', 'src/worker.mjs', 'src/mcp-handler.mjs', 'src/harbor-model.mjs', 'public/_headers', 'LICENSE', 'NOTICE', '.webseidon/harbor.json']) {

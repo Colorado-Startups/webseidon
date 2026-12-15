@@ -283,10 +283,19 @@ function decodeBasicEntities(value: string): string {
 
 const NON_VISIBLE_OPEN_RX = /^<(title|script|style|noscript|template|code|pre|svg)(?=[\s/>])/i;
 const BODY_OPEN_RX = /^<body(?=[\s/>])/i;
-const BODY_CLOSE_RX = /^<\/body(?:\s|>)/i;
+const BODY_CLOSE_RX = /^<\/body(?=[\t\n\f\r />])/i;
 const TEXTAREA_OPEN_RX = /^<textarea(?=[\s/>])/i;
 const HEAD_OPEN_RX = /^<head(?=[\s/>])/i;
-const HEAD_CLOSE_RX = /^<\/head(?:\s|>)/i;
+const HEAD_CLOSE_RX = /^<\/head(?=[\t\n\f\r />])/i;
+
+function findRawTagClose(html: string, fromIndex: number, tagName: string): { start: number; end: number } | null {
+  const rx = new RegExp(`</${tagName}(?=[\\t\\n\\f\\r />])`, "gi");
+  rx.lastIndex = fromIndex;
+  const match = rx.exec(html);
+  if (!match) return null;
+  const endGt = findTagEnd(html, match.index);
+  return { start: match.index, end: endGt === -1 ? html.length : endGt + 1 };
+}
 const HEAD_ALLOWED_TAG_RX =
   /^<(?:\/?(?:head|meta|link|base|basefont|bgsound|noframes|title|script|style|noscript|template)|!doctype)(?=[\s/>])/i;
 const HTML_TAG_START_RX = /^<(?:[a-zA-Z]|\/[a-zA-Z]|!)/;
@@ -316,11 +325,11 @@ function findContainerCloseEnd(html: string, afterOpenGt: number, containerTag: 
   let pos = afterOpenGt + 1;
   const nsStack: Array<"svg" | "html"> = containerTag === "svg" ? ["svg"] : [];
   const openRx = new RegExp(`^<${containerTag}(?=[\\s/>])`, "i");
-  const closeRx = new RegExp(`^<\\/${containerTag}(?:\\s|>)`, "i");
+  const closeRx = new RegExp(`^<\\/${containerTag}(?=[\\t\\n\\f\\r />])`, "i");
   const svgOpenRx = /^<svg(?=[\s/>])/i;
-  const svgCloseRx = /^<\/svg(?:\s|>)/i;
+  const svgCloseRx = /^<\/svg(?=[\t\n\f\r />])/i;
   const foreignOpenRx = /^<foreignobject(?=[\s/>])/i;
-  const foreignCloseRx = /^<\/foreignobject(?:\s|>)/i;
+  const foreignCloseRx = /^<\/foreignobject(?=[\t\n\f\r />])/i;
   const rawOpenRx = /^<(script|style|title|textarea)(?=[\s/>])/i;
 
   const popNamespace = (kind: "svg" | "html") => {
@@ -355,11 +364,9 @@ function findContainerCloseEnd(html: string, afterOpenGt: number, containerTag: 
         pos = rgt + 1;
         continue;
       }
-      const rCloseRx = new RegExp(`</${rawTag}\\s*>`, "gi");
-      rCloseRx.lastIndex = rgt + 1;
-      const rClose = rCloseRx.exec(html);
+      const rClose = findRawTagClose(html, rgt + 1, rawTag);
       if (!rClose) return html.length;
-      pos = rClose.index + rClose[0].length;
+      pos = rClose.end;
       continue;
     }
     const gt = findTagEnd(html, lt);
@@ -422,17 +429,15 @@ function stripNonVisibleHtml(html: string): string {
       const gt = findTagEnd(html, lt);
       if (inHead) inHead = false;
       if (gt === -1) break;
-      const closeRx = /<\/textarea\s*>/gi;
-      closeRx.lastIndex = gt + 1;
-      const closeMatch = closeRx.exec(html);
+      const closeMatch = findRawTagClose(html, gt + 1, "textarea");
       if (!closeMatch) {
         const rawText = html.slice(gt + 1).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
         append(` ${rawText} `);
         break;
       }
-      const rawText = html.slice(gt + 1, closeMatch.index).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      const rawText = html.slice(gt + 1, closeMatch.start).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
       append(` ${rawText} `);
-      pos = closeMatch.index + closeMatch[0].length;
+      pos = closeMatch.end;
       continue;
     }
     const openMatch = NON_VISIBLE_OPEN_RX.exec(html.slice(lt, lt + 16));
@@ -452,11 +457,9 @@ function stripNonVisibleHtml(html: string): string {
         pos = findContainerCloseEnd(html, gt, tag);
         continue;
       }
-      const closeRx = new RegExp(`</${tag}\\s*>`, "gi");
-      closeRx.lastIndex = gt + 1;
-      const closeMatch = closeRx.exec(html);
+      const closeMatch = findRawTagClose(html, gt + 1, tag);
       if (!closeMatch) break;
-      pos = closeMatch.index + closeMatch[0].length;
+      pos = closeMatch.end;
       continue;
     }
     const gt = findTagEnd(html, lt);
@@ -542,7 +545,7 @@ function scanTagElements(
   onElement: (attrs: string, inner: string) => boolean,
 ): string {
   const openRx = new RegExp(`^<${tagName}(?=[\\s/>])`, "i");
-  const closeRx = new RegExp(`^<\\/${tagName}(?:\\s|>)`, "i");
+  const closeRx = new RegExp(`^<\\/${tagName}(?=[\\t\\n\\f\\r />])`, "i");
   let out = "";
   let pos = 0;
 

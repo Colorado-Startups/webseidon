@@ -320,4 +320,31 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   );
   assert.equal(textareaLiteralPre.passed, false);
   assert.ok(textareaLiteralPre.issues.some((i) => i.rule === "ai-tell"));
+
+  const textareaSlashEnd = auditHtmlCopy(
+    "<textarea>draft</textarea/><script>unlock</script><p>Apply by Friday.</p><h1>One</h1>",
+  );
+  assert.equal(textareaSlashEnd.passed, true);
+
+  const textareaAttrEnd = auditHtmlCopy(
+    "<textarea>draft</textarea data-x=\"1\"><script>unlock</script><p>Apply by Friday.</p><h1>One</h1>",
+  );
+  assert.equal(textareaAttrEnd.passed, true);
+
+  const textareaGtAttrEnd = auditHtmlCopy(
+    "<textarea>draft</textarea data-x=\">\"><script>unlock</script><p>Apply by Friday.</p><h1>One</h1>",
+  );
+  assert.equal(textareaGtAttrEnd.passed, true);
+
+  const titleSlashEnd = auditHtmlCopy(
+    "<title>Page</title/><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(titleSlashEnd.passed, false);
+  assert.ok(titleSlashEnd.issues.some((i) => i.rule === "ai-tell"));
+
+  const templateNestedTextarea = auditHtmlCopy(
+    "<template><textarea>x</textarea/><template></template></template><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(templateNestedTextarea.passed, false);
+  assert.ok(templateNestedTextarea.issues.some((i) => i.rule === "ai-tell"));
 });

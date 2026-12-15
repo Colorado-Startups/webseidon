@@ -61,6 +61,8 @@ test('published tarball contains a self-contained create command and complete st
     assert.equal(JSON.parse(output).siteName, 'packed-site');
     assert.ok(existsSync(join(target, 'src/pages/index.astro')));
     assert.ok(existsSync(join(target, 'src/mcp-handler.mjs')));
+    execFileSync('git', ['init', '--quiet', target]);
+    assert.equal(execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, input: '.env.local\n.wrangler/state\n', encoding: 'utf8' }), '.env.local\n.wrangler/state\n');
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
     execFileSync(process.execPath, ['--test', 'src/worker.test.mjs'], { cwd: target, encoding: 'utf8', env });

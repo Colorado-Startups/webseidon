@@ -23,16 +23,22 @@ test('create generates a complete site with matching origin and refuses existing
       assert.ok(existsSync(join(target, file)), file);
     }
     const original = readFileSync(join(target, 'package.json'), 'utf8');
-    assert.equal(runCli(['create', '--dir', target, '--force']).code, 1);
+    assert.equal(runCli(['create', '--dir', target, '--url', 'https://regional.example.org', '--force']).code, 1);
     assert.equal(readFileSync(join(target, 'package.json'), 'utf8'), original);
     const occupied = join(tmp, 'occupied');
     mkdirSync(occupied);
     writeFileSync(join(occupied, 'keep.txt'), 'user content');
-    assert.equal(runCli(['create', '--dir', occupied]).code, 1);
+    assert.equal(runCli(['create', '--dir', occupied, '--url', 'https://regional.example.org']).code, 1);
     assert.equal(existsSync(join(occupied, '.webseidon')), false);
     const linked = join(tmp, 'linked');
     symlinkSync(occupied, linked);
-    assert.equal(runCli(['create', '--dir', linked]).code, 1);
+    assert.equal(runCli(['create', '--dir', linked, '--url', 'https://regional.example.org']).code, 1);
+    for (const [index, url] of [undefined, 'not-a-url', 'http://regional.example.org', 'https://regional.example.org/path', 'https://regional.example.org/?query=1', 'https://regional.example.org/#fragment', 'https://user:password@regional.example.org'].entries()) {
+      const invalidTarget = join(tmp, `invalid-${index}`);
+      const args = ['create', '--dir', invalidTarget, ...(url ? ['--url', url] : [])];
+      assert.equal(runCli(args).code, 1, String(url));
+      assert.equal(existsSync(invalidTarget), false);
+    }
     assert.equal(runCli(['create', '--help'], tmp).code, 0);
     assert.equal(existsSync(join(tmp, 'my-webseidon-site')), false);
   } finally {
@@ -48,7 +54,7 @@ test('published tarball contains a self-contained create command and complete st
     const [packed] = Array.isArray(report) ? report : Object.values(report) as { filename: string }[];
     execFileSync('tar', ['-xf', join(tmp, packed.filename), '-C', tmp]);
     const target = join(tmp, 'generated');
-    const output = execFileSync(process.execPath, [join(tmp, 'package/bin/webseidon.js'), 'create', 'Packed Site', '--dir', target, '--json'], { encoding: 'utf8' });
+    const output = execFileSync(process.execPath, [join(tmp, 'package/bin/webseidon.js'), 'create', 'Packed Site', '--dir', target, '--url', 'https://packed.example.org', '--json'], { encoding: 'utf8' });
     assert.equal(JSON.parse(output).siteName, 'packed-site');
     assert.ok(existsSync(join(target, 'src/pages/index.astro')));
     assert.ok(existsSync(join(target, 'src/mcp-handler.mjs')));

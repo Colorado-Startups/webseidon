@@ -69,7 +69,7 @@ function formatHelp(): string {
     'Usage: webseidon <command> [options]',
     '',
     'Commands:',
-    '  create [site-name] [--dir <empty-path>] [--url <site-origin>] [--class <site-class>] [--json]',
+    '  create [site-name] --url <https-site-origin> [--dir <empty-path>] [--class <site-class>] [--json]',
     '      Generate a complete Astro + Worker site in an empty directory. Never overwrites existing files.',
     '  init [site-name] [--dir <path>] [--url <workers-url>] [--class <site-class>] [--force] [--json]',
     '      Create <dir>/.webseidon/harbor.json (schemaVersion 2) without overwriting existing progress unless --force.',
@@ -80,6 +80,15 @@ function formatHelp(): string {
     '  harbor [--file <path/to/harbor.json>] [--json]',
     '      Evaluate Harbor tier, Voyage %, 8 Adventures, and 5 Sea-Monster Boss shields.',
   ].join('\n');
+}
+
+function requireSiteOrigin(raw: string | undefined): string {
+  if (!raw) throw new Error('create requires --url with your actual HTTPS site origin.');
+  const url = new URL(raw);
+  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('create requires an HTTPS root origin without credentials, path, query or fragment.');
+  }
+  return url.origin;
 }
 
 function scaffoldStarter(targetDir: string, siteName: string, origin: string): void {
@@ -139,10 +148,9 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
       const rawSite = parsed.flags.get('--site') ?? parsed.positionals[0] ?? 'my-webseidon-site';
       const siteName = sanitizeSiteSlug(rawSite);
       const targetDir = resolve(cwd, parsed.flags.get('--dir') ?? (sub === 'create' ? siteName : '.'));
-      const workersUrl = sanitizeWorkersUrl(
-        parsed.flags.get('--url') ?? (sub === 'create' ? `https://${siteName}.workers.dev` : 'https://webseidon-game.coloradostartups.workers.dev'),
-        siteName,
-      );
+      const workersUrl = sub === 'create'
+        ? requireSiteOrigin(parsed.flags.get('--url'))
+        : sanitizeWorkersUrl(parsed.flags.get('--url') ?? 'https://webseidon-game.coloradostartups.workers.dev', siteName);
       if (sub === 'create') scaffoldStarter(targetDir, siteName, workersUrl);
       const siteClass = parsed.flags.get('--class') ?? 'startup';
       const state = normalizeState({ siteName, workersUrl, siteClass });

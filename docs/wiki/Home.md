@@ -38,7 +38,8 @@ flowchart LR
 | **Free Linux Desktop (`v1.0.0`)** | `.AppImage`, `.deb`, `SHA256SUMS` (`ubuntu-22.04`) | [`Colorado-Startups/webseidon/releases`](https://github.com/Colorado-Startups/webseidon/releases) |
 | **Companion Store App (`$99`)** | Reserved (`9P6PWGXGTVGG`) · `noindex` preview | [`coloradostartups.org/webseidon-app/`](https://coloradostartups.org/webseidon-app/) |
 | **Claude Connectors Directory** | `Webseidon` (`In review`) | [`claude.ai/directory/manage/webseidon`](https://claude.ai/directory/manage/webseidon) |
-| **npm Scope (`@colorado-startups`)** | Org live (`HTTP 200`); bootstrap publish pending | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
+| **npm Scope (`@colorado-startups`)** | `@colorado-startups/webseidon` OIDC bootstrap Done ([Board #28](https://github.com/orgs/Colorado-Startups/projects/28)) | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
+| **Character Kit Wave H (`v1.1.8`)** | Merged (`#50`, `1f4ce0e`): imports `/worker` & `/pack`, `1` shared MCP version set | [`Colorado-Startups/webseidon`](https://github.com/Colorado-Startups/webseidon) |
 | **Quality & Process Telemetry** | Live (`pages.yml`) | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
 
 ## Wiki Map
@@ -56,7 +57,5 @@ flowchart LR
 
 | Order | Priority | Target | Focus for Next Session |
 |---:|:---:|---|---|
-| `1` | `P1` | OpenAI Plugins Directory | Upload `webseidon-openai-plugin.zip` (`node tools/package-directories.ts --openai-zip`) after OpenAI Persona verification completes |
-| `2` | `P2` | npm `@colorado-startups/webseidon` | Run one-time `npm login && npm publish --access public` and bind `publish-npm.yml` (`npm-publish`) Trusted Publishing |
-| `3` | `P2` | Claude Connectors Directory | Confirm `Webseidon` review decision; clear `Claudius` org hold if triggered |
-| `4` | `P3` | Post-Launch Studio UX | Expand multi-site portfolio switcher and live Lighthouse telemetry cards |
+| `1` | `P2` | Claude Connectors Directory (`#40`) | Confirm `Webseidon` review decision; clear `Claudius` org hold if triggered |
+| `2` | `P3` | Post-Launch Studio UX | Expand multi-site portfolio switcher and live Lighthouse telemetry cards |

@@ -136,19 +136,12 @@ export function buildMapPayload(
   const cityMap = new Map<string, CityEntry>();
   const knownPlacePoints = new Map<string, { lon: number; lat: number }>();
   const cityLookup = new Map<string, { region: string; placement: "inside" | "surrounding" }>();
-  const regionCenters = new Map<string, [number, number]>();
+  const pendingCityCounts = new Map<
+    string,
+    { total: CityDatasetCounts; inside: CityDatasetCounts; surrounding: CityDatasetCounts; isCore: boolean }
+  >();
   const synthesizedWithoutCoords = new Set<string>();
   const synthesizedNeedsInsideCoords = new Set<string>();
-
-  for (const z of selected) {
-    const zId = z.properties.id || z.id;
-    const zCoords =
-      z.geometry.type === "Polygon"
-        ? (z.geometry.coordinates as [number, number][][]).flat()
-        : (z.geometry.coordinates as [number, number][][][]).flat(2);
-    const [[zw, zs], [ze, zn]] = boundsFromCoords(zCoords);
-    regionCenters.set(zId, [(zw + ze) / 2, (zs + zn) / 2]);
-  }
 
   for (const z of zones) {
     const zId = z.properties.id || z.id;
@@ -303,6 +296,20 @@ export function buildMapPayload(
       insideCounts: emptyCounts(),
       surroundingCounts: emptyCounts(),
     };
+    const pending = pendingCityCounts.get(key);
+    if (pending) {
+      for (const cat of ["startups", "investors", "sponsors", "mentors", "events", "resources"] as const) {
+        if (pending.total[cat]) entry[cat] += pending.total[cat];
+        if (pending.inside[cat] && entry.insideCounts) {
+          entry.insideCounts[cat] = (entry.insideCounts[cat] ?? 0) + pending.inside[cat];
+        }
+        if (pending.surrounding[cat] && entry.surroundingCounts) {
+          entry.surroundingCounts[cat] = (entry.surroundingCounts[cat] ?? 0) + pending.surrounding[cat];
+        }
+      }
+      if (pending.isCore) entry.isCore = true;
+      pendingCityCounts.delete(key);
+    }
     if (!hasPoint) {
       synthesizedWithoutCoords.add(key);
       synthesizedNeedsInsideCoords.add(key);
@@ -376,6 +383,25 @@ export function buildMapPayload(
             cityHit.insideCounts[category] = (cityHit.insideCounts[category] ?? 0) + 1;
           } else if (result.placement === "surrounding" && cityHit.surroundingCounts) {
             cityHit.surroundingCounts[category] = (cityHit.surroundingCounts[category] ?? 0) + 1;
+          }
+        } else if (allowDynamicCity && isValidCityLabel(cityText) && regionNameById.has(result.region)) {
+          const pendingKey = `${result.region}:${normalizePlaceKey(cityText)}`;
+          let pending = pendingCityCounts.get(pendingKey);
+          if (!pending) {
+            pending = {
+              total: emptyCounts(),
+              inside: emptyCounts(),
+              surrounding: emptyCounts(),
+              isCore: false,
+            };
+            pendingCityCounts.set(pendingKey, pending);
+          }
+          pending.total[category] += 1;
+          if (result.placement === "inside") {
+            pending.inside[category] += 1;
+            pending.isCore = true;
+          } else if (result.placement === "surrounding") {
+            pending.surrounding[category] += 1;
           }
         }
       }

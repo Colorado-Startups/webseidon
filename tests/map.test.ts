@@ -316,3 +316,34 @@ test("HUD totals count unmatched inside pins, skip 'United States' city suffix, 
   assert.equal(hud.telemetry.inside, 2);
   assert.equal(hud.telemetry.total, 2);
 });
+
+test("dynamic unlisted city counts do not depend on record ordering", () => {
+  const unlocated = {
+    id: "niwot-nocoord",
+    name: "Niwot Unlocated",
+    city: "Niwot",
+    region: "photon-mountain",
+  };
+  const located = {
+    id: "niwot-pin",
+    name: "Niwot Lab",
+    city: "Niwot",
+    address: "123 Niwot Rd, Niwot, CO 80544",
+    lat: 40.1,
+    lon: -105.17,
+  };
+  const unlocatedFirst = buildMapPayload("Photon Mountain", "photon-mountain", ZONES, {
+    startups: [unlocated, located],
+  });
+  const locatedFirst = buildMapPayload("Photon Mountain", "photon-mountain", ZONES, {
+    startups: [located, unlocated],
+  });
+  const niwotA = unlocatedFirst.cities.find((c) => c.name === "Niwot");
+  const niwotB = locatedFirst.cities.find((c) => c.name === "Niwot");
+  assert.ok(niwotA);
+  assert.ok(niwotB);
+  assert.equal(niwotA!.startups, 2);
+  assert.equal(niwotB!.startups, 2);
+  assert.deepEqual(niwotA!.insideCounts, niwotB!.insideCounts);
+  assert.deepEqual(niwotA!.surroundingCounts, niwotB!.surroundingCounts);
+});

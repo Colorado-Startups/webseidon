@@ -239,4 +239,10 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   );
   assert.equal(metaBodyBait.passed, false);
   assert.ok(metaBodyBait.issues.some((i) => i.rule === "ai-tell"));
+
+  const implicitHtml5Body = auditHtmlCopy(
+    "<!doctype html><head><title>Grants</title><h1>Unlock grants today</h1>",
+  );
+  assert.equal(implicitHtml5Body.passed, false);
+  assert.ok(implicitHtml5Body.issues.some((i) => i.rule === "ai-tell"));
 });

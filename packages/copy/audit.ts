@@ -286,6 +286,8 @@ const BODY_OPEN_RX = /^<body(?=[\s/>])/i;
 const BODY_CLOSE_RX = /^<\/body(?:\s|>)/i;
 const HEAD_OPEN_RX = /^<head(?=[\s/>])/i;
 const HEAD_CLOSE_RX = /^<\/head(?:\s|>)/i;
+const HEAD_ALLOWED_TAG_RX =
+  /^<(?:\/?(?:head|html|meta|link|base|basefont|bgsound|noframes|title|script|style|noscript|template)|!doctype)(?=[\s/>])/i;
 
 function findTagEnd(html: string, start: number): number {
   let quote: string | null = null;
@@ -311,6 +313,7 @@ function stripNonVisibleHtml(html: string): string {
   let pos = 0;
 
   const append = (chunk: string) => {
+    if (inHead && /\S/.test(chunk)) inHead = false;
     if (!inHead) allOut += chunk;
     if (inRealBody) bodyOut += chunk;
   };
@@ -324,7 +327,7 @@ function stripNonVisibleHtml(html: string): string {
     append(html.slice(pos, lt));
     if (html.startsWith("<!--", lt)) {
       const end = html.indexOf("-->", lt + 4);
-      append(" ");
+      if (!inHead) append(" ");
       if (end === -1) break;
       pos = end + 3;
       continue;
@@ -333,7 +336,10 @@ function stripNonVisibleHtml(html: string): string {
     if (openMatch) {
       const tag = openMatch[1]!.toLowerCase();
       const gt = findTagEnd(html, lt);
-      append(" ");
+      if (inHead && (tag === "code" || tag === "pre" || tag === "svg")) {
+        inHead = false;
+      }
+      if (!inHead) append(" ");
       if (gt === -1) break;
       if (gt > lt && html[gt - 1] === "/" && tag !== "script" && tag !== "style") {
         pos = gt + 1;
@@ -373,6 +379,9 @@ function stripNonVisibleHtml(html: string): string {
       inRealBody = false;
       pos = gt + 1;
       continue;
+    }
+    if (inHead && !HEAD_ALLOWED_TAG_RX.test(tagToken)) {
+      inHead = false;
     }
     append(tagToken);
     pos = gt + 1;

@@ -119,11 +119,21 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str, de
     ]
 }
 
-pub async fn start_device_flow(http: &reqwest::Client, oauth_base: &str, client_id: &str) -> Result<DeviceCodeResponse, String> {
+pub fn validate_client_id(client_id: &str) -> Result<&str, String> {
     let trimmed = client_id.trim();
-    if trimmed.is_empty() || trimmed.contains("PENDING") || !trimmed.starts_with("Iv") {
+    if trimmed.is_empty()
+        || trimmed.contains("PENDING")
+        || !trimmed.starts_with("Iv")
+        || trimmed.len() < 4
+        || trimmed.bytes().any(|b| b <= b' ' || b == 0x7f)
+    {
         return Err(String::from("Webseidon requires a registered fine-grained GitHub App Client ID (Iv...)."));
     }
+    Ok(trimmed)
+}
+
+pub async fn start_device_flow(http: &reqwest::Client, oauth_base: &str, client_id: &str) -> Result<DeviceCodeResponse, String> {
+    let trimmed = validate_client_id(client_id)?;
     let resp = http.post(format!("{oauth_base}/login/device/code"))
         .header("accept", "application/json")
         .form(&[("client_id", trimmed)])
@@ -141,10 +151,11 @@ pub async fn poll_device_token(http: &reqwest::Client, oauth_base: &str, client_
         error: Option<String>,
         interval: Option<u64>,
     }
+    let trimmed = validate_client_id(client_id)?;
     let resp = http.post(format!("{oauth_base}/login/oauth/access_token"))
         .header("accept", "application/json")
         .form(&[
-            ("client_id", client_id),
+            ("client_id", trimmed),
             ("device_code", device_code),
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
         ])
@@ -163,7 +174,64 @@ pub async fn poll_device_token(http: &reqwest::Client, oauth_base: &str, client_
     }
 }
 
+#[derive(Deserialize)]
+struct InstallationAccount {
+    login: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct InstallationEntry {
+    account: Option<InstallationAccount>,
+}
+
+#[derive(Deserialize)]
+struct InstallationsPage {
+    installations: Vec<InstallationEntry>,
+}
+
+async fn list_installations(http: &reqwest::Client, api_base: &str, gh_token: &str) -> Result<Vec<InstallationEntry>, String> {
+    let mut all = Vec::new();
+    for page in 1..=20 {
+        let resp = http.get(format!("{api_base}/user/installations?per_page=100&page={page}"))
+            .bearer_auth(gh_token)
+            .header("user-agent", "webseidon-desktop/1.0.0")
+            .header("accept", "application/vnd.github+json")
+            .send().await.map_err(|e| e.without_url().to_string())?;
+        if !resp.status().is_success() {
+            return Err(format!("GitHub installation lookup returned HTTP {}", resp.status().as_u16()));
+        }
+        let body: InstallationsPage = resp.json().await.map_err(|e| e.to_string())?;
+        let full_page = body.installations.len() == 100;
+        all.extend(body.installations);
+        if !full_page {
+            break;
+        }
+    }
+    Ok(all)
+}
+
+async fn list_installation_orgs(http: &reqwest::Client, api_base: &str, gh_token: &str) -> Result<Vec<OrgEntry>, String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut orgs = Vec::new();
+    for entry in list_installations(http, api_base, gh_token).await? {
+        if let Some(acct) = entry.account
+            && acct.kind.as_deref() == Some("Organization")
+            && let Some(login) = acct.login.filter(|s| !s.is_empty())
+            && seen.insert(login.clone())
+        {
+            orgs.push(OrgEntry { login, description: acct.description });
+        }
+    }
+    Ok(orgs)
+}
+
 pub async fn list_orgs(http: &reqwest::Client, api_base: &str, gh_token: &str) -> Result<Vec<OrgEntry>, String> {
+    if gh_token.starts_with("ghu_") {
+        return list_installation_orgs(http, api_base, gh_token).await;
+    }
     let mut all = Vec::new();
     for page in 1..=20 {
         let resp = http.get(format!("{api_base}/user/orgs?per_page=100&page={page}"))
@@ -171,6 +239,9 @@ pub async fn list_orgs(http: &reqwest::Client, api_base: &str, gh_token: &str) -
             .header("user-agent", "webseidon-desktop/1.0.0")
             .header("accept", "application/vnd.github+json")
             .send().await.map_err(|e| e.without_url().to_string())?;
+        if resp.status().as_u16() == 403 && page == 1 {
+            return list_installation_orgs(http, api_base, gh_token).await;
+        }
         if !resp.status().is_success() {
             return Err(format!("GitHub org lookup returned HTTP {}", resp.status().as_u16()));
         }
@@ -181,7 +252,36 @@ pub async fn list_orgs(http: &reqwest::Client, api_base: &str, gh_token: &str) -
             break;
         }
     }
+    if all.is_empty()
+        && let Ok(installed) = list_installation_orgs(http, api_base, gh_token).await
+        && !installed.is_empty()
+    {
+        return Ok(installed);
+    }
     Ok(all)
+}
+
+async fn ensure_target_installation(http: &reqwest::Client, api_base: &str, gh_token: &str, owner_org: Option<&str>) -> Result<(), String> {
+    if !gh_token.starts_with("ghu_") {
+        return Ok(());
+    }
+    let target_org = owner_org.map(str::trim).filter(|s| !s.is_empty());
+    let installs = list_installations(http, api_base, gh_token).await?;
+    let matched = installs.into_iter().any(|entry| {
+        let Some(acct) = entry.account else { return false };
+        match target_org {
+            Some(org) => acct.kind.as_deref() == Some("Organization")
+                && acct.login.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(org)),
+            None => acct.kind.as_deref() == Some("User"),
+        }
+    });
+    if !matched {
+        let target = target_org.unwrap_or("your Personal Account");
+        return Err(format!(
+            "Colorado Startups Webseidon App is not installed on {target}. Open https://github.com/apps/colorado-startups-webseidon-app/installations/new to install it there, then retry."
+        ));
+    }
+    Ok(())
 }
 
 pub async fn create_and_seed_repo(
@@ -196,11 +296,14 @@ pub async fn create_and_seed_repo(
 ) -> Result<String, String> {
     use base64::Engine as _;
     let clean_name = validate_repo_name(repo_name)?;
-    let endpoint = match owner_org.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(org) => {
-            let clean_org = validate_repo_name(org)?;
-            format!("{api_base}/orgs/{clean_org}/repos")
-        }
+    let clean_org = owner_org
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(validate_repo_name)
+        .transpose()?;
+    ensure_target_installation(http, api_base, gh_token, clean_org.as_deref()).await?;
+    let endpoint = match clean_org.as_deref() {
+        Some(clean_org) => format!("{api_base}/orgs/{clean_org}/repos"),
         None => format!("{api_base}/user/repos"),
     };
     let create = http.post(endpoint)
@@ -302,6 +405,39 @@ mod tests {
             assert!(req.contains("Iv23li8FD2h9CKzkqx6l") || req.contains(GITHUB_CLIENT_ID));
             assert!(start_device_flow(&http, &format!("http://127.0.0.1:{port}"), "Ov23liBZxlSZyL2TjTs2").await.is_err());
             assert!(start_device_flow(&http, &format!("http://127.0.0.1:{port}"), "WEBSEIDON_GH_CLIENT_ID_PENDING").await.is_err());
+            assert!(validate_client_id("Iv").is_err());
+            assert!(validate_client_id("Iv23 bad").is_err());
+            assert!(poll_device_token(&http, &format!("http://127.0.0.1:{port}"), "Ov23liBZxlSZyL2TjTs2", "dev1").await.is_err());
+        });
+    }
+
+    #[test]
+    fn ghu_tokens_use_user_installations_for_orgs_and_guard_repo_creation() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                for _ in 0..2 {
+                    let (mut sock, _) = listener.accept().await.unwrap();
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap();
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    assert!(req.starts_with("GET /user/installations"), "Expected /user/installations request, got: {req}");
+                    let body = r#"{"total_count":1,"installations":[{"account":{"login":"colorado-startups","type":"Organization","description":"Startup community"}}]}"#;
+                    let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+                    sock.write_all(resp.as_bytes()).await.unwrap();
+                }
+            });
+            let http = reqwest::Client::new();
+            let orgs = list_orgs(&http, &format!("http://127.0.0.1:{port}"), "ghu_test_token").await.unwrap();
+            assert_eq!(orgs.len(), 1);
+            assert_eq!(orgs[0].login, "colorado-startups");
+
+            let err = create_and_seed_repo(&http, &format!("http://127.0.0.1:{port}"), "ghu_test_token", "my-site", false, "startup", "https://my-site.workers.dev", None)
+                .await
+                .unwrap_err();
+            assert!(err.contains("https://github.com/apps/colorado-startups-webseidon-app/installations/new"), "unexpected err: {err}");
         });
     }
 

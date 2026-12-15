@@ -8,6 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from '../packages/cli/index.ts';
 
+function isolatedGitEnv(tmp: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(tmp, 'absent-gitconfig'), GIT_CONFIG_COUNT: '0' };
+  for (const key of ['GIT_CONFIG_PARAMETERS', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_TEMPLATE_DIR']) delete env[key];
+  return env;
+}
+
 test('create generates a complete site with matching origin and refuses existing files or symlink destinations', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'webseidon-create-'));
   try {
@@ -17,8 +23,9 @@ test('create generates a complete site with matching origin and refuses existing
     const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
     assert.equal(manifest.name, 'regional-site');
     assert.equal(manifest.overrides['css-what'], '8.1.0');
-    execFileSync('git', ['init', '--quiet', target]);
-    const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n', encoding: 'utf8' }).trim().split('\n');
+    const gitEnv = isolatedGitEnv(tmp);
+    execFileSync('git', ['init', '--quiet', '--template=', target], { env: gitEnv });
+    const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, env: gitEnv, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n', encoding: 'utf8' }).trim().split('\n');
     assert.deepEqual(ignored, ['node_modules/pkg/index.js', 'dist/index.html', '.astro/types.d.ts', '.wrangler/state', '.env', '.env.local']);
     assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).name, 'regional-site');
     assert.match(readFileSync(join(target, 'astro.config.mjs'), 'utf8'), /https:\/\/regional\.example\.org/);
@@ -61,8 +68,9 @@ test('published tarball contains a self-contained create command and complete st
     assert.equal(JSON.parse(output).siteName, 'packed-site');
     assert.ok(existsSync(join(target, 'src/pages/index.astro')));
     assert.ok(existsSync(join(target, 'src/mcp-handler.mjs')));
-    execFileSync('git', ['init', '--quiet', target]);
-    assert.equal(execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, input: '.env.local\n.wrangler/state\n', encoding: 'utf8' }), '.env.local\n.wrangler/state\n');
+    const gitEnv = isolatedGitEnv(tmp);
+    execFileSync('git', ['init', '--quiet', '--template=', target], { env: gitEnv });
+    assert.equal(execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, env: gitEnv, input: '.env.local\n.wrangler/state\n', encoding: 'utf8' }), '.env.local\n.wrangler/state\n');
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
     execFileSync(process.execPath, ['--test', 'src/worker.test.mjs'], { cwd: target, encoding: 'utf8', env });

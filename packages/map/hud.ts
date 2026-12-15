@@ -3,6 +3,8 @@
 import {
   boundsFromCoords,
   countForCategory,
+  countsForPlacement,
+  ZERO_CITY_COUNTS,
   type CityDatasetCounts,
   type CityEntry,
   type Map3DPayload,
@@ -85,21 +87,6 @@ function emptyTelemetry(): DistrictHudTelemetry {
     surrounding: 0,
     elsewhere: 0,
   };
-}
-
-const ZERO_CITY_COUNTS: CityDatasetCounts = {
-  startups: 0,
-  investors: 0,
-  sponsors: 0,
-  mentors: 0,
-  resources: 0,
-  events: 0,
-};
-
-function countsForPlacement(city: CityEntry, placement: PlacementFilter): CityDatasetCounts {
-  if (placement === "inside") return city.insideCounts ?? city;
-  if (placement === "surrounding") return city.surroundingCounts ?? ZERO_CITY_COUNTS;
-  return city;
 }
 
 function addCategoryCounts(target: DistrictHudTelemetry, src: CityDatasetCounts, category: MapCategory): void {

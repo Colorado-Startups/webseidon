@@ -287,7 +287,8 @@ const BODY_CLOSE_RX = /^<\/body(?:\s|>)/i;
 const HEAD_OPEN_RX = /^<head(?=[\s/>])/i;
 const HEAD_CLOSE_RX = /^<\/head(?:\s|>)/i;
 const HEAD_ALLOWED_TAG_RX =
-  /^<(?:\/?(?:head|html|meta|link|base|basefont|bgsound|noframes|title|script|style|noscript|template)|!doctype)(?=[\s/>])/i;
+  /^<(?:\/?(?:head|meta|link|base|basefont|bgsound|noframes|title|script|style|noscript|template)|!doctype)(?=[\s/>])/i;
+const NESTABLE_CONTAINER_TAGS = new Set(["template", "svg", "code", "pre", "noscript"]);
 
 function findTagEnd(html: string, start: number): number {
   let quote: string | null = null;
@@ -302,6 +303,51 @@ function findTagEnd(html: string, start: number): number {
     }
   }
   return -1;
+}
+
+function findContainerCloseEnd(html: string, afterOpenGt: number, containerTag: string): number {
+  let depth = 1;
+  let pos = afterOpenGt + 1;
+  const openRx = new RegExp(`^<${containerTag}(?=[\\s/>])`, "i");
+  const closeRx = new RegExp(`^<\\/${containerTag}(?:\\s|>)`, "i");
+  const rawOpenRx = /^<(script|style|title)(?=[\s/>])/i;
+
+  while (pos < html.length && depth > 0) {
+    const lt = html.indexOf("<", pos);
+    if (lt === -1) return html.length;
+    if (html.startsWith("<!--", lt)) {
+      const commentEnd = html.indexOf("-->", lt + 4);
+      if (commentEnd === -1) return html.length;
+      pos = commentEnd + 3;
+      continue;
+    }
+    const rawMatch = rawOpenRx.exec(html.slice(lt, lt + 12));
+    if (rawMatch) {
+      const rawTag = rawMatch[1]!.toLowerCase();
+      const rgt = findTagEnd(html, lt);
+      if (rgt === -1) return html.length;
+      if (rgt > lt && html[rgt - 1] === "/" && rawTag !== "script" && rawTag !== "style") {
+        pos = rgt + 1;
+        continue;
+      }
+      const rCloseRx = new RegExp(`</${rawTag}\\s*>`, "gi");
+      rCloseRx.lastIndex = rgt + 1;
+      const rClose = rCloseRx.exec(html);
+      if (!rClose) return html.length;
+      pos = rClose.index + rClose[0].length;
+      continue;
+    }
+    const gt = findTagEnd(html, lt);
+    if (gt === -1) return html.length;
+    const token = html.slice(lt, gt + 1);
+    if (closeRx.test(token)) {
+      depth -= 1;
+    } else if (openRx.test(token) && token[token.length - 2] !== "/") {
+      depth += 1;
+    }
+    pos = gt + 1;
+  }
+  return pos;
 }
 
 function stripNonVisibleHtml(html: string): string {
@@ -345,6 +391,10 @@ function stripNonVisibleHtml(html: string): string {
         pos = gt + 1;
         continue;
       }
+      if (NESTABLE_CONTAINER_TAGS.has(tag)) {
+        pos = findContainerCloseEnd(html, gt, tag);
+        continue;
+      }
       const closeRx = new RegExp(`</${tag}\\s*>`, "gi");
       closeRx.lastIndex = gt + 1;
       const closeMatch = closeRx.exec(html);
@@ -380,9 +430,11 @@ function stripNonVisibleHtml(html: string): string {
       pos = gt + 1;
       continue;
     }
-    if (inHead && !HEAD_ALLOWED_TAG_RX.test(tagToken)) {
-      inHead = false;
+    if (inHead && HEAD_ALLOWED_TAG_RX.test(tagToken)) {
+      pos = gt + 1;
+      continue;
     }
+    if (inHead) inHead = false;
     append(tagToken);
     pos = gt + 1;
   }
@@ -402,7 +454,7 @@ function stripSimpleTags(rawInner: string): string {
       break;
     }
     out += rawInner.slice(pos, lt);
-    const gt = rawInner.indexOf(">", lt + 1);
+    const gt = findTagEnd(rawInner, lt);
     if (gt === -1) {
       out += " ";
       break;

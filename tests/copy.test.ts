@@ -245,4 +245,18 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   );
   assert.equal(implicitHtml5Body.passed, false);
   assert.ok(implicitHtml5Body.issues.some((i) => i.rule === "ai-tell"));
+
+  const metaQuotedGtOmittedBody = auditHtmlCopy(
+    '<head><meta name="description" content="Grants > Unlock grants today"></head><p>Apply by Friday.</p>',
+  );
+  assert.equal(metaQuotedGtOmittedBody.passed, true);
+
+  const bodyQuotedGtAttr = auditHtmlCopy('<p data-label="a > b">Apply by Friday.</p>');
+  assert.equal(bodyQuotedGtAttr.passed, true);
+  assert.equal(bodyQuotedGtAttr.words, 3);
+
+  const nestedTemplateInHead = auditHtmlCopy(
+    '<head><template id="card"><template id="badge"><span>New</span></template><h1>Unlock grants today</h1></template></head><p>Apply by Friday.</p>',
+  );
+  assert.equal(nestedTemplateInHead.passed, true);
 });

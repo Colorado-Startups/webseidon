@@ -259,4 +259,31 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
     '<head><template id="card"><template id="badge"><span>New</span></template><h1>Unlock grants today</h1></template></head><p>Apply by Friday.</p>',
   );
   assert.equal(nestedTemplateInHead.passed, true);
+
+  const codeComparison = auditHtmlCopy(
+    "<p>Apply by Friday.</p><pre>1 < 2</pre><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(codeComparison.passed, false);
+  assert.ok(codeComparison.issues.some((i) => i.rule === "ai-tell"));
+
+  const bodyComparison = auditHtmlCopy("<p>1 < 2 is true. <span>Apply by Friday.</span></p>");
+  assert.equal(bodyComparison.passed, true);
+
+  const svgSelfClosingStyle = auditHtmlCopy(
+    "<p>Apply by Friday.</p><svg><style/></svg><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(svgSelfClosingStyle.passed, false);
+  assert.ok(svgSelfClosingStyle.issues.some((i) => i.rule === "ai-tell"));
+
+  const templateTextarea = auditHtmlCopy(
+    "<p>Apply by Friday.</p><template><textarea><template></textarea></template><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(templateTextarea.passed, false);
+  assert.ok(templateTextarea.issues.some((i) => i.rule === "ai-tell"));
+
+  const quotedBodyAttr = auditHtmlCopy(
+    '<p data-label="a > Unlock">Apply by Friday.</p><button data-label="a > b c d e f">Go</button><div data-label="x > Unlock">Read more.</div>',
+  );
+  assert.equal(quotedBodyAttr.passed, true);
+  assert.equal(quotedBodyAttr.words, 6);
 });

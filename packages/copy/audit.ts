@@ -284,6 +284,7 @@ function decodeBasicEntities(value: string): string {
 const NON_VISIBLE_OPEN_RX = /^<(title|script|style|noscript|template|code|pre|svg)(?=[\s/>])/i;
 const BODY_OPEN_RX = /^<body(?=[\s/>])/i;
 const BODY_CLOSE_RX = /^<\/body(?:\s|>)/i;
+const TEXTAREA_OPEN_RX = /^<textarea(?=[\s/>])/i;
 const HEAD_OPEN_RX = /^<head(?=[\s/>])/i;
 const HEAD_CLOSE_RX = /^<\/head(?:\s|>)/i;
 const HEAD_ALLOWED_TAG_RX =
@@ -415,6 +416,23 @@ function stripNonVisibleHtml(html: string): string {
     if (!isHtmlTagStart(html, lt)) {
       append("<");
       pos = lt + 1;
+      continue;
+    }
+    if (TEXTAREA_OPEN_RX.test(html.slice(lt, lt + 12))) {
+      const gt = findTagEnd(html, lt);
+      if (inHead) inHead = false;
+      if (gt === -1) break;
+      const closeRx = /<\/textarea\s*>/gi;
+      closeRx.lastIndex = gt + 1;
+      const closeMatch = closeRx.exec(html);
+      if (!closeMatch) {
+        const rawText = html.slice(gt + 1).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+        append(` ${rawText} `);
+        break;
+      }
+      const rawText = html.slice(gt + 1, closeMatch.index).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      append(` ${rawText} `);
+      pos = closeMatch.index + closeMatch[0].length;
       continue;
     }
     const openMatch = NON_VISIBLE_OPEN_RX.exec(html.slice(lt, lt + 16));

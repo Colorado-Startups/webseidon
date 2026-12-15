@@ -314,4 +314,10 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   );
   assert.equal(svgInsideForeignObject.passed, false);
   assert.ok(svgInsideForeignObject.issues.some((i) => i.rule === "ai-tell"));
+
+  const textareaLiteralPre = auditHtmlCopy(
+    "<p>Apply by Friday.</p><textarea><pre/></textarea><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(textareaLiteralPre.passed, false);
+  assert.ok(textareaLiteralPre.issues.some((i) => i.rule === "ai-tell"));
 });

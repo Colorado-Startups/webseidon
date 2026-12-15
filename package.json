@@ -19,6 +19,7 @@
     "templates/",
     "server.json",
     "LICENSE",
+    "NOTICE",
     "PRIVACY.md",
     "README.md"
   ],

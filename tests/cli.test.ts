@@ -19,7 +19,7 @@ test('create generates a complete site with matching origin and refuses existing
     assert.equal(manifest.overrides['css-what'], '8.1.0');
     assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).name, 'regional-site');
     assert.match(readFileSync(join(target, 'astro.config.mjs'), 'utf8'), /https:\/\/regional\.example\.org/);
-    for (const file of ['src/pages/index.astro', 'src/worker.mjs', 'src/mcp-handler.mjs', 'src/harbor-model.mjs', 'public/_headers', '.webseidon/harbor.json']) {
+    for (const file of ['src/pages/index.astro', 'src/worker.mjs', 'src/mcp-handler.mjs', 'src/harbor-model.mjs', 'public/_headers', 'LICENSE', 'NOTICE', '.webseidon/harbor.json']) {
       assert.ok(existsSync(join(target, file)), file);
     }
     const original = readFileSync(join(target, 'package.json'), 'utf8');

@@ -1179,6 +1179,7 @@ function scaffoldStarter(targetDir, siteName, origin) {
     }
   };
   collect(starter);
+  for (const name of ["LICENSE", "NOTICE"]) files.set(name, readFileSync(join(starter, "..", name)));
   const manifest = JSON.parse(files.get("package.json").toString());
   manifest.name = siteName;
   files.set("package.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}

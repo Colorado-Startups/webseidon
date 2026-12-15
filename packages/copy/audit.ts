@@ -287,6 +287,7 @@ const BODY_CLOSE_RX = /^<\/body(?=[\t\n\f\r />])/i;
 const TEXTAREA_OPEN_RX = /^<textarea(?=[\s/>])/i;
 const HEAD_OPEN_RX = /^<head(?=[\s/>])/i;
 const HEAD_CLOSE_RX = /^<\/head(?=[\t\n\f\r />])/i;
+const HTML_CLOSE_RX = /^<\/html(?=[\t\n\f\r />])/i;
 
 function findRawTagClose(html: string, fromIndex: number, tagName: string): { start: number; end: number } | null {
   const rx = new RegExp(`</${tagName}(?=[\\t\\n\\f\\r />])`, "gi");
@@ -397,11 +398,17 @@ function stripNonVisibleHtml(html: string): string {
   let bodyOut = "";
   let hasRealBody = false;
   let inRealBody = false;
+  let afterBody = false;
   let inHead = false;
   let pos = 0;
 
   const append = (chunk: string) => {
-    if (inHead && /\S/.test(chunk)) inHead = false;
+    const hasText = /\S/.test(chunk);
+    if (inHead && hasText) inHead = false;
+    if (afterBody && hasText) {
+      inRealBody = true;
+      afterBody = false;
+    }
     if (!inHead) allOut += chunk;
     if (inRealBody) bodyOut += chunk;
   };
@@ -421,6 +428,10 @@ function stripNonVisibleHtml(html: string): string {
       continue;
     }
     if (!isHtmlTagStart(html, lt)) {
+      if (afterBody) {
+        inRealBody = true;
+        afterBody = false;
+      }
       append("<");
       pos = lt + 1;
       continue;
@@ -428,6 +439,10 @@ function stripNonVisibleHtml(html: string): string {
     if (TEXTAREA_OPEN_RX.test(html.slice(lt, lt + 12))) {
       const gt = findTagEnd(html, lt);
       if (inHead) inHead = false;
+      if (afterBody) {
+        inRealBody = true;
+        afterBody = false;
+      }
       if (gt === -1) break;
       const closeMatch = findRawTagClose(html, gt + 1, "textarea");
       if (!closeMatch) {
@@ -481,12 +496,18 @@ function stripNonVisibleHtml(html: string): string {
     if (BODY_OPEN_RX.test(tagToken)) {
       hasRealBody = true;
       inHead = false;
-      inRealBody = tagToken[tagToken.length - 2] !== "/";
+      inRealBody = true;
+      afterBody = false;
       pos = gt + 1;
       continue;
     }
     if (BODY_CLOSE_RX.test(tagToken)) {
       inRealBody = false;
+      afterBody = hasRealBody;
+      pos = gt + 1;
+      continue;
+    }
+    if (HTML_CLOSE_RX.test(tagToken)) {
       pos = gt + 1;
       continue;
     }
@@ -495,6 +516,10 @@ function stripNonVisibleHtml(html: string): string {
       continue;
     }
     if (inHead) inHead = false;
+    if (afterBody) {
+      inRealBody = true;
+      afterBody = false;
+    }
     append(tagToken);
     pos = gt + 1;
   }

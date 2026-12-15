@@ -347,4 +347,22 @@ test("auditHtmlCopy catches HTML dash entities, strips HTML comments, and avoids
   );
   assert.equal(templateNestedTextarea.passed, false);
   assert.ok(templateNestedTextarea.issues.some((i) => i.rule === "ai-tell"));
+
+  const afterBodySlash = auditHtmlCopy(
+    "<body><p>Apply by Friday.</p></body/><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(afterBodySlash.passed, false);
+  assert.ok(afterBodySlash.issues.some((i) => i.rule === "ai-tell"));
+
+  const bodySelfClose = auditHtmlCopy(
+    "<body/><p>Apply by Friday.</p><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(bodySelfClose.passed, false);
+  assert.ok(bodySelfClose.issues.some((i) => i.rule === "ai-tell"));
+
+  const afterBodyHtmlEnd = auditHtmlCopy(
+    "<body><p>Apply by Friday.</p></body><!-- trailing -->   </html><h1>Unlock grants today.</h1>",
+  );
+  assert.equal(afterBodyHtmlEnd.passed, false);
+  assert.ok(afterBodyHtmlEnd.issues.some((i) => i.rule === "ai-tell"));
 });

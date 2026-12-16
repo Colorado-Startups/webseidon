@@ -23,6 +23,12 @@ test('create generates a complete site with matching origin and refuses existing
     const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
     assert.equal(manifest.name, 'regional-site');
     assert.equal(manifest.overrides['css-what'], '8.1.0');
+    const lock = JSON.parse(readFileSync(join(target, 'package-lock.json'), 'utf8'));
+    assert.equal(lock.lockfileVersion, 3);
+    assert.equal(lock.name, 'regional-site');
+    assert.equal(lock.packages[''].name, 'regional-site');
+    assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
+    assert.deepEqual(lock.packages[''].devDependencies, manifest.devDependencies);
     const gitEnv = isolatedGitEnv(tmp);
     execFileSync('git', ['init', '--quiet', '--template=', target], { env: gitEnv });
     const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, env: gitEnv, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n', encoding: 'utf8' }).trim().split('\n');
@@ -71,6 +77,15 @@ test('published tarball contains a self-contained create command and complete st
     const target = join(tmp, 'generated');
     const output = execFileSync(process.execPath, [join(tmp, 'package/bin/webseidon.js'), 'create', 'Packed Site', '--dir', target, '--url', 'https://packed.example.org', '--json'], { encoding: 'utf8' });
     assert.equal(JSON.parse(output).siteName, 'packed-site');
+    const lock = JSON.parse(readFileSync(join(target, 'package-lock.json'), 'utf8'));
+    assert.equal(lock.lockfileVersion, 3);
+    assert.equal(lock.name, 'packed-site');
+    assert.equal(lock.packages[''].name, 'packed-site');
+    const canonical = JSON.parse(readFileSync(join(root, 'starter/package-lock.json'), 'utf8'));
+    const { '': rootPackage, ...dependencies } = lock.packages;
+    const { '': canonicalRoot, ...canonicalDependencies } = canonical.packages;
+    assert.deepEqual(rootPackage, { ...canonicalRoot, name: 'packed-site' });
+    assert.deepEqual(dependencies, canonicalDependencies);
     assert.ok(existsSync(join(target, 'src/pages/index.astro')));
     assert.ok(existsSync(join(target, 'src/mcp-handler.mjs')));
     const gitEnv = isolatedGitEnv(tmp);
@@ -79,6 +94,13 @@ test('published tarball contains a self-contained create command and complete st
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
     execFileSync(process.execPath, ['--test', 'src/worker.test.mjs'], { cwd: target, encoding: 'utf8', env });
+    if (process.env.WEBSEIDON_VERIFY_STARTER === '1') {
+      const locked = readFileSync(join(target, 'package-lock.json'), 'utf8');
+      env.ASTRO_TELEMETRY_DISABLED = '1';
+      execFileSync('npm', ['ci', '--ignore-scripts'], { cwd: target, encoding: 'utf8', env });
+      execFileSync('npm', ['run', 'build'], { cwd: target, encoding: 'utf8', env });
+      assert.equal(readFileSync(join(target, 'package-lock.json'), 'utf8'), locked);
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

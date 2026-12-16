@@ -72,7 +72,7 @@ jobs:
           pages = list(src.glob("*.md"))
           if any(page.is_symlink() for page in pages):
               raise SystemExit("Wiki source pages must not be symlinks")
-          unmatched = {page.name for page in dest.glob("*.md")} - {page.name for page in pages}
+          unmatched = {entry.name for entry in dest.iterdir() if entry.name != ".git"} - {page.name for page in pages}
           if unmatched:
               raise SystemExit("Review unmatched live wiki pages before publishing: " + ", ".join(sorted(unmatched)))
           if any((dest / page.name).is_symlink() for page in pages):

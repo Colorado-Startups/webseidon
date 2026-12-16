@@ -81,6 +81,12 @@ test('wiki preflight refuses unmatched pages and symlinks without discarding liv
     assert.equal(readFileSync(join(dest, 'Home.md'), 'utf8'), 'live home');
     assert.equal(readFileSync(join(dest, 'Unreviewed.md'), 'utf8'), 'keep until reviewed');
     rmSync(join(dest, 'Unreviewed.md'));
+    for (const name of ['Policy.markdown', '.gitignore', '.gitattributes']) {
+      writeFileSync(join(dest, name), 'unreviewed content');
+      assert.notEqual(invoke().status, 0, name);
+      assert.equal(readFileSync(join(dest, 'Home.md'), 'utf8'), 'live home');
+      rmSync(join(dest, name));
+    }
     const result = invoke();
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(join(dest, 'Home.md'), 'utf8'), 'reviewed home');

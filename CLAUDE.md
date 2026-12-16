@@ -1,6 +1,12 @@
 # Webseidon Repository Instructions
 
-`CLAUDE.md` is canonical for agent work in `Colorado-Startups/webseidon`. If `AGENTS.md` differs, update `AGENTS.md` in the same PR.
+| Contract | Working order |
+|---|---|
+| Authority | `CLAUDE.md` is canonical for agent work in `Colorado-Startups/webseidon`. If `AGENTS.md` differs, update both in the same PR |
+| Execution and tracking | Follow [Autonomous execution and cleanup](AGENTS.md#autonomous-execution-and-cleanup): session-sized feature/improvement/refactor cards, bounded defect Issues, full-context consolidation, requirement transfer and exact-target deletion confirmation |
+| Evidence | Required green CI precedes fresh independent exact-head review, protected squash merge and actual release verification. Respect explicit stop/hold instructions; rewritten tracking is not shipped capability |
+| Worktree dependencies | Run `npm ci --ignore-scripts` inside each worktree before generation; parent dependencies can produce path-dependent bundles |
+| Starter lock | Keep `starter/package-lock.json` canonical and packed; change only generated root names, not dependency resolution. Use the packed-consumer proof command in `AGENTS.md` |
 
 - **Character**: Webseidon (`web-SY-dun`), Colorado Startups' website-building AI harbor warden (`Colorado-Startups/webseidon`), with companion store app in private `Colorado-Startups/webseidon-app`.
 - **Verification**:
@@ -8,6 +14,7 @@
   - `node tools/check_dashes.ts`
   - `node tools/check_plugin.ts --self-test && node tools/check_plugin.ts`
   - `node tools/export_public.ts --self-test`
+  - `node tools/voice_lint.ts`
   - `node templates/hooks/guards.mts --self-test`
   - `node tests/engine.ts`
 - **Generators & Packaging**:

@@ -115,6 +115,10 @@ function scaffoldStarter(targetDir: string, siteName: string, origin: string): v
   const manifest = JSON.parse(files.get('package.json')!.toString());
   manifest.name = siteName;
   files.set('package.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
+  const lock = JSON.parse(files.get('package-lock.json')!.toString());
+  lock.name = siteName;
+  lock.packages[''].name = siteName;
+  files.set('package-lock.json', Buffer.from(`${JSON.stringify(lock, null, 2)}\n`));
   const wrangler = JSON.parse(files.get('wrangler.jsonc')!.toString());
   wrangler.name = siteName;
   files.set('wrangler.jsonc', Buffer.from(`${JSON.stringify(wrangler, null, 2)}\n`));

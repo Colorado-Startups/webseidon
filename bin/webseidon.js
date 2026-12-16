@@ -473,6 +473,16 @@ function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
   }
   return fallback;
 }
+function strictHttpsRootOrigin(raw) {
+  if (typeof raw !== "string" || !/^https:\/\/[^/?#\\\s@]+\/?$/i.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
 function buildMcpSnippet(workersUrl, clientId) {
   const resolvedId = resolveClientId2(clientId);
   const safeOrigin = sanitizeWorkersUrl(workersUrl);
@@ -1163,11 +1173,11 @@ function formatHelp() {
 }
 function requireSiteOrigin(raw) {
   if (!raw) throw new Error("create requires --url with your actual HTTPS site origin.");
-  const url = new URL(raw);
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+  const origin = strictHttpsRootOrigin(raw);
+  if (origin === null) {
     throw new Error("create requires an HTTPS root origin without credentials, path, query or fragment.");
   }
-  return url.origin;
+  return origin;
 }
 function scaffoldStarter(targetDir, siteName, origin) {
   if (existsSync(targetDir) && (lstatSync(targetDir).isSymbolicLink() || !lstatSync(targetDir).isDirectory() || readdirSync(targetDir).length > 0)) {

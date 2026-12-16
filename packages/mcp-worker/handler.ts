@@ -7,7 +7,7 @@ import {
   LEGACY_PROTOCOL_VERSION,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from '@colorado-startups/character-kit/worker';
-import { DESKTOP_CLIENTS, lookupClientId, sanitizeSiteSlug } from '../core/clients.ts';
+import { DESKTOP_CLIENTS, lookupClientId, sanitizeSiteSlug, strictHttpsRootOrigin } from '../core/clients.ts';
 import type * as HarborModule from '../core/runtime-entry.ts';
 import { buildWorkersPreviewUrl } from './preview.ts';
 import { ingestBossTelemetryPayload } from './telemetry.ts';
@@ -202,25 +202,6 @@ const PUBLIC_SITE_KEYS = ['siteName', 'workersUrl', 'siteClass'] as const;
 const STATE_TOOLS = new Set(['audit_harbor', 'get_voyage_status', 'suggest_next_node', 'list_adventures', 'export_blueprint', 'ingest_boss_telemetry']);
 const SITE_IDENTITY_ERROR = 'Changing siteName or workersUrl requires workersUrl to be an explicit HTTPS root origin without credentials, path, query or fragment.';
 
-function isHttpsRootOrigin(raw: unknown): boolean {
-  if (typeof raw !== 'string') return false;
-  try {
-    const url = new URL(raw);
-    return (
-      url.protocol === 'https:' &&
-      !url.username &&
-      !url.password &&
-      url.pathname === '/' &&
-      !url.search &&
-      !url.hash &&
-      !raw.includes('?') &&
-      !raw.includes('#')
-    );
-  } catch {
-    return false;
-  }
-}
-
 function freezeSiteDefaults(siteDefaults: unknown): Readonly<Record<string, unknown>> {
   if (!isPlainObject(siteDefaults)) return Object.freeze({});
   const picked: Record<string, unknown> = { completedNodes: [] };
@@ -239,7 +220,7 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
 
   function siteIdentityError(args: Record<string, unknown>): string | null {
     if (typeof defaults.workersUrl !== 'string') return null;
-    if (args.workersUrl !== undefined) return isHttpsRootOrigin(args.workersUrl) ? null : SITE_IDENTITY_ERROR;
+    if (args.workersUrl !== undefined) return strictHttpsRootOrigin(args.workersUrl) === null ? SITE_IDENTITY_ERROR : null;
     const changesName = args.siteName !== undefined && effectiveSiteName(args.siteName) !== effectiveSiteName(defaults.siteName);
     return changesName ? SITE_IDENTITY_ERROR : null;
   }

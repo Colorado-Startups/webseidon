@@ -206,12 +206,34 @@ async function expectIdentityRejected(worker: Fetcher, origin: string, state: Re
   }
 }
 
+const LEXICAL_NON_ROOT_URLS = [
+  'https://beta.example.org/zz9-guide/..',
+  'https://beta.example.org/.',
+  'https://beta.example.org/..',
+  'https://beta.example.org/%2e%2e',
+  'https://beta.example.org/zz9-guide/%2e%2e',
+  'https://beta.example.org/zz9-guide/%2E%2E/',
+  'https:\\\\beta.example.org',
+  'https://beta.example.org\\',
+  'https://beta.example.org\\zz9-guide\\..',
+  'https://@beta.example.org',
+  'https://:@beta.example.org',
+  'https://zz9-user@beta.example.org',
+  'https://beta.example.org/?',
+  'https://beta.example.org/#',
+  'https://beta example.org',
+  'https://beta.example.org /',
+  ' https://beta.example.org',
+  'https://beta.example.org/ ',
+  'https://beta.example.org//',
+];
+
 test('bound site rejects ambiguous identity changes on every public state route without guessing hosts', async () => {
   const worker = createMcpWorker(harbor, { siteName: 'alpha-site', workersUrl: 'https://alpha.example.org', siteClass: 'docs' });
   const origin = 'https://anon.example.net';
 
   await expectIdentityRejected(worker, origin, { siteName: 'beta' }, '');
-  for (const badUrl of [null, 42, '', 'not a url', 'http://beta.example.org', 'https://user:pw-zz9@beta.example.org', 'https://beta.example.org/path-zz9', 'https://beta.example.org/?q=zz9', 'https://beta.example.org/#frag-zz9', 'https://beta.example.org/?', 'https://beta.example.org/#', 'https://beta.example.org?', 'https://beta.example.org:8443/path-zz9', 'https://beta.example.org:444/?q=zz9']) {
+  for (const badUrl of [null, 42, '', 'not a url', 'http://beta.example.org', 'https://user:pw-zz9@beta.example.org', 'https://beta.example.org/path-zz9', 'https://beta.example.org/?q=zz9', 'https://beta.example.org/#frag-zz9', 'https://beta.example.org/?', 'https://beta.example.org/#', 'https://beta.example.org?', 'https://beta.example.org:8443/path-zz9', 'https://beta.example.org:444/?q=zz9', ...LEXICAL_NON_ROOT_URLS]) {
     const secret = typeof badUrl === 'string' && badUrl.includes('zz9') ? 'zz9' : '';
     await expectIdentityRejected(worker, origin, { siteName: 'beta', workersUrl: badUrl }, secret);
     await expectIdentityRejected(worker, origin, { workersUrl: badUrl }, secret);
@@ -234,7 +256,7 @@ test('bound site rejects ambiguous identity changes on every public state route 
   assert.equal(ingest.status, 200);
   assert.equal(JSON.parse((await ingest.json()).result.content[0].text).evaluation.state.workersUrl, 'https://beta.example.org');
 
-  for (const spelling of ['HTTPS://BETA.EXAMPLE.ORG:443/', 'https://Beta.Example.Org:443', 'HTTPS://BETA.EXAMPLE.ORG']) {
+  for (const spelling of ['HTTPS://BETA.EXAMPLE.ORG:443/', 'https://Beta.Example.Org:443', 'HTTPS://BETA.EXAMPLE.ORG', 'https://beta.example.org/']) {
     const bp = await blueprint(worker, origin, { siteName: 'beta', workersUrl: spelling });
     assert.equal(bp.state.workersUrl, 'https://beta.example.org');
     assert.match(JSON.stringify(bp.mcp), /https:\/\/beta\.example\.org\/mcp/);
@@ -249,6 +271,7 @@ test('bound site rejects ambiguous identity changes on every public state route 
     assert.equal(JSON.parse((await nested.json()).result.content[0].text).evaluation.state.workersUrl, 'https://beta.example.org');
   }
   assert.equal((await blueprint(worker, origin, { workersUrl: 'HTTPS://ALPHA.EXAMPLE.ORG:443/' })).state.workersUrl, 'https://alpha.example.org');
+  assert.equal((await blueprint(worker, origin, { siteName: 'beta', workersUrl: 'https://beta.example.org:8443/' })).state.workersUrl, 'https://beta.example.org:8443');
 
   const own = await blueprint(worker, origin, {});
   assert.equal(own.state.siteName, 'alpha-site');

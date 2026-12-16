@@ -506,6 +506,16 @@ function sanitizeWorkersUrl(rawUrl, fallbackSiteName = "my-startup-site") {
   }
   return fallback;
 }
+function strictHttpsRootOrigin(raw) {
+  if (typeof raw !== "string" || !/^https:\/\/[^/?#\\\s@]+\/?$/i.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
 
 // packages/mcp-worker/preview.ts
 function shortHash4(text) {
@@ -818,15 +828,6 @@ var HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_P
 var PUBLIC_SITE_KEYS = ["siteName", "workersUrl", "siteClass"];
 var STATE_TOOLS = /* @__PURE__ */ new Set(["audit_harbor", "get_voyage_status", "suggest_next_node", "list_adventures", "export_blueprint", "ingest_boss_telemetry"]);
 var SITE_IDENTITY_ERROR = "Changing siteName or workersUrl requires workersUrl to be an explicit HTTPS root origin without credentials, path, query or fragment.";
-function isHttpsRootOrigin(raw) {
-  if (typeof raw !== "string") return false;
-  try {
-    const url = new URL(raw);
-    return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash && !raw.includes("?") && !raw.includes("#");
-  } catch {
-    return false;
-  }
-}
 function freezeSiteDefaults(siteDefaults) {
   if (!isPlainObject(siteDefaults)) return Object.freeze({});
   const picked = { completedNodes: [] };
@@ -842,7 +843,7 @@ function createMcpWorker(harbor, siteDefaults) {
   const effectiveSiteName = (raw) => typeof raw === "string" && raw.trim() ? sanitizeSiteSlug(raw, defaultSiteName) : defaultSiteName;
   function siteIdentityError(args) {
     if (typeof defaults.workersUrl !== "string") return null;
-    if (args.workersUrl !== void 0) return isHttpsRootOrigin(args.workersUrl) ? null : SITE_IDENTITY_ERROR;
+    if (args.workersUrl !== void 0) return strictHttpsRootOrigin(args.workersUrl) === null ? SITE_IDENTITY_ERROR : null;
     const changesName = args.siteName !== void 0 && effectiveSiteName(args.siteName) !== effectiveSiteName(defaults.siteName);
     return changesName ? SITE_IDENTITY_ERROR : null;
   }

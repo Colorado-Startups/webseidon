@@ -9,7 +9,7 @@
 
 ![Webseidon Autonomous Crafting Loop](docs/webseidon-workflow.svg)
 
-Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7 static starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, and **Citadel of the Tides** 3D Harbor game. Companion desktop store app (`$99` Mac App Store & Microsoft Store): [Webseidon App](https://coloradostartups.org/webseidon-app/).
+Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7 static starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, and **Citadel of the Tides** 3D Harbor game. Planned companion store app (`$99.99` one-time US base target in Mac App Store & Microsoft Store): [Webseidon App](https://coloradostartups.org/webseidon-app/).
 
 ## End-to-End Architecture
 

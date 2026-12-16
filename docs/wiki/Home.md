@@ -62,6 +62,6 @@ flowchart LR
 
 | Gate | Required proof |
 |---|---|
-| Tracking | Features on Board #28; bugs in Issues; handoffs here. Done requires acceptance evidence, not an export or helper-only test |
+| Tracking | Session-sized feature, improvement and refactor mini-plans on Board #28; bounded defects in Issues; handoffs here. Define outcome, scope, dependencies and testable acceptance. Keep complex defects in Issues with linked refactor prerequisites; follow [agent workflow](https://github.com/Colorado-Startups/webseidon/blob/main/AGENTS.md) |
 | Shipping | Branch, draft PR, local gates, green CI, fresh independent head-SHA review, squash merge and live verification |
 | Cleanup | Consolidate useful facts, confirm exact irreversible targets, delete superseded records and verify references; never archive |

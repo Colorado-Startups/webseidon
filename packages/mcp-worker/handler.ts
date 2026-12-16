@@ -198,18 +198,18 @@ function buildLlmsTxt(harbor: typeof HarborModule, origin: string, full: boolean
 export const HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_PROTOCOL_VERSION;
 export { DEFAULT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS };
 
-const SITE_DEFAULT_KEYS = [...Object.keys(HARBOR_STATE_PROPERTIES), 'telemetry'];
+const PUBLIC_SITE_KEYS = ['siteName', 'workersUrl', 'siteClass'] as const;
 
 function freezeSiteDefaults(siteDefaults: unknown): Readonly<Record<string, unknown>> {
   if (!isPlainObject(siteDefaults)) return Object.freeze({});
-  const picked: Record<string, unknown> = {};
-  for (const key of SITE_DEFAULT_KEYS) {
-    if (siteDefaults[key] !== undefined) picked[key] = structuredClone(siteDefaults[key]);
+  const picked: Record<string, unknown> = { completedNodes: [] };
+  for (const key of PUBLIC_SITE_KEYS) {
+    if (typeof siteDefaults[key] === 'string') picked[key] = siteDefaults[key];
   }
   return Object.freeze(picked);
 }
 
-export function createMcpWorker(harbor: typeof HarborModule, siteDefaults: unknown = {}) {
+export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unknown) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
   const defaults = freezeSiteDefaults(siteDefaults);
 

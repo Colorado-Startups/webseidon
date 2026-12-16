@@ -90,8 +90,87 @@ test('createMcpWorker site defaults stay per instance and yield to explicit call
   assert.equal(evA.state.workersUrl, 'https://alpha.example.org');
   assert.deepEqual(evA.state.completedNodes, []);
   assert.equal(evB.state.workersUrl, 'https://beta.example.org');
-  assert.deepEqual(evB.state.completedNodes, ['node-github']);
+  assert.deepEqual(evB.state.completedNodes, []);
   assert.equal(evPlain.state.siteName, harbor.DEFAULT_HARBOR_STATE.siteName);
+  assert.deepEqual(evPlain.state.completedNodes, ['node-ai']);
+
+  const explicitB = await blueprint(b, 'https://x.example.net', { completedNodes: ['node-github'] });
+  assert.deepEqual(explicitB.state.completedNodes, ['node-github']);
+  assert.deepEqual((await blueprint(b, 'https://x.example.net', {})).state.completedNodes, []);
+});
+
+const SYNTHETIC_PRIVATE_SNAPSHOT = Object.freeze({
+  schemaVersion: 2,
+  siteName: 'fixture-site',
+  workersUrl: 'https://fixture.example.org',
+  siteClass: 'docs',
+  githubMode: 'organization',
+  githubOwner: 'synthetic-owner-zz9',
+  cloudflareMode: 'business',
+  client: 'cursor',
+  expressMode: true,
+  completedNodes: ['node-ai', 'node-github', 'node-cloudflare', 'node-live', 'node-adventures'],
+  clearedBosses: ['siren-secrets', 'hydra-bloat'],
+  completedAdventureSteps: ['struct-roles'],
+  telemetry: { lighthouseScore: 99, cls: 0.01, hasLlmsTxt: true, hasServerJson: true, scopedWorker: true, measuredAtIso: '2001-02-03T04:05:06Z' },
+  weeklyStreak: 417,
+  graceWeeksUsed: 1,
+  lastShippedIso: '2001-02-03T04:05:06Z',
+});
+const PRIVATE_MARKERS = ['synthetic-owner-zz9', '2001-02-03', '"weeklyStreak":417', '"githubMode":"organization"', '"cloudflareMode":"business"', '"completedAdventureSteps":["struct-roles"]', '"clearedBosses":["siren-secrets"'];
+
+function assertNoPrivateDisclosure(label: string, payload: unknown) {
+  const toolText = (payload as { result?: { content?: { text?: string }[] } }).result?.content?.[0]?.text;
+  assert.ok(toolText !== undefined || !(payload as { result?: unknown }).result, `${label} returned no tool text`);
+  const text = toolText ?? JSON.stringify(payload);
+  for (const marker of PRIVATE_MARKERS) assert.ok(!text.includes(marker), `${label} disclosed ${marker}`);
+}
+
+test('a full private snapshot passed to createMcpWorker only projects public site identity', async () => {
+  const worker = createMcpWorker(harbor, SYNTHETIC_PRIVATE_SNAPSHOT);
+  const origin = 'https://anon.example.net';
+
+  const ev = await blueprint(worker, origin, {});
+  assertNoPrivateDisclosure('/api/blueprint', ev);
+  assert.equal(ev.state.siteName, 'fixture-site');
+  assert.equal(ev.state.workersUrl, 'https://fixture.example.org');
+  assert.equal(ev.state.siteClass, 'docs');
+  assert.deepEqual(ev.state.completedNodes, []);
+  assert.equal(ev.voyagePct, 0);
+  assert.deepEqual(ev.state.clearedBosses, []);
+  assert.deepEqual(ev.state.completedAdventureSteps, []);
+  assert.deepEqual(ev.state.telemetry, {});
+  assert.equal(ev.state.githubOwner, '');
+  assert.equal(ev.state.expressMode, false);
+  assert.equal(ev.state.weeklyStreak, harbor.DEFAULT_HARBOR_STATE.weeklyStreak);
+  assert.equal(ev.state.graceWeeksUsed, 0);
+  assert.equal(ev.state.lastShippedIso, null);
+  assert.equal(ev.hullShields, 0);
+
+  for (const tool of ['audit_harbor', 'get_voyage_status', 'suggest_next_node', 'list_adventures', 'export_blueprint']) {
+    for (const args of [undefined, {}]) {
+      const res = await callTool(worker, origin, tool, args);
+      assert.equal(res.status, 200, tool);
+      assertNoPrivateDisclosure(tool, await res.json());
+    }
+  }
+  const telemetryRes = await callTool(worker, origin, 'ingest_boss_telemetry', { lighthouseScore: 50 });
+  assert.equal(telemetryRes.status, 200);
+  assertNoPrivateDisclosure('ingest_boss_telemetry', await telemetryRes.json());
+
+  const exported = await exportBlueprint(worker, origin);
+  assert.equal(exported.snapshot.siteName, 'fixture-site');
+  assert.equal(exported.snapshot.workersUrl, 'https://fixture.example.org');
+  assert.equal(exported.snapshot.voyagePct, 0);
+
+  const whatIf = await exportBlueprint(worker, origin, { githubOwner: 'whatif-owner', completedNodes: ['node-ai', 'node-github'], weeklyStreak: 3 });
+  assert.equal(whatIf.snapshot.githubOwner, 'whatif-owner');
+  assert.deepEqual(whatIf.snapshot.completedNodes, ['node-ai', 'node-github']);
+  assert.equal(whatIf.snapshot.weeklyStreak, 3);
+  const after = await exportBlueprint(worker, origin);
+  assert.equal(after.snapshot.githubOwner, '');
+  assert.deepEqual(after.snapshot.completedNodes, []);
+  assert.equal(after.snapshot.weeklyStreak, harbor.DEFAULT_HARBOR_STATE.weeklyStreak);
 });
 
 test('standalone starter ships a zero-progress template snapshot matching the canonical export', () => {

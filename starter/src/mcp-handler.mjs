@@ -815,16 +815,16 @@ function buildLlmsTxt(harbor, origin, full) {
 `;
 }
 var HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_PROTOCOL_VERSION;
-var SITE_DEFAULT_KEYS = [...Object.keys(HARBOR_STATE_PROPERTIES), "telemetry"];
+var PUBLIC_SITE_KEYS = ["siteName", "workersUrl", "siteClass"];
 function freezeSiteDefaults(siteDefaults) {
   if (!isPlainObject(siteDefaults)) return Object.freeze({});
-  const picked = {};
-  for (const key of SITE_DEFAULT_KEYS) {
-    if (siteDefaults[key] !== void 0) picked[key] = structuredClone(siteDefaults[key]);
+  const picked = { completedNodes: [] };
+  for (const key of PUBLIC_SITE_KEYS) {
+    if (typeof siteDefaults[key] === "string") picked[key] = siteDefaults[key];
   }
   return Object.freeze(picked);
 }
-function createMcpWorker(harbor, siteDefaults = {}) {
+function createMcpWorker(harbor, siteDefaults) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
   const defaults = freezeSiteDefaults(siteDefaults);
   function withSiteDefaults(args) {

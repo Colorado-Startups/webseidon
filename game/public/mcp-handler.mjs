@@ -1,12 +1,12 @@
 // GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.
-// node_modules/@colorado-startups/character-kit/packages/worker/gates.mjs
+// ../../node_modules/@colorado-startups/character-kit/packages/worker/gates.mjs
 var DEFAULT_MAX_BODY_BYTES = 512 * 1024;
 var encoder = new TextEncoder();
 
-// node_modules/@colorado-startups/character-kit/packages/worker/auth.mjs
+// ../../node_modules/@colorado-startups/character-kit/packages/worker/auth.mjs
 var enc = new TextEncoder();
 
-// node_modules/@colorado-startups/character-kit/packages/worker/headers.mjs
+// ../../node_modules/@colorado-startups/character-kit/packages/worker/headers.mjs
 var DEFAULT_CSP = [
   "default-src 'none'",
   "script-src 'self'",
@@ -18,7 +18,7 @@ var DEFAULT_CSP = [
   "base-uri 'none'"
 ].join("; ");
 
-// node_modules/@colorado-startups/character-kit/packages/worker/mcp.mjs
+// ../../node_modules/@colorado-startups/character-kit/packages/worker/mcp.mjs
 var SUPPORTED_PROTOCOL_VERSIONS = [
   "2025-11-25",
   "2025-06-18",
@@ -33,7 +33,7 @@ var DUAL_SPEC_PROTOCOL_VERSIONS = Object.freeze([
   ...SUPPORTED_PROTOCOL_VERSIONS
 ]);
 
-// node_modules/@colorado-startups/character-kit/packages/worker/server-card.mjs
+// ../../node_modules/@colorado-startups/character-kit/packages/worker/server-card.mjs
 var SERVER_CARD_CORS_HEADERS = Object.freeze([
   Object.freeze(["access-control-allow-origin", "*"]),
   Object.freeze(["access-control-allow-methods", "GET, HEAD, OPTIONS"]),
@@ -41,7 +41,7 @@ var SERVER_CARD_CORS_HEADERS = Object.freeze([
   Object.freeze(["access-control-expose-headers", "ETag"])
 ]);
 
-// node_modules/@colorado-startups/character-kit/registry/ai-clients.json
+// ../../node_modules/@colorado-startups/character-kit/registry/ai-clients.json
 var ai_clients_default = {
   schemaVersion: "1.0.0",
   checkedAt: "2026-12-14",
@@ -329,7 +329,7 @@ var ai_clients_default = {
   ]
 };
 
-// node_modules/@colorado-startups/character-kit/registry/index.mjs
+// ../../node_modules/@colorado-startups/character-kit/registry/index.mjs
 var REGISTRY_VERSION = ai_clients_default.schemaVersion;
 var CHECKED_AT = ai_clients_default.checkedAt;
 var AI_CLIENTS = Object.freeze(ai_clients_default.clients);
@@ -815,8 +815,22 @@ function buildLlmsTxt(harbor, origin, full) {
 `;
 }
 var HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_PROTOCOL_VERSION;
-function createMcpWorker(harbor) {
+var SITE_DEFAULT_KEYS = [...Object.keys(HARBOR_STATE_PROPERTIES), "telemetry"];
+function freezeSiteDefaults(siteDefaults) {
+  if (!isPlainObject(siteDefaults)) return Object.freeze({});
+  const picked = {};
+  for (const key of SITE_DEFAULT_KEYS) {
+    if (siteDefaults[key] !== void 0) picked[key] = structuredClone(siteDefaults[key]);
+  }
+  return Object.freeze(picked);
+}
+function createMcpWorker(harbor, siteDefaults = {}) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
+  const defaults = freezeSiteDefaults(siteDefaults);
+  function withSiteDefaults(args) {
+    const base = structuredClone(defaults);
+    return { ...base, ...args };
+  }
   function negotiateProtocolVersion(requested) {
     if (typeof requested === "string" && SUPPORTED_PROTOCOL_VERSIONS.includes(requested)) {
       return requested;
@@ -918,15 +932,16 @@ function createMcpWorker(harbor) {
       if (clientErr) {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
       }
+      const stateArgs = withSiteDefaults(rawArgs);
       let payload;
       let isError = false;
       if (name === "audit_harbor") {
-        payload = evaluateHarbor(rawArgs);
+        payload = evaluateHarbor(stateArgs);
       } else if (name === "get_voyage_status") {
-        const ev = evaluateHarbor(rawArgs);
+        const ev = evaluateHarbor(stateArgs);
         payload = { voyagePct: ev.voyagePct, nodes: VOYAGE_NODES, completedNodes: ev.state.completedNodes, expressMode: ev.state.expressMode };
       } else if (name === "suggest_next_node") {
-        const ev = evaluateHarbor(rawArgs);
+        const ev = evaluateHarbor(stateArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
         payload = {
           recommendation: buildRecommendation(ev),
@@ -936,10 +951,10 @@ function createMcpWorker(harbor) {
           tier: ev.tier
         };
       } else if (name === "list_adventures") {
-        const ev = evaluateHarbor(rawArgs);
+        const ev = evaluateHarbor(stateArgs);
         payload = { completedAdventures: ev.completedAdventures, totalAdventures: ev.totalAdventures, adventureXp: ev.adventureXp, adventures: ev.adventures };
       } else if (name === "export_blueprint") {
-        payload = { snapshot: exportHarborSnapshot(rawArgs), mcp: evaluateHarbor(rawArgs).mcp };
+        payload = { snapshot: exportHarborSnapshot(stateArgs), mcp: evaluateHarbor(stateArgs).mcp };
       } else if (name === "get_preview_url") {
         try {
           payload = buildWorkersPreviewUrl(rawArgs);
@@ -950,7 +965,7 @@ function createMcpWorker(harbor) {
       } else if (name === "ingest_boss_telemetry") {
         try {
           const ingested = ingestBossTelemetryPayload(rawArgs);
-          const baseState = isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {};
+          const baseState = withSiteDefaults(isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {});
           const ev = evaluateHarbor({ ...baseState, telemetry: ingested.normalized });
           payload = { source: ingested.source, warnings: ingested.warnings, telemetry: ingested.normalized, evaluation: ev };
         } catch (err) {
@@ -1009,7 +1024,7 @@ function createMcpWorker(harbor) {
         if (!isPlainObject(body)) {
           return jsonResponse2({ error: "JSON body must be an object" }, 400);
         }
-        return jsonResponse2(evaluateHarbor(body));
+        return jsonResponse2(evaluateHarbor(withSiteDefaults(body)));
       }
       if (url.pathname === "/api/mcp" && request.method === "GET") {
         return jsonResponse2({

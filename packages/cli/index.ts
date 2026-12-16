@@ -101,7 +101,7 @@ function scaffoldStarter(targetDir: string, siteName: string, origin: string): v
   const files = new Map<string, Buffer>();
   const collect = (dir: string, prefix = '') => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (['node_modules', 'dist', '.astro', '.git', '.wrangler'].includes(entry.name)) continue;
+      if (['node_modules', 'dist', '.astro', '.git', '.wrangler', '.webseidon'].includes(entry.name)) continue;
       const relative = join(prefix, entry.name);
       if (entry.isDirectory()) collect(join(dir, entry.name), relative);
       else if (entry.isFile()) files.set(relative, readFileSync(join(dir, entry.name)));
@@ -154,7 +154,7 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
         : sanitizeWorkersUrl(parsed.flags.get('--url') ?? 'https://webseidon-game.coloradostartups.workers.dev', siteName);
       if (sub === 'create') scaffoldStarter(targetDir, siteName, workersUrl);
       const siteClass = parsed.flags.get('--class') ?? 'startup';
-      const state = normalizeState({ siteName, workersUrl, siteClass });
+      const state = normalizeState({ siteName, workersUrl, siteClass, ...(sub === 'create' ? { completedNodes: [] } : {}) });
       const snapshot = exportHarborSnapshot(state);
       const outDir = join(targetDir, '.webseidon');
       const outFile = join(outDir, 'harbor.json');

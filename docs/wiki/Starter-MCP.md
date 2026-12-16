@@ -1,8 +1,13 @@
 # Starter & Remote `/mcp`
 
-The starter in `starter/` pairs **Astro 7** static output with a **Streamable HTTP JSON-RPC 2.0** server mounted on `/mcp` and published to the Official MCP Registry as `io.github.Colorado-Startups/webseidon`.
+| Surface | Current contract |
+|---|---|
+| Website | `starter/` pairs Astro 7 static output with a Streamable HTTP JSON-RPC 2.0 server at the site's HTTPS `/mcp` |
+| Registry | Official MCP Registry namespace `io.github.Colorado-Startups/webseidon` |
+| New sites | Published CLI `@colorado-startups/webseidon@1.1.0`: `create` generates the complete starter and requires an explicit HTTPS root origin; see [CLI usage](https://github.com/Colorado-Startups/webseidon/blob/main/README.md) |
+| Existing sites | `init` retains its Harbor-state initialization behavior; it does not generate a complete website |
 
-## MCP Tools Exposed at `https://<your-site>.workers.dev/mcp`
+## MCP Tools Exposed at the Site's `/mcp`
 
 | Tool | Purpose |
 |---|---|

@@ -10,7 +10,7 @@ Webseidon (`Colorado-Startups/webseidon`) ships an Apache-2.0 Astro starter, Rem
 | Interfaces | Twelve skills (`plugin/skills/`), 23 eval specs (`plugin/evals/`), 4 Playwright specs, `guards.mts`, and `tools/*.ts` |
 | Verification | Run `npm test`, `node tools/check_dashes.ts`, `node tools/check_plugin.ts`, `node tools/voice_lint.ts`, `node templates/hooks/guards.mts --self-test`, `node tools/export_public.ts --self-test`, and `node tests/engine.ts` |
 | Fixture CI | Standard CI verifies `templates/tests/*.spec.ts` pass against `tests/fixture/good` and fail against `tests/fixture/bad` via `check-bad.mjs` |
-| Companion Desktop App | Private `Colorado-Startups/webseidon-app` packages the Tauri 2 `$99` Mac App Store & Microsoft Store launcher (`coloradostartups.org/webseidon-app/`) |
+| Companion Desktop App | Private `Colorado-Startups/webseidon-app` packages the Tauri 2 Mac App Store & Microsoft Store launcher (one-time US base target `$99.99`; portal tiers require verification) (`coloradostartups.org/webseidon-app/`) |
 
 ```mermaid
 flowchart LR

@@ -1,18 +1,23 @@
 # Starter & Remote `/mcp`
 
-The starter in `starter/` pairs **Astro 7** static output with a **Streamable HTTP JSON-RPC 2.0** server mounted on `/mcp` and published to the Official MCP Registry as `io.github.Colorado-Startups/webseidon`.
+| Surface | Current contract |
+|---|---|
+| Website | `starter/` pairs Astro 7 static output with a Streamable HTTP JSON-RPC 2.0 server at the site's HTTPS `/mcp` |
+| Registry | Official MCP Registry namespace `io.github.Colorado-Startups/webseidon` |
+| New sites | Published CLI `@colorado-startups/webseidon@1.1.0`: `create` generates the complete starter and requires an explicit HTTPS root origin; see [CLI usage](https://github.com/Colorado-Startups/webseidon/blob/main/README.md) |
+| Existing sites | `init` retains its Harbor-state initialization behavior; it does not generate a complete website |
 
-## MCP Tools Exposed at `https://<your-site>.workers.dev/mcp`
+## MCP Tools Exposed at the Site's `/mcp`
 
 | Tool | Purpose |
 |---|---|
-| `audit_harbor` | Compute verified 5 Hull Shields, Tier, XP, Deck ranks, and Site Clocks |
+| `audit_harbor` | Compute Hull Shields, Tier, XP, Deck ranks and Site Clocks from supplied Harbor state |
 | `get_voyage_status` | Return 5-Node Setup Voyage progress and Express Mode status |
 | `suggest_next_node` | Surface the single next unblocked Voyage, Adventure step, or Boss action |
 | `list_adventures` | Return the 8-Branch Adventure Skill Tree across Craft, Reach, and Fortress Wings |
 | `export_blueprint` | Return client-specific desktop MCP config JSON and `.webseidon/harbor.json` |
 | `get_preview_url` | Compute Cloudflare Workers Preview URL and pre-merge visual audit checklist |
-| `ingest_boss_telemetry` | Normalize Lighthouse / PageSpeed + Cloudflare Web Analytics telemetry for Boss Audits |
+| `ingest_boss_telemetry` | Normalize supplied Lighthouse / PageSpeed and Cloudflare Web Analytics telemetry for Boss Audits |
 
 ## Packaging Across 13+ AI Surfaces
 

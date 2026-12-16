@@ -14,3 +14,4 @@ flowchart LR
 | 5 | Zero secrets, zero emails, zero home paths | [`tools/export_public.ts`](tools/export_public.ts) |
 | 6 | Disclose AI-generated art and agent assistance | [`NOTICE`](NOTICE) |
 | 7 | Track features in Board #28, bugs in Issues, and handoffs in Wiki | [Board #28](https://github.com/orgs/Colorado-Startups/projects/28) · [`docs/wiki/Home.md`](docs/wiki/Home.md) |
+| 8 | Install locked dependencies inside each worktree before generating artifacts; parent dependencies produce path-dependent bundle comments | `npm ci --ignore-scripts`; regenerate with `npm run sync:core`, `npm run build:bin`, `node tools/build-studio.ts`; run `npm test` |

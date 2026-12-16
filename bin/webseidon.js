@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// ../../node_modules/@colorado-startups/character-kit/registry/ai-clients.json
+// node_modules/@colorado-startups/character-kit/registry/ai-clients.json
 var ai_clients_default = {
   schemaVersion: "1.0.0",
   checkedAt: "2026-12-14",
@@ -293,7 +293,7 @@ var ai_clients_default = {
   ]
 };
 
-// ../../node_modules/@colorado-startups/character-kit/registry/index.mjs
+// node_modules/@colorado-startups/character-kit/registry/index.mjs
 var REGISTRY_VERSION = ai_clients_default.schemaVersion;
 var CHECKED_AT = ai_clients_default.checkedAt;
 var AI_CLIENTS = Object.freeze(ai_clients_default.clients);

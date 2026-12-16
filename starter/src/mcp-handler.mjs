@@ -1,12 +1,12 @@
 // GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.
-// ../../node_modules/@colorado-startups/character-kit/packages/worker/gates.mjs
+// node_modules/@colorado-startups/character-kit/packages/worker/gates.mjs
 var DEFAULT_MAX_BODY_BYTES = 512 * 1024;
 var encoder = new TextEncoder();
 
-// ../../node_modules/@colorado-startups/character-kit/packages/worker/auth.mjs
+// node_modules/@colorado-startups/character-kit/packages/worker/auth.mjs
 var enc = new TextEncoder();
 
-// ../../node_modules/@colorado-startups/character-kit/packages/worker/headers.mjs
+// node_modules/@colorado-startups/character-kit/packages/worker/headers.mjs
 var DEFAULT_CSP = [
   "default-src 'none'",
   "script-src 'self'",
@@ -18,7 +18,7 @@ var DEFAULT_CSP = [
   "base-uri 'none'"
 ].join("; ");
 
-// ../../node_modules/@colorado-startups/character-kit/packages/worker/mcp.mjs
+// node_modules/@colorado-startups/character-kit/packages/worker/mcp.mjs
 var SUPPORTED_PROTOCOL_VERSIONS = [
   "2025-11-25",
   "2025-06-18",
@@ -33,7 +33,7 @@ var DUAL_SPEC_PROTOCOL_VERSIONS = Object.freeze([
   ...SUPPORTED_PROTOCOL_VERSIONS
 ]);
 
-// ../../node_modules/@colorado-startups/character-kit/packages/worker/server-card.mjs
+// node_modules/@colorado-startups/character-kit/packages/worker/server-card.mjs
 var SERVER_CARD_CORS_HEADERS = Object.freeze([
   Object.freeze(["access-control-allow-origin", "*"]),
   Object.freeze(["access-control-allow-methods", "GET, HEAD, OPTIONS"]),
@@ -41,7 +41,7 @@ var SERVER_CARD_CORS_HEADERS = Object.freeze([
   Object.freeze(["access-control-expose-headers", "ETag"])
 ]);
 
-// ../../node_modules/@colorado-startups/character-kit/registry/ai-clients.json
+// node_modules/@colorado-startups/character-kit/registry/ai-clients.json
 var ai_clients_default = {
   schemaVersion: "1.0.0",
   checkedAt: "2026-12-14",
@@ -329,7 +329,7 @@ var ai_clients_default = {
   ]
 };
 
-// ../../node_modules/@colorado-startups/character-kit/registry/index.mjs
+// node_modules/@colorado-startups/character-kit/registry/index.mjs
 var REGISTRY_VERSION = ai_clients_default.schemaVersion;
 var CHECKED_AT = ai_clients_default.checkedAt;
 var AI_CLIENTS = Object.freeze(ai_clients_default.clients);

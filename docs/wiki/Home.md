@@ -4,7 +4,7 @@
 
 | Surface | Verified baseline | Remaining v1 acceptance |
 |---|---|---|
-| Complete-site CLI | Published `@colorado-startups/webseidon@1.1.0`; generated build and Worker test pass | Integrate canonical source generation and real deployment into desktop wrappers |
+| Complete-site CLI | `1.1.0` published; `1.1.1` prepared with site-specific public MCP defaults and private-state projection | Review and publish the patch through approved OIDC, then adopt its exact pin before desktop build/publish integration |
 | Free Linux app | Existing `v1.0.0` AppImage/deb and checksums | Full customer-journey parity and fresh reviewed-SHA installable release |
 | Game | Five voyage nodes, eight adventures, five boss evaluations and 3D Harbor | Separate measured evidence from manual state; isolate sites across restart |
 | Regional websites | Geometry, placement and HUD helpers; Website browser renderer | Reusable pages, records, search, 3D runtime, attribution and fallback in generated sites |

@@ -816,6 +816,17 @@ function buildLlmsTxt(harbor, origin, full) {
 }
 var HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_PROTOCOL_VERSION;
 var PUBLIC_SITE_KEYS = ["siteName", "workersUrl", "siteClass"];
+var STATE_TOOLS = /* @__PURE__ */ new Set(["audit_harbor", "get_voyage_status", "suggest_next_node", "list_adventures", "export_blueprint", "ingest_boss_telemetry"]);
+var SITE_IDENTITY_ERROR = "Changing siteName or workersUrl requires workersUrl to be an explicit HTTPS root origin without credentials, path, query or fragment.";
+function isHttpsRootOrigin(raw) {
+  if (typeof raw !== "string") return false;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash && !raw.includes("?") && !raw.includes("#");
+  } catch {
+    return false;
+  }
+}
 function freezeSiteDefaults(siteDefaults) {
   if (!isPlainObject(siteDefaults)) return Object.freeze({});
   const picked = { completedNodes: [] };
@@ -827,6 +838,14 @@ function freezeSiteDefaults(siteDefaults) {
 function createMcpWorker(harbor, siteDefaults) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
   const defaults = freezeSiteDefaults(siteDefaults);
+  const defaultSiteName = harbor.DEFAULT_HARBOR_STATE.siteName;
+  const effectiveSiteName = (raw) => typeof raw === "string" && raw.trim() ? sanitizeSiteSlug(raw, defaultSiteName) : defaultSiteName;
+  function siteIdentityError(args) {
+    if (typeof defaults.workersUrl !== "string") return null;
+    if (args.workersUrl !== void 0) return isHttpsRootOrigin(args.workersUrl) ? null : SITE_IDENTITY_ERROR;
+    const changesName = args.siteName !== void 0 && effectiveSiteName(args.siteName) !== effectiveSiteName(defaults.siteName);
+    return changesName ? SITE_IDENTITY_ERROR : null;
+  }
   function withSiteDefaults(args) {
     const base = structuredClone(defaults);
     return { ...base, ...args };
@@ -932,6 +951,10 @@ function createMcpWorker(harbor, siteDefaults) {
       if (clientErr) {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
       }
+      const identityErr = STATE_TOOLS.has(name) ? siteIdentityError(name === "ingest_boss_telemetry" ? isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {} : rawArgs) : null;
+      if (identityErr) {
+        return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: identityErr } }, 400, mcpHeaders);
+      }
       const stateArgs = withSiteDefaults(rawArgs);
       let payload;
       let isError = false;
@@ -1023,6 +1046,10 @@ function createMcpWorker(harbor, siteDefaults) {
         }
         if (!isPlainObject(body)) {
           return jsonResponse2({ error: "JSON body must be an object" }, 400);
+        }
+        const identityErr = siteIdentityError(body);
+        if (identityErr) {
+          return jsonResponse2({ error: identityErr }, 400);
         }
         return jsonResponse2(evaluateHarbor(withSiteDefaults(body)));
       }

@@ -43,12 +43,17 @@ test('create generates a complete site with matching origin and refuses existing
     const linked = join(tmp, 'linked');
     symlinkSync(occupied, linked);
     assert.equal(runCli(['create', '--dir', linked, '--url', 'https://regional.example.org']).code, 1);
-    for (const [index, url] of [undefined, 'not-a-url', 'http://regional.example.org', 'https://regional.example.org/path', 'https://regional.example.org/?query=1', 'https://regional.example.org/#fragment', 'https://user:password@regional.example.org'].entries()) {
+    for (const [index, url] of [undefined, 'not-a-url', 'http://regional.example.org', 'https://regional.example.org/path', 'https://regional.example.org/?query=1', 'https://regional.example.org/#fragment', 'https://user:password@regional.example.org', 'https://regional.example.org/guide/..', 'https://regional.example.org/.', 'https://regional.example.org/%2e%2e', 'https://regional.example.org/guide/%2e%2e', 'https:\\\\regional.example.org', 'https://regional.example.org\\guide\\..', 'https://@regional.example.org', 'https://:@regional.example.org', 'https://regional.example.org/?', 'https://regional.example.org/#', 'https://regional example.org', ' https://regional.example.org'].entries()) {
       const invalidTarget = join(tmp, `invalid-${index}`);
       const args = ['create', '--dir', invalidTarget, ...(url ? ['--url', url] : [])];
       assert.equal(runCli(args).code, 1, String(url));
       assert.equal(existsSync(invalidTarget), false);
     }
+    const spelled = join(tmp, 'spelled');
+    const spelledResult = runCli(['create', 'Spelled Site', '--dir', spelled, '--url', 'HTTPS://REGIONAL.EXAMPLE.ORG:443/', '--json']);
+    assert.equal(spelledResult.code, 0, spelledResult.stderr);
+    assert.equal(JSON.parse(spelledResult.stdout).workersUrl, 'https://regional.example.org');
+    assert.match(readFileSync(join(spelled, 'astro.config.mjs'), 'utf8'), /site: "https:\/\/regional\.example\.org"/);
     assert.equal(runCli(['create', '--help'], tmp).code, 0);
     assert.equal(existsSync(join(tmp, 'my-webseidon-site')), false);
   } finally {

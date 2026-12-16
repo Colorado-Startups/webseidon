@@ -4,11 +4,11 @@
 
 | Surface | Verified baseline | Remaining v1 acceptance |
 |---|---|---|
-| Complete-site CLI | `1.1.0` published; `1.1.1` prepared with site-specific public MCP defaults and private-state projection | Review and publish the patch through approved OIDC, then adopt its exact pin before desktop build/publish integration |
+| Complete-site CLI | Complete starter, public-only site defaults and signed OIDC distribution; [published versions](https://www.npmjs.com/package/@colorado-startups/webseidon) | Complete desktop source/build/publish integration; require packed-consumer QA before publication |
 | Free Linux app | Existing `v1.0.0` AppImage/deb and checksums | Full customer-journey parity and fresh reviewed-SHA installable release |
 | Game | Five voyage nodes, eight adventures, five boss evaluations and 3D Harbor | Separate measured evidence from manual state; isolate sites across restart |
 | Regional websites | Geometry, placement and HUD helpers; Website browser renderer | Reusable pages, records, search, 3D runtime, attribution and fallback in generated sites |
-| MCP | Remote HTTPS `/mcp`, configuration packaging and shared registry | Actual client pairing, correct site context and authorized repository edits |
+| MCP | HTTPS `/mcp`, site-bound public defaults, explicit alternate origins, configuration packaging and shared registry | Actual client pairing and authorized repository edits |
 | Store companion | Naming and unsigned packaging verified | Product QA, final candidates and confirmed submissions; not currently store-ready |
 
 ## Priority pickup
@@ -46,7 +46,7 @@ flowchart LR
 | OpenAI directory | Identity/Persona-based submission is declined by owner policy, not completed; direct MCP support remains |
 | Optional directories | Paid listing administration and unrelated organization holds are outside v1; no new paid plan is authorized |
 | Costs | Verify provider usage/budget behavior; free-mode configuration alone is not proof of an account-wide spending cap |
-| npm | OIDC publication is established; CLI1.1.0 is published. Do not repeat obsolete manual-bootstrap instructions |
+| npm | OIDC publication is established; verify registry signatures and exact reviewed source provenance. Do not repeat obsolete manual-bootstrap instructions |
 | Shared kit | Adoption evidence belongs to merged PRs and [Character Kit Board #43](https://github.com/orgs/Colorado-Startups/projects/43), not duplicate active milestones |
 
 ## Wiki map and execution gates

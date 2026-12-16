@@ -79,10 +79,14 @@ test('createMcpWorker site defaults stay per instance and yield to explicit call
   const b = createMcpWorker(harbor, { siteName: 'beta-site', workersUrl: 'https://beta.example.org', completedNodes: ['node-github'] });
   const plain = createMcpWorker(harbor);
 
-  const mutated = await blueprint(a, 'https://x.example.net', { completedNodes: ['node-ai', 'node-github'], siteName: 'gamma-site' });
+  const nameOnly = await a.fetch(new Request('https://x.example.net/api/blueprint', { method: 'POST', body: JSON.stringify({ completedNodes: ['node-ai', 'node-github'], siteName: 'gamma-site' }) }));
+  assert.equal(nameOnly.status, 400);
+  assert.match((await nameOnly.json()).error, /explicit HTTPS root origin/);
+
+  const mutated = await blueprint(a, 'https://x.example.net', { completedNodes: ['node-ai', 'node-github'], siteName: 'gamma-site', workersUrl: 'https://gamma.example.org' });
   assert.deepEqual(mutated.state.completedNodes, ['node-ai', 'node-github']);
   assert.equal(mutated.state.siteName, 'gamma-site');
-  assert.equal(mutated.state.workersUrl, 'https://alpha.example.org');
+  assert.equal(mutated.state.workersUrl, 'https://gamma.example.org');
 
   const evA = await blueprint(a, 'https://x.example.net', {});
   const evB = await blueprint(b, 'https://x.example.net', {});
@@ -177,4 +181,111 @@ test('standalone starter ships a zero-progress template snapshot matching the ca
   const shipped = JSON.parse(readFileSync(new URL('../starter/.webseidon/harbor.json', import.meta.url), 'utf8'));
   const expected = harbor.exportHarborSnapshot({ siteName: 'my-webseidon-site', workersUrl: 'https://example.org', completedNodes: [] });
   assert.deepEqual(shipped, expected);
+});
+
+const STATE_TOOLS = ['audit_harbor', 'get_voyage_status', 'suggest_next_node', 'list_adventures', 'export_blueprint'] as const;
+
+async function expectIdentityRejected(worker: Fetcher, origin: string, state: Record<string, unknown>, secret: string) {
+  const bp = await worker.fetch(new Request(`${origin}/api/blueprint`, { method: 'POST', body: JSON.stringify(state) }));
+  assert.equal(bp.status, 400, `/api/blueprint ${JSON.stringify(state)}`);
+  const bpText = await bp.text();
+  assert.match(bpText, /explicit HTTPS root origin/);
+  if (secret) assert.ok(!bpText.includes(secret), '/api/blueprint echoed the rejected value');
+  const calls = [
+    ...STATE_TOOLS.map((tool) => [tool, state] as const),
+    ['ingest_boss_telemetry', { lighthouseScore: 90, harborState: state }] as const,
+  ];
+  for (const [tool, args] of calls) {
+    const res = await callTool(worker, origin, tool, args);
+    assert.equal(res.status, 400, `${tool} ${JSON.stringify(state)}`);
+    const text = await res.text();
+    const json = JSON.parse(text);
+    assert.equal(json.error.code, -32602, tool);
+    assert.match(json.error.message, /explicit HTTPS root origin/);
+    if (secret) assert.ok(!text.includes(secret), `${tool} echoed the rejected value`);
+  }
+}
+
+const LEXICAL_NON_ROOT_URLS = [
+  'https://beta.example.org/zz9-guide/..',
+  'https://beta.example.org/.',
+  'https://beta.example.org/..',
+  'https://beta.example.org/%2e%2e',
+  'https://beta.example.org/zz9-guide/%2e%2e',
+  'https://beta.example.org/zz9-guide/%2E%2E/',
+  'https:\\\\beta.example.org',
+  'https://beta.example.org\\',
+  'https://beta.example.org\\zz9-guide\\..',
+  'https://@beta.example.org',
+  'https://:@beta.example.org',
+  'https://zz9-user@beta.example.org',
+  'https://beta.example.org/?',
+  'https://beta.example.org/#',
+  'https://beta example.org',
+  'https://beta.example.org /',
+  ' https://beta.example.org',
+  'https://beta.example.org/ ',
+  'https://beta.example.org//',
+];
+
+test('bound site rejects ambiguous identity changes on every public state route without guessing hosts', async () => {
+  const worker = createMcpWorker(harbor, { siteName: 'alpha-site', workersUrl: 'https://alpha.example.org', siteClass: 'docs' });
+  const origin = 'https://anon.example.net';
+
+  await expectIdentityRejected(worker, origin, { siteName: 'beta' }, '');
+  for (const badUrl of [null, 42, '', 'not a url', 'http://beta.example.org', 'https://user:pw-zz9@beta.example.org', 'https://beta.example.org/path-zz9', 'https://beta.example.org/?q=zz9', 'https://beta.example.org/#frag-zz9', 'https://beta.example.org/?', 'https://beta.example.org/#', 'https://beta.example.org?', 'https://beta.example.org:8443/path-zz9', 'https://beta.example.org:444/?q=zz9', ...LEXICAL_NON_ROOT_URLS]) {
+    const secret = typeof badUrl === 'string' && badUrl.includes('zz9') ? 'zz9' : '';
+    await expectIdentityRejected(worker, origin, { siteName: 'beta', workersUrl: badUrl }, secret);
+    await expectIdentityRejected(worker, origin, { workersUrl: badUrl }, secret);
+  }
+
+  for (const sameName of ['alpha-site', 'Alpha Site']) {
+    const ev = await blueprint(worker, origin, { siteName: sameName });
+    assert.equal(ev.state.siteName, 'alpha-site');
+    assert.equal(ev.state.workersUrl, 'https://alpha.example.org');
+    for (const tool of STATE_TOOLS) assert.equal((await callTool(worker, origin, tool, { siteName: sameName })).status, 200, tool);
+    assert.equal((await callTool(worker, origin, 'ingest_boss_telemetry', { lighthouseScore: 90, harborState: { siteName: sameName } })).status, 200);
+  }
+  assert.equal((await blueprint(worker, origin, { workersUrl: 'https://alpha.example.org/' })).state.workersUrl, 'https://alpha.example.org');
+
+  const explicit = await exportBlueprint(worker, origin, { siteName: 'beta', workersUrl: 'https://beta.example.org' });
+  assert.equal(explicit.snapshot.siteName, 'beta');
+  assert.equal(explicit.snapshot.workersUrl, 'https://beta.example.org');
+  assert.match(JSON.stringify(explicit.mcp), /beta\.example\.org\/mcp/);
+  const ingest = await callTool(worker, origin, 'ingest_boss_telemetry', { lighthouseScore: 90, harborState: { siteName: 'beta', workersUrl: 'https://beta.example.org' } });
+  assert.equal(ingest.status, 200);
+  assert.equal(JSON.parse((await ingest.json()).result.content[0].text).evaluation.state.workersUrl, 'https://beta.example.org');
+
+  for (const spelling of ['HTTPS://BETA.EXAMPLE.ORG:443/', 'https://Beta.Example.Org:443', 'HTTPS://BETA.EXAMPLE.ORG', 'https://beta.example.org/']) {
+    const bp = await blueprint(worker, origin, { siteName: 'beta', workersUrl: spelling });
+    assert.equal(bp.state.workersUrl, 'https://beta.example.org');
+    assert.match(JSON.stringify(bp.mcp), /https:\/\/beta\.example\.org\/mcp/);
+    for (const tool of STATE_TOOLS) {
+      const res = await callTool(worker, origin, tool, { siteName: 'beta', workersUrl: spelling });
+      assert.equal(res.status, 200, `${tool} ${spelling}`);
+    }
+    const spelled = await exportBlueprint(worker, origin, { siteName: 'beta', workersUrl: spelling });
+    assert.equal(spelled.snapshot.workersUrl, 'https://beta.example.org');
+    const nested = await callTool(worker, origin, 'ingest_boss_telemetry', { lighthouseScore: 90, harborState: { siteName: 'beta', workersUrl: spelling } });
+    assert.equal(nested.status, 200);
+    assert.equal(JSON.parse((await nested.json()).result.content[0].text).evaluation.state.workersUrl, 'https://beta.example.org');
+  }
+  assert.equal((await blueprint(worker, origin, { workersUrl: 'HTTPS://ALPHA.EXAMPLE.ORG:443/' })).state.workersUrl, 'https://alpha.example.org');
+  assert.equal((await blueprint(worker, origin, { siteName: 'beta', workersUrl: 'https://beta.example.org:8443/' })).state.workersUrl, 'https://beta.example.org:8443');
+
+  const own = await blueprint(worker, origin, {});
+  assert.equal(own.state.siteName, 'alpha-site');
+  assert.equal(own.state.workersUrl, 'https://alpha.example.org');
+  assert.equal(own.state.siteClass, 'docs');
+  assert.deepEqual(own.state.completedNodes, []);
+  assert.equal(own.voyagePct, 0);
+
+  const preview = await callTool(worker, origin, 'get_preview_url', { siteName: 'beta', accountSubdomain: 'acct' });
+  assert.equal(preview.status, 200);
+
+  const legacy = createMcpWorker(harbor);
+  const legacyEv = await blueprint(legacy, origin, { siteName: 'beta' });
+  assert.equal(legacyEv.state.siteName, 'beta');
+  assert.equal(legacyEv.state.workersUrl, 'https://beta.workers.dev');
+  assert.deepEqual(legacyEv.state.completedNodes, ['node-ai']);
 });

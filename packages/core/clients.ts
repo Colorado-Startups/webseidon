@@ -197,6 +197,17 @@ export function sanitizeWorkersUrl(rawUrl: unknown, fallbackSiteName = 'my-start
   return fallback;
 }
 
+export function strictHttpsRootOrigin(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !/^https:\/\/[^/?#\\\s@]+\/?$/i.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export interface McpSnippet {
   readonly clientId: string;
   readonly configPath: string;

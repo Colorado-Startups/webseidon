@@ -18,6 +18,7 @@ import {
   parseHarborSnapshot,
   sanitizeSiteSlug,
   sanitizeWorkersUrl,
+  strictHttpsRootOrigin,
 } from '../core/index.ts';
 
 export interface CliResult {
@@ -84,11 +85,11 @@ function formatHelp(): string {
 
 function requireSiteOrigin(raw: string | undefined): string {
   if (!raw) throw new Error('create requires --url with your actual HTTPS site origin.');
-  const url = new URL(raw);
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+  const origin = strictHttpsRootOrigin(raw);
+  if (origin === null) {
     throw new Error('create requires an HTTPS root origin without credentials, path, query or fragment.');
   }
-  return url.origin;
+  return origin;
 }
 
 function scaffoldStarter(targetDir: string, siteName: string, origin: string): void {

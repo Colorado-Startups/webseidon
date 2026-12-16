@@ -198,8 +198,25 @@ function buildLlmsTxt(harbor: typeof HarborModule, origin: string, full: boolean
 export const HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_PROTOCOL_VERSION;
 export { DEFAULT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS };
 
-export function createMcpWorker(harbor: typeof HarborModule) {
+const PUBLIC_SITE_KEYS = ['siteName', 'workersUrl', 'siteClass'] as const;
+
+function freezeSiteDefaults(siteDefaults: unknown): Readonly<Record<string, unknown>> {
+  if (!isPlainObject(siteDefaults)) return Object.freeze({});
+  const picked: Record<string, unknown> = { completedNodes: [] };
+  for (const key of PUBLIC_SITE_KEYS) {
+    if (typeof siteDefaults[key] === 'string') picked[key] = siteDefaults[key];
+  }
+  return Object.freeze(picked);
+}
+
+export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unknown) {
   const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
+  const defaults = freezeSiteDefaults(siteDefaults);
+
+  function withSiteDefaults(args: Record<string, unknown>): Record<string, unknown> {
+    const base: Record<string, unknown> = structuredClone(defaults);
+    return { ...base, ...args };
+  }
 
   function negotiateProtocolVersion(requested: unknown): string {
     if (typeof requested === 'string' && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)) {
@@ -311,15 +328,16 @@ export function createMcpWorker(harbor: typeof HarborModule) {
       if (clientErr) {
         return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
       }
+      const stateArgs = withSiteDefaults(rawArgs);
       let payload: unknown;
       let isError = false;
       if (name === 'audit_harbor') {
-        payload = evaluateHarbor(rawArgs);
+        payload = evaluateHarbor(stateArgs);
       } else if (name === 'get_voyage_status') {
-        const ev = evaluateHarbor(rawArgs);
+        const ev = evaluateHarbor(stateArgs);
         payload = { voyagePct: ev.voyagePct, nodes: VOYAGE_NODES, completedNodes: ev.state.completedNodes, expressMode: ev.state.expressMode };
       } else if (name === 'suggest_next_node') {
-        const ev = evaluateHarbor(rawArgs);
+        const ev = evaluateHarbor(stateArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
         payload = {
           recommendation: buildRecommendation(ev),
@@ -329,10 +347,10 @@ export function createMcpWorker(harbor: typeof HarborModule) {
           tier: ev.tier,
         };
       } else if (name === 'list_adventures') {
-        const ev = evaluateHarbor(rawArgs);
+        const ev = evaluateHarbor(stateArgs);
         payload = { completedAdventures: ev.completedAdventures, totalAdventures: ev.totalAdventures, adventureXp: ev.adventureXp, adventures: ev.adventures };
       } else if (name === 'export_blueprint') {
-        payload = { snapshot: exportHarborSnapshot(rawArgs), mcp: evaluateHarbor(rawArgs).mcp };
+        payload = { snapshot: exportHarborSnapshot(stateArgs), mcp: evaluateHarbor(stateArgs).mcp };
       } else if (name === 'get_preview_url') {
         try {
           payload = buildWorkersPreviewUrl(rawArgs);
@@ -343,7 +361,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
       } else if (name === 'ingest_boss_telemetry') {
         try {
           const ingested = ingestBossTelemetryPayload(rawArgs);
-          const baseState = isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {};
+          const baseState = withSiteDefaults(isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {});
           const ev = evaluateHarbor({ ...baseState, telemetry: ingested.normalized });
           payload = { source: ingested.source, warnings: ingested.warnings, telemetry: ingested.normalized, evaluation: ev };
         } catch (err) {
@@ -406,7 +424,7 @@ export function createMcpWorker(harbor: typeof HarborModule) {
         if (!isPlainObject(body)) {
           return jsonResponse({ error: 'JSON body must be an object' }, 400);
         }
-        return jsonResponse(evaluateHarbor(body));
+        return jsonResponse(evaluateHarbor(withSiteDefaults(body)));
       }
       if (url.pathname === '/api/mcp' && request.method === 'GET') {
         return jsonResponse({

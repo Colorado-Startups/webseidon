@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "character": "Webseidon",
+  "generatedAt": "snapshot-local",
+  "siteClass": "startup",
+  "siteName": "my-webseidon-site",
+  "workersUrl": "https://example.org",
+  "githubMode": "personal",
+  "githubOwner": "",
+  "cloudflareMode": "personal",
+  "expressMode": false,
+  "voyagePct": 0,
+  "completedNodes": [],
+  "clearedBosses": [],
+  "completedAdventureSteps": [],
+  "telemetry": {},
+  "hullShields": 0,
+  "tier": "tidepool",
+  "xp": 0,
+  "adventureXp": 0,
+  "weeklyStreak": 1,
+  "graceWeeksUsed": 0
+}

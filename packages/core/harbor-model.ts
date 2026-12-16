@@ -256,7 +256,7 @@ export function normalizeState(raw: unknown = {}): NormalizedHarborState {
   const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
   const advStepIds = validAdventureStepIds();
 
-  const nodes = uniqueValid(['node-ai', ...(Array.isArray(src.completedNodes) ? src.completedNodes : [])], nodeIds, V1_NODE_MAP);
+  const nodes = uniqueValid(Array.isArray(src.completedNodes) ? src.completedNodes : DEFAULT_HARBOR_STATE.completedNodes, nodeIds, V1_NODE_MAP);
   const bosses = uniqueValid(src.clearedBosses, bossIds);
   const adventureSteps = uniqueValid(src.completedAdventureSteps, advStepIds);
 

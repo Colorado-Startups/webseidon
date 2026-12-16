@@ -837,7 +837,7 @@ function normalizeState(raw = {}) {
   const nodeIds = new Set(VOYAGE_NODES.map((n) => n.id));
   const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
   const advStepIds = validAdventureStepIds();
-  const nodes = uniqueValid(["node-ai", ...Array.isArray(src.completedNodes) ? src.completedNodes : []], nodeIds, V1_NODE_MAP);
+  const nodes = uniqueValid(Array.isArray(src.completedNodes) ? src.completedNodes : DEFAULT_HARBOR_STATE.completedNodes, nodeIds, V1_NODE_MAP);
   const bosses = uniqueValid(src.clearedBosses, bossIds);
   const adventureSteps = uniqueValid(src.completedAdventureSteps, advStepIds);
   const rawSiteName = typeof src.siteName === "string" && src.siteName.trim() ? src.siteName : DEFAULT_HARBOR_STATE.siteName;
@@ -1179,7 +1179,7 @@ function scaffoldStarter(targetDir, siteName, origin) {
   const files = /* @__PURE__ */ new Map();
   const collect = (dir, prefix = "") => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (["node_modules", "dist", ".astro", ".git", ".wrangler"].includes(entry.name)) continue;
+      if (["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon"].includes(entry.name)) continue;
       const relative = join(prefix, entry.name);
       if (entry.isDirectory()) collect(join(dir, entry.name), relative);
       else if (entry.isFile()) files.set(relative, readFileSync(join(dir, entry.name)));
@@ -1231,7 +1231,7 @@ ${formatHelp()}` };
       const workersUrl = sub === "create" ? requireSiteOrigin(parsed.flags.get("--url")) : sanitizeWorkersUrl(parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev", siteName);
       if (sub === "create") scaffoldStarter(targetDir, siteName, workersUrl);
       const siteClass = parsed.flags.get("--class") ?? "startup";
-      const state = normalizeState({ siteName, workersUrl, siteClass });
+      const state = normalizeState({ siteName, workersUrl, siteClass, ...sub === "create" ? { completedNodes: [] } : {} });
       const snapshot = exportHarborSnapshot(state);
       const outDir = join(targetDir, ".webseidon");
       const outFile = join(outDir, "harbor.json");

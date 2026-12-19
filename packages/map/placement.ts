@@ -137,7 +137,7 @@ const DEFAULT_SURROUNDING_RADIUS_KM: Readonly<Record<string, number>> = {
   "fusion-canyon": 40,
   "space-peak": 55,
   "therma-caldera": 95,
-  "helios-mesa": 71,
+  "helios-mesa": 95,
 };
 
 function maxKmFor(regionId: string, options?: ClassifyOptions): number {

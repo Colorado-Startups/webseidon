@@ -68,7 +68,8 @@ export const REGION_ACCENT: Record<string, string> = {
   "space-peak": "#384C8F",
   "genome-basin": "#9A4901",
   "aero-plateau": "#7A3B8E",
-  "therma-mesa": "#B45309",
+  "therma-caldera": "#03791F",
+  "helios-mesa": "#0568A4",
 };
 
 function emptyCounts(): CityDatasetCounts {

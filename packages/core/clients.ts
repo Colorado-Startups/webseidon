@@ -24,9 +24,6 @@ export interface DesktopClient {
 
 export { PRC_BLOCKED_DOMAINS };
 
-export const PRC_DATA_SOVEREIGNTY_POLICY =
-  `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
-
 interface ClientDescriptor {
   readonly client: DesktopClient;
   readonly kind: SnippetKind;

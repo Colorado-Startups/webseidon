@@ -9,13 +9,13 @@
 
 ![Webseidon Autonomous Crafting Loop](docs/webseidon-workflow.svg)
 
-Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7 static starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, and **Citadel of the Tides** 3D Harbor game. Planned companion store app (`$99.99` one-time US base target in Mac App Store & Microsoft Store): [Webseidon App](https://coloradostartups.org/webseidon-app/).
+Open-source website builder and AI harbor warden for **Colorado Startups**: connect the AI apps you already use (like Hermes, OpenCode, and Devin) to build and ship static sites on Cloudflare Free Edge. Planned companion store app: [Webseidon App](https://coloradostartups.org/webseidon-app/).
 
 ## End-to-End Architecture
 
 ```mermaid
 flowchart LR
-  AI["1. Connect AI (13+ Clients · 20% Endowed)"] --> GH["2. GitHub Repo (Device Flow)"]
+  AI["1. Connect Your AI (Optional)"] --> GH["2. GitHub Repo (Device Flow)"]
   GH --> CF["3. Cloudflare Free Edge ($0 PKCE)"]
   CF --> MCP["4. Live /mcp & 8 Adventures"]
   MCP --> BOSS["5. Defeat 5 Boss Audits (Shields 1..5)"]
@@ -67,7 +67,6 @@ node tools/install.ts --dry-run
 # Sync generated bundles and run unit, Harbor, starter MCP, and security gates
 npm run sync:core && npm run build:studio && npm run build:bin
 npm test
-node tools/check_dashes.ts
 node tools/check_plugin.ts --self-test && node tools/check_plugin.ts
 npm run test:engine
 ```

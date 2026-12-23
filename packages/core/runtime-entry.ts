@@ -5,7 +5,6 @@ export {
   isBlockedPrcDomain,
   lookupClientId,
   PRC_BLOCKED_DOMAINS,
-  PRC_DATA_SOVEREIGNTY_POLICY,
   resolveClientId,
   sanitizeSiteSlug,
   sanitizeWorkersUrl,

@@ -306,7 +306,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   assert.match(await llmsFull.text(), /ingest_boss_telemetry/);
 });
 
-test('server.json and directory packager cover all 13+ AI surfaces with valid annotations', () => {
+test('server.json and directory packager cover configured AI apps with valid annotations', () => {
   const server = JSON.parse(readFileSync(join(ROOT, 'server.json'), 'utf8'));
   assert.equal(server.name, 'io.github.Colorado-Startups/webseidon');
   assert.equal(server.websiteUrl, 'https://webseidon-game.coloradostartups.workers.dev');

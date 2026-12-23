@@ -30,11 +30,11 @@ flowchart LR
 
 Edit TypeScript sources first, then regenerate runtime targets.
 
-## 13-Surface AI Distribution & Policies
+## Connected AI Apps & Privacy
 
 | Rule | Policy |
 |---|---|
 | Language Stack | Node 26 strict TypeScript (`tsc --noEmit`), Astro 7/CSS/HTML, and thin Linux Rust OS sandbox (`apps/desktop-linux`) |
-| AI Desktop Coverage | `13+` surfaces generated from `packages/core/clients.ts` + `server.json` (`io.github.Colorado-Startups/webseidon`) |
-| AI Sovereignty | ChatGPT/Codex and Grok Build supported; PRC-hosted models remain excluded (`tests/repo-gates.test.ts`) |
+| AI Connections | Configs generated from `packages/core/clients.ts` + `server.json` (`io.github.Colorado-Startups/webseidon`); lead with open-weight models on Cloudflare and built-in docs, then AI apps like Hermes, OpenCode, and Devin |
+| Privacy | No one but you sees your data. Backend URL validation lives in `isBlockedPrcDomain()` (`tests/repo-gates.test.ts`). |
 | OSS vs Store Split | Free Linux (`.AppImage` / `.deb`) + CLI live here; planned Mac/Microsoft Store wrapper lives in `webseidon-app`, with `$99.99` one-time US base target and portal tiers unverified |

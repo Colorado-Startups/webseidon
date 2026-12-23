@@ -379,7 +379,6 @@ function getClient(idOrAlias) {
 }
 
 // packages/core/clients.ts
-var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;

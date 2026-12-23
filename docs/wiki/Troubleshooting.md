@@ -2,7 +2,7 @@
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Dash check failed` | Em dash (`\u2014`) or spaced en dash (` \u2013 `) added to docs or code | Replace with commas, colons, or parens and run `node tools/check_dashes.ts && node tools/voice_lint.ts` |
+| `HTML ship-blocker failed` | Unfilled placeholder (`[TBD]`, `TODO`, `NaN`), leaked local path, or missing `<title>`/meta/image `alt` | Fill in the missing value or remove the local path before shipping |
 | `Generated files out of sync` | `packages/core` or `game/client` edited without rebuilding targets | Run `npm run sync:core && npm run build:studio && npm run build:bin` |
 | `Engine starter test failed` | Outdated Bastion cache or un-pinned `process/config.json` | Run `node tests/engine.ts` and confirm `templates/quality/config.json` pins `Colorado-Startups/webseidon` |
 | Static assets return CSP error | Inline `<script>` or external origin added | Move script to static ES module and keep `script-src 'self'` |

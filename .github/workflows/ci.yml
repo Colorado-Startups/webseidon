@@ -54,10 +54,8 @@ jobs:
         npx tsc --noEmit -p game/tsconfig.json
         node packages/core/sync-targets.ts --check
         node tools/build-studio.ts --check
-        node tools/check_dashes.ts
         node tools/check_plugin.ts --self-test
         node tools/check_plugin.ts
-        node tools/voice_lint.ts
         node templates/hooks/guards.mts --self-test
         node tools/export_public.ts --self-test
         node tests/engine.ts

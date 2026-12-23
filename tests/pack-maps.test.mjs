@@ -37,7 +37,6 @@ test('every map schema, rule_ref, and zero stale pack-origin reference passes', 
   for (const id of MAPS) {
     const raw = read(`maps/${id}.json`);
     assert.doesNotMatch(raw, OLD_ORIGIN);
-    assert.ok(raw.length > 0);
     const map = JSON.parse(raw);
     assert.equal(map.id, id);
     assert.ok(map.name && map.why && map.ideal);
@@ -61,7 +60,6 @@ test('every map schema, rule_ref, and zero stale pack-origin reference passes', 
 test('maps/README.md matches every map table and step row in order', () => {
   const text = read('maps/README.md');
   assert.doesNotMatch(text, OLD_ORIGIN);
-  assert.ok(text.length > 0);
   assert.ok(text.includes('Pin `Colorado-Startups/webseidon@<sha>` in `quality/config.json`'));
 
   const summary = tableRows(text, '| Map |');

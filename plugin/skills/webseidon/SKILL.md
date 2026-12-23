@@ -1,8 +1,8 @@
 ---
 name: webseidon
-description: "Unified website-building skill: connect your own open-weight model on Cloudflare or your AI app, set up GitHub and Cloudflare $0 Free Edge, and clear Structure, Theme, Brand, SEO, and AEO Adventures."
+description: "Unified website-building skill: connect your AI app, set up GitHub and Cloudflare $0 Free Edge, and clear Structure, Theme, Brand, SEO, and AEO Adventures."
 license: Apache-2.0
-compatibility: Works with open-weight models on Cloudflare Workers AI plus AI apps you already use (such as Hermes, OpenCode, Devin, Claude, Zed, Goose, Copilot, Gemini, and Antigravity).
+compatibility: Works with AI apps you already use (such as Hermes, OpenCode, Devin, Claude, Zed, Goose, Copilot, Gemini, and Antigravity).
 ---
 
 # Webseidon Unified Website Skill

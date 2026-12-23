@@ -9,13 +9,13 @@
 
 ![Webseidon Autonomous Crafting Loop](docs/webseidon-workflow.svg)
 
-Open-source website builder and AI harbor warden for **Colorado Startups**: spin up your own open-weight model on Cloudflare paired with built-in docs, or connect the AI apps you already use (like Hermes, OpenCode, and Devin). Planned companion store app: [Webseidon App](https://coloradostartups.org/webseidon-app/).
+Open-source website builder and AI harbor warden for **Colorado Startups**: connect the AI apps you already use (like Hermes, OpenCode, and Devin) to build and ship static sites on Cloudflare Free Edge. Planned companion store app: [Webseidon App](https://coloradostartups.org/webseidon-app/).
 
 ## End-to-End Architecture
 
 ```mermaid
 flowchart LR
-  AI["1. Connect Your AI (Open State)"] --> GH["2. GitHub Repo (Device Flow)"]
+  AI["1. Connect Your AI (Optional)"] --> GH["2. GitHub Repo (Device Flow)"]
   GH --> CF["3. Cloudflare Free Edge ($0 PKCE)"]
   CF --> MCP["4. Live /mcp & 8 Adventures"]
   MCP --> BOSS["5. Defeat 5 Boss Audits (Shields 1..5)"]

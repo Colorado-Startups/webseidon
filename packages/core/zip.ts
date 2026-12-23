@@ -85,7 +85,7 @@ function mcpMergeGuide(endpoint: string): string {
     '',
     `Remote endpoint: ${endpoint}`,
     '',
-    'No one but you sees your data.',
+    'Requests go only to your connected AI app and Worker; blocked domains use isBlockedPrcDomain().',
     '',
     'Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:',
     '',

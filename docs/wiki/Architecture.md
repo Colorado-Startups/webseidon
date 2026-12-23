@@ -35,6 +35,6 @@ Edit TypeScript sources first, then regenerate runtime targets.
 | Rule | Policy |
 |---|---|
 | Language Stack | Node 26 strict TypeScript (`tsc --noEmit`), Astro 7/CSS/HTML, and thin Linux Rust OS sandbox (`apps/desktop-linux`) |
-| AI Connections | Configs generated from `packages/core/clients.ts` + `server.json` (`io.github.Colorado-Startups/webseidon`); lead with open-weight models on Cloudflare and built-in docs, then AI apps like Hermes, OpenCode, and Devin |
+| AI Connections | Configs generated from `packages/core/clients.ts` + `server.json` (`io.github.Colorado-Startups/webseidon`); supports AI apps like Hermes, OpenCode, and Devin |
 | Privacy | Requests go only to your connected AI app and Worker; blocked domains use `isBlockedPrcDomain()` (`tests/repo-gates.test.ts`). |
 | OSS vs Store Split | Free Linux (`.AppImage` / `.deb`) + CLI live here; planned Mac/Microsoft Store wrapper lives in `webseidon-app`, with `$99.99` one-time US base target and portal tiers unverified |

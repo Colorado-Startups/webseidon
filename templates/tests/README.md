@@ -20,7 +20,7 @@ flowchart LR
 | `budget.spec.ts` | Layout shift of 0.1 or less, and start-up JavaScript under the budget, gzip | 2 |
 | `origin.spec.ts` | Every request goes to the page's own origin, or a host `site.ts` allows | 3 |
 | `motion.spec.ts` | One Pause motion button stills every animation, video and animation frame; the choice survives a reload; reduced motion starts still | 4 |
-| `words.spec.ts` | No placeholder, local path, missing title/meta description, or missing image alt text in built HTML | 4 |
+| `words.spec.ts` | No placeholder, local path, missing title/meta description, or missing image alt text in built HTML | 5 |
 
 | Value in `site.ts` | Default | Set it to |
 | --- | --- | --- |

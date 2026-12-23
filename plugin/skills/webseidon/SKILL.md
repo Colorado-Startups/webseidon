@@ -7,7 +7,7 @@ compatibility: Works with AI apps you already use (such as Hermes, OpenCode, Dev
 
 # Webseidon Unified Website Skill
 
-Use this skill to pair your own open-weight model on Cloudflare or your favorite AI app with a Webseidon website (`io.github.Colorado-Startups/webseidon`).
+Use this skill to pair your favorite AI app with a Webseidon website (`io.github.Colorado-Startups/webseidon`).
 
 ## AI-First Workflow
 

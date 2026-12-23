@@ -1,7 +1,7 @@
 /**
  * Zero-dependency stored PKZIP archive builder and multi-surface MCP setup ZIP generator.
  */
-import { DESKTOP_CLIENTS, PRC_DATA_SOVEREIGNTY_POLICY, buildM365PluginManifest, buildMcpSnippet } from './clients.ts';
+import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet } from './clients.ts';
 import { exportHarborSnapshot, normalizeState } from './harbor-model.ts';
 
 const CRC_TABLE = (() => {
@@ -81,11 +81,11 @@ export function createStoredZip(files: Record<string, Uint8Array | string>): Uin
 function mcpMergeGuide(endpoint: string): string {
   const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\``);
   return [
-    `# Desktop AI MCP Setup (${DESKTOP_CLIENTS.length} Surfaces)`,
+    `# AI App Setup Guide`,
     '',
-    `Remote Streamable HTTP endpoint: ${endpoint}`,
+    `Remote endpoint: ${endpoint}`,
     '',
-    `Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
+    'No one but you sees your data.',
     '',
     'Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:',
     '',

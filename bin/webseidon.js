@@ -343,7 +343,6 @@ function getClient(idOrAlias) {
 }
 
 // packages/core/clients.ts
-var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
@@ -1067,11 +1066,11 @@ function createStoredZip(files) {
 function mcpMergeGuide(endpoint) {
   const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\``);
   return [
-    `# Desktop AI MCP Setup (${DESKTOP_CLIENTS.length} Surfaces)`,
+    `# AI App Setup Guide`,
     "",
-    `Remote Streamable HTTP endpoint: ${endpoint}`,
+    `Remote endpoint: ${endpoint}`,
     "",
-    `Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
+    "No one but you sees your data.",
     "",
     "Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:",
     "",

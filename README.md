@@ -9,7 +9,9 @@
 
 ![Webseidon Autonomous Crafting Loop](docs/webseidon-workflow.svg)
 
-Open-source website builder and AI harbor warden for **Colorado Startups**: connect the AI apps you already use (like Hermes, OpenCode, and Devin) to build and ship static sites on Cloudflare Free Edge. Planned companion store app: [Webseidon App](https://coloradostartups.org/webseidon-app/).
+Open-source AI-powered **Hero Agent** (website-building harbor warden) for **Colorado Startups**: connect the AI apps you already use (like Hermes, OpenCode, and Devin) to build and ship static sites on Cloudflare Free Edge. Planned companion store app: [Webseidon App](https://coloradostartups.org/webseidon-app/).
+
+> Webseidon is an open-source Hero Agent from Colorado Startups. It runs in your own AI tool and can make mistakes, so inspect its previews and review Cloudflare or DNS changes before shipping ([`Colorado-Startups/brand@v5.10.0`](https://github.com/Colorado-Startups/brand/releases/tag/v5.10.0), Decision 147).
 
 ## End-to-End Architecture
 

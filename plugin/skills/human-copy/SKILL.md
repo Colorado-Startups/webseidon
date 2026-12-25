@@ -14,7 +14,7 @@ This guide is reference guidance, not a blocking lint gate.
 1. **Benefits first.** Open with what the page or product does for the reader right now.
 2. **Plain English.** Cut internal architecture jargon, compliance slogans, and robotic disclaimers from hero copy.
 3. **Simple privacy.** Say what matters plainly (for example, "No one but you sees your data.") and link to `/privacy/`.
-4. **Honest AI disclosure.** When an AI agent appears on a page, clearly say it is an AI agent.
+4. **Honest AI disclosure.** When a Hero Agent appears on a page, clearly say it is a Hero Agent powered by AI.
 5. **Visual first.** Pair concise copy with real diagrams, tables, previews, or screenshots.
 
 ## Automated checks (real ship-blockers only)

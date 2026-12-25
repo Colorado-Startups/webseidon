@@ -9,6 +9,8 @@ compatibility: Works with AI apps you already use (such as Hermes, OpenCode, Dev
 
 Use this skill to pair your favorite AI app with a Webseidon website (`io.github.Colorado-Startups/webseidon`).
 
+Webseidon is an open-source Hero Agent from Colorado Startups. It runs in your own AI tool and can make mistakes, so inspect its previews and review Cloudflare or DNS changes before shipping ([`Colorado-Startups/brand@v5.10.0`](https://github.com/Colorado-Startups/brand/releases/tag/v5.10.0), Decision 147).
+
 ## AI-First Workflow
 
 ```mermaid

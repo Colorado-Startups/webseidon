@@ -1,6 +1,8 @@
 # Brand & AI Provenance
 
-All official Webseidon assets originate from the 2026-12-10 owner IP transfer recorded in [NOTICE](https://github.com/Colorado-Startups/webseidon/blob/main/NOTICE) and conform to `Colorado-Startups/brand`:
+All official Webseidon assets originate from the 2026-12-10 owner IP transfer recorded in [NOTICE](https://github.com/Colorado-Startups/webseidon/blob/main/NOTICE) and conform to [`Colorado-Startups/brand@v5.10.0`](https://github.com/Colorado-Startups/brand/releases/tag/v5.10.0) (Decision 147, Hero Agents):
+
+> Webseidon is an open-source Hero Agent from Colorado Startups. It runs in your own AI tool and can make mistakes, so inspect its previews and review Cloudflare or DNS changes before shipping.
 
 | Check | Requirement | Tool / Record |
 |---|---|---|

@@ -792,7 +792,7 @@ function buildLlmsTxt(harbor, origin, full) {
   const lines = [
     "# Webseidon",
     "",
-    "> Open-source website-building AI harbor warden by Colorado Startups. Pairs 13+ desktop AI apps over Streamable HTTP `/mcp` on `$0` Cloudflare Workers + Static Assets.",
+    "> Open-source AI-powered Hero Agent (website-building harbor warden) by Colorado Startups. Runs in your own AI tool and can make mistakes, so inspect previews and review Cloudflare or DNS changes before shipping. Pairs 13+ desktop AI apps over Streamable HTTP `/mcp` on `$0` Cloudflare Workers + Static Assets.",
     "",
     "## Key Endpoints",
     `- Remote Streamable HTTP MCP: ${mcpUrl}`,

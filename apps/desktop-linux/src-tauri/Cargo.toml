@@ -1,7 +1,7 @@
 [package]
 name = "webseidon-desktop"
 version = "1.0.0"
-description = "Webseidon Free OSS Desktop App: launch Cloudflare websites paired with desktop AI tools via /mcp, only after you approve."
+description = "Webseidon Free OSS Desktop App (open-source AI-powered Hero Agent): launch Cloudflare websites paired with desktop AI tools via /mcp, only after you approve."
 authors = ["Colorado Startups"]
 license = "Apache-2.0"
 edition = "2024"

@@ -29,7 +29,7 @@
     "publisher": "Colorado Startups",
     "copyright": "Copyright 2026 Colorado Startups, LTD. (Apache-2.0)",
     "category": "DeveloperTool",
-    "shortDescription": "Open-source website-building AI harbor warden for Cloudflare Free Workers and Remote /mcp.",
+    "shortDescription": "Open-source AI-powered Hero Agent (website-building harbor warden) for Cloudflare Free Workers and Remote /mcp.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

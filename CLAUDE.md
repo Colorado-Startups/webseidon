@@ -8,7 +8,7 @@
 | Worktree dependencies | Run `npm ci --ignore-scripts` inside each worktree before generation; parent dependencies can produce path-dependent bundles |
 | Starter lock | Keep `starter/package-lock.json` canonical and packed; change only generated root names, not dependency resolution. Use the packed-consumer proof command in `AGENTS.md` |
 
-- **Character**: Webseidon (`web-SY-dun`), Colorado Startups' website-building AI harbor warden (`Colorado-Startups/webseidon`), with companion store app in private `Colorado-Startups/webseidon-app`.
+- **Character**: Webseidon (`web-SY-dun`), Colorado Startups' open-source AI-powered Hero Agent (website-building harbor warden; Brand Decision 147, [`Colorado-Startups/brand@v5.10.0`](https://github.com/Colorado-Startups/brand/releases/tag/v5.10.0), `Colorado-Startups/webseidon`), with companion store app in private `Colorado-Startups/webseidon-app`.
 - **Verification**:
   - `npm test`
   - `node tools/check_plugin.ts --self-test && node tools/check_plugin.ts`

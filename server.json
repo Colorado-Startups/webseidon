@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Colorado-Startups/webseidon",
   "title": "Webseidon Harbor MCP",
-  "description": "Audit website structure, theme, brand, SEO, AEO, and Cloudflare Free Edge via Remote /mcp.",
+  "description": "Webseidon (AI-powered Hero Agent): audit site structure, theme, SEO, AEO, and Cloudflare via /mcp.",
   "websiteUrl": "https://webseidon-game.coloradostartups.workers.dev",
   "repository": {
     "url": "https://github.com/Colorado-Startups/webseidon",

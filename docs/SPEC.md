@@ -8,7 +8,7 @@ Webseidon (`Colorado-Startups/webseidon`) ships an Apache-2.0 Astro starter, Rem
 | Inputs | Built site pages, `starter/`, `templates/*/config.json`, `templates/hooks/guards.json`, `maps/*.json`, `tools/export_rules.json` |
 | Outputs | Installable plugin `webseidon@webseidon`, CLI `tools/install.ts`, Astro + `/mcp` Worker starter, `pack.json` + 4 Process maps |
 | Interfaces | Twelve skills (`plugin/skills/`), 23 eval specs (`plugin/evals/`), 4 Playwright specs, `guards.mts`, and `tools/*.ts` |
-| Verification | Run `npm test`, `node tools/check_dashes.ts`, `node tools/check_plugin.ts`, `node tools/voice_lint.ts`, `node templates/hooks/guards.mts --self-test`, `node tools/export_public.ts --self-test`, and `node tests/engine.ts` |
+| Verification | Run `npm test`, `node tools/check_plugin.ts`, `node templates/hooks/guards.mts --self-test`, `node tools/export_public.ts --self-test`, and `node tests/engine.ts` |
 | Fixture CI | Standard CI verifies `templates/tests/*.spec.ts` pass against `tests/fixture/good` and fail against `tests/fixture/bad` via `check-bad.mjs` |
 | Companion Desktop App | Private `Colorado-Startups/webseidon-app` packages the Tauri 2 Mac App Store & Microsoft Store launcher (one-time US base target `$99.99`; portal tiers require verification) (`coloradostartups.org/webseidon-app/`) |
 
@@ -32,7 +32,7 @@ flowchart LR
 | `starter/` | Astro 7 + Cloudflare Free Static Assets + scoped `run_worker_first` `/mcp` Worker |
 | `templates/tests/*.spec.ts` | Start-up budget, same-origin requests, pausable motion, and word lint checks |
 | `templates/hooks/guards.mts` | Hook rule evaluator and self-test harness |
-| `tools/` | Cross-platform setup CLI (`tools/install.ts`), manifest/frontmatter check, voice lint wrapper, dash gate, and public exporter |
+| `tools/` | Cross-platform setup CLI (`tools/install.ts`), manifest/frontmatter check, and public exporter |
 | `game/` | Interactive in-repo 3D Harbor game and `/mcp` Worker (`game/README.md`) |
 | `.github/workflows/` | Short checks, standard fixture Playwright tests, GitHub Pages Q/S/C telemetry, and keyless Wrangler dry-run |
 

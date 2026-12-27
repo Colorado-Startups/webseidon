@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
-import { DESKTOP_CLIENTS, PRC_DATA_SOVEREIGNTY_POLICY } from '../packages/core/index.ts';
+import { DESKTOP_CLIENTS, isBlockedPrcDomain } from '../packages/core/index.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -26,7 +26,7 @@ function walk(dir: string): string[] {
   return out;
 }
 
-test('zero stale SoulCraft-Org/lighthouse install links, zero SFTP, zero em dashes', () => {
+test('zero stale SoulCraft-Org/lighthouse install links and zero SFTP', () => {
   for (const d of WALK_DIRS) {
     for (const file of walk(join(ROOT, d))) {
       if (
@@ -40,8 +40,6 @@ test('zero stale SoulCraft-Org/lighthouse install links, zero SFTP, zero em dash
       assert.doesNotMatch(txt, /SoulCraft-Org\/lighthouse/, `Stale repo ref in ${file}`);
       assert.doesNotMatch(txt, /lighthouse@lighthouse/, `Stale plugin ref in ${file}`);
       assert.doesNotMatch(txt, /\bSFTP\b/, `Forbidden SFTP mention in ${file}`);
-      assert.doesNotMatch(txt, /\u2014/, `Em dash in ${file}`);
-      assert.doesNotMatch(txt, / \u2013 /, `Spaced en dash in ${file}`);
     }
   }
 });
@@ -109,9 +107,9 @@ test('wiki preflight refuses unmatched pages and symlinks without discarding liv
   }
 });
 
-test('desktop AI client list enforces 13+ All-AI coverage with PRC-hosted data-sovereignty guardrail', () => {
-  assert.ok(DESKTOP_CLIENTS.length >= 13);
-  assert.match(PRC_DATA_SOVEREIGNTY_POLICY, /PRC-hosted/);
+test('desktop AI client list provides connected clients and blocks disallowed backend domains', () => {
+  assert.ok(DESKTOP_CLIENTS.length >= 1);
+  assert.equal(isBlockedPrcDomain('api.deepseek.com'), true);
   const prcBanned = /\b(deepseek|qwen|ernie|kimi|moonshot|zhipu|minimax|doubao|baichuan|01\.ai)\b/i;
   for (const c of DESKTOP_CLIENTS) {
     assert.doesNotMatch(c.label, prcBanned);

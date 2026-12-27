@@ -1,5 +1,7 @@
 # Webseidon Wiki
 
+> Webseidon is an open-source Hero Agent from Colorado Startups. It runs in your own AI tool and can make mistakes, so inspect its previews and review Cloudflare or DNS changes before shipping ([`Colorado-Startups/brand@v5.10.0`](https://github.com/Colorado-Startups/brand/releases/tag/v5.10.0), Decision 147).
+
 ![Webseidon banner](https://raw.githubusercontent.com/Colorado-Startups/webseidon/main/docs/webseidon-banner.png)
 
 | Surface | Verified baseline | Remaining v1 acceptance |
@@ -40,7 +42,7 @@ flowchart LR
 | Contract | Rule |
 |---|---|
 | Public release | Free Linux AppImage/deb plus open-source engine, CLI and starter; see [releases](https://github.com/Colorado-Startups/webseidon/releases) |
-| Pairing | Generated configurations for 13+ surfaces are not proof that every client/version is tested; require an actual tool call |
+| Pairing | Generated AI app configs are not proof that every client/version is tested; require an actual tool call |
 | Provider accounts | Guide account creation and automate permitted configuration after authorization; account holders retain identity, consent and billing decisions |
 | Direct MCP | Required independently of marketplace or directory listing approval |
 | OpenAI directory | Identity/Persona-based submission is declined by owner policy, not completed; direct MCP support remains |

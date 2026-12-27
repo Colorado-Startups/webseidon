@@ -379,7 +379,6 @@ function getClient(idOrAlias) {
 }
 
 // packages/core/clients.ts
-var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
@@ -793,7 +792,7 @@ function buildLlmsTxt(harbor, origin, full) {
   const lines = [
     "# Webseidon",
     "",
-    "> Open-source website-building AI harbor warden by Colorado Startups. Pairs 13+ desktop AI apps over Streamable HTTP `/mcp` on `$0` Cloudflare Workers + Static Assets.",
+    "> Open-source AI-powered Hero Agent (website-building harbor warden) by Colorado Startups. Runs in your own AI tool and can make mistakes, so inspect previews and review Cloudflare or DNS changes before shipping. Pairs 13+ desktop AI apps over Streamable HTTP `/mcp` on `$0` Cloudflare Workers + Static Assets.",
     "",
     "## Key Endpoints",
     `- Remote Streamable HTTP MCP: ${mcpUrl}`,

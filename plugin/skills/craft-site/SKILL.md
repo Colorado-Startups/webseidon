@@ -20,7 +20,7 @@ flowchart LR
 | 2 | Start-up budget | Initial gzip JS stays under `15 KB` (goal) and `CLS <= 0.1` |
 | 3 | Same origin | Network requests hit own origin only (`ALLOWED_HOSTS` exceptions named) |
 | 4 | Pausable motion | One `"Pause motion"` button with `aria-pressed` stills all animation |
-| 5 | Words lint | Built HTML passes banned-word, dash, placeholder, and sentence rules |
+| 5 | HTML quality | Built HTML has zero unfilled placeholders, local paths, missing titles/meta, or missing content `alt` text |
 | 6 | Stage before ship | Changed routes reviewed privately before pull-request merge |
 
 ## Implementation details
@@ -37,7 +37,7 @@ flowchart LR
 | Strict script CSP | Hash built inline `<script>` tags cleanly at build time (`csp-hashes.mjs`) instead of `'unsafe-inline'` |
 | Motion switch | Button toggles `data-motion="paused"` on `<html>`, persists in `try { localStorage }`, respects `prefers-reduced-motion` |
 | Accessible wrappers | Keep a visually hidden `<span class="sr-only">` label whenever search boxes or icon controls combine SVG and text |
-| Copy checks | Configure `WORDS` (`banned`, `block`, `warn <= 30 words`) against rendered HTML and run `human-copy` (`packages/copy/`) |
+| HTML checks | Configure `templates/tests/words.spec.ts` to block unfilled placeholders, leaked local paths, and missing `<title>`/meta/image `alt` text; use `human-copy` as non-blocking guidance |
 | Staging & ship | Build once, share private per-page previews, stage commits by path, merge green PRs, verify live URLs |
 | CI & credit failover | Wire [Bastion](https://github.com/SoulCraft-Org/bastion) `ci-overflow.yml` in `ci.yml` and `pages.yml` with `CI_OVERFLOW_RUNNER` and `vars.CI_FREE_POOL` under `$0` caps |
 
@@ -46,5 +46,5 @@ flowchart LR
 | Check | Done |
 | --- | --- |
 | Role and move recorded per route | [ ] |
-| Budget (`budget.spec.ts`), origin (`origin.spec.ts`), motion (`motion.spec.ts`), copy (`words.spec.ts`) green | [ ] |
+| Budget (`budget.spec.ts`), origin (`origin.spec.ts`), motion (`motion.spec.ts`), HTML quality (`words.spec.ts`) green | [ ] |
 | Owner approved private previews and verified live pages post-merge | [ ] |

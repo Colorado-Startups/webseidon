@@ -2,7 +2,7 @@
 
 | Surface | Current contract |
 |---|---|
-| Website | `starter/` pairs Astro 7 static output with a Streamable HTTP JSON-RPC 2.0 server at the site's HTTPS `/mcp` |
+| Website | `starter/` pairs Astro 7 static output with a remote `/mcp` endpoint on Cloudflare Workers |
 | Registry | Official MCP Registry namespace `io.github.Colorado-Startups/webseidon` |
 | New sites | Published CLI `@colorado-startups/webseidon@1.1.0`: `create` generates the complete starter and requires an explicit HTTPS root origin; see [CLI usage](https://github.com/Colorado-Startups/webseidon/blob/main/README.md) |
 | Existing sites | `init` retains its Harbor-state initialization behavior; it does not generate a complete website |
@@ -19,9 +19,9 @@
 | `get_preview_url` | Compute Cloudflare Workers Preview URL and pre-merge visual audit checklist |
 | `ingest_boss_telemetry` | Normalize supplied Lighthouse / PageSpeed and Cloudflare Web Analytics telemetry for Boss Audits |
 
-## Packaging Across 13+ AI Surfaces
+## Packaging Across Connected AI Apps
 
 ```bash
-# Emit all 13 AI client configs + OpenAI plugin ZIP (webseidon-openai-plugin.zip)
+# Emit AI client configs + OpenAI plugin ZIP (webseidon-openai-plugin.zip)
 node tools/package-directories.ts --openai-zip
 ```

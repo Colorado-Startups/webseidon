@@ -4,7 +4,7 @@ Last verified: 2026-12-10. Covers [tools/](tools/), [templates/hooks/](templates
 
 ```mermaid
 flowchart LR
-  U["Contributor PR or prompt"] --> G["Hook guards, dash lint, privacy gate"]
+  U["Contributor PR or prompt"] --> G["Hook guards, HTML ship-blockers, privacy gate"]
   G --> C["SHA-pinned CI workflows"]
   C --> P["Public Pages JSON & Static Worker"]
 ```

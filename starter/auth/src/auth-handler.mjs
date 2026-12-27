@@ -110,6 +110,8 @@ var SESSION_TTL_SECONDS = 2592e3;
 var AUTH_TOKEN_TTL_SECONDS = 3600;
 var MAX_AUTH_JSON_BYTES = 16 * 1024;
 var DEFAULT_CONSENT_VERSION = "2026-12-27";
+var RESEND_EMAILS_URL = "https://api.resend.com/emails";
+var RESEND_TIMEOUT_MS = 8e3;
 var TURNSTILE_SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 var DANGEROUS_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
 var COOKIE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -210,11 +212,15 @@ async function readBodyCapped(request, maxBytes = MAX_AUTH_JSON_BYTES) {
   }
   return merged;
 }
-async function readJsonBodyCapped(request, maxBytes = MAX_AUTH_JSON_BYTES) {
+async function readJsonBodyCapped(request, maxBytes = MAX_AUTH_JSON_BYTES, options) {
   const bytes = await readBodyCapped(request, maxBytes);
   if (!bytes) return { ok: false };
   try {
-    const data = JSON.parse(textDecoder.decode(bytes));
+    const rawText = textDecoder.decode(bytes);
+    if (options?.allowEmpty && rawText.trim().length === 0) {
+      return { ok: true, data: {} };
+    }
+    const data = JSON.parse(rawText);
     if (hasDangerousKeys(data)) return { ok: false };
     return { ok: true, data };
   } catch {
@@ -348,6 +354,46 @@ async function verifyTurnstile(token, secret, ip, fetchImpl = fetch) {
     const res = await fetchImpl(TURNSTILE_SITEVERIFY, { method: "POST", body });
     const data = await res.json();
     return data.success === true;
+  } catch {
+    return false;
+  }
+}
+async function sendAuthEmailViaResend(dispatch, config) {
+  const apiKey = config.apiKey.trim();
+  const from = config.from.trim();
+  if (!apiKey || !from) return false;
+  const cleanOrigin = config.siteOrigin.replace(/\/+$/, "");
+  const param = dispatch.purpose === "verify_email" ? "verify" : dispatch.purpose === "magic_login" ? "magic" : "reset";
+  const link = `${cleanOrigin}/account/?${param}=${encodeURIComponent(dispatch.token)}`;
+  const siteLabel = singleLine(config.siteName || "Account").slice(0, 80) || "Account";
+  const subject = dispatch.purpose === "verify_email" ? `Verify your email for ${siteLabel}` : dispatch.purpose === "magic_login" ? `Your one-time sign-in link for ${siteLabel}` : `Reset your password for ${siteLabel}`;
+  const greeting = dispatch.displayName ? `Hi ${singleLine(dispatch.displayName)},` : "Hello,";
+  const actionLine = dispatch.purpose === "verify_email" ? "Confirm your email address to activate your account:" : dispatch.purpose === "magic_login" ? "Use this one-time link to sign in:" : "Use this one-time link to set a new password:";
+  const text = `${greeting}
+
+${actionLine}
+${link}
+
+This link expires at ${dispatch.expiresAt}. If you did not request it, you can ignore this email.
+`;
+  try {
+    const fetchFn = config.fetchImpl ?? fetch;
+    const res = await fetchFn(RESEND_EMAILS_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        from,
+        to: [dispatch.email],
+        subject,
+        text
+      }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS)
+    });
+    return res.ok;
   } catch {
     return false;
   }
@@ -1035,7 +1081,7 @@ async function deleteMemberPreservingSuppression(db, memberId, options) {
   }
   const prefs = await db.prepare("SELECT newsletter_opt_in FROM member_preferences WHERE member_id = ?").bind(memberId).first();
   const wasOptedOut = prefs !== null && prefs.newsletter_opt_in === 0;
-  const shouldSuppress = options?.suppressRequested === true || wasOptedOut;
+  const shouldSuppress = options?.suppressRequested === true ? true : options?.suppressRequested === false ? false : wasOptedOut;
   const nowIso = (options?.now ?? /* @__PURE__ */ new Date()).toISOString();
   if (shouldSuppress) {
     const emailHash = await hashEmailForSuppression(member.email);
@@ -1058,7 +1104,6 @@ async function deleteMemberPreservingSuppression(db, memberId, options) {
 
 // packages/starter-auth/index.ts
 var SESSION_UI_ID_PATTERN = /^[0-9a-f]{16}$/;
-var textDecoder2 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -1083,9 +1128,33 @@ function resolveSecureCookies(request, explicit) {
     return true;
   }
 }
-async function dispatchEmail(onSend, dispatch, ctx) {
-  if (!onSend) return;
-  const task = Promise.resolve().then(() => onSend(dispatch)).catch(() => {
+function hasResendConfig(env) {
+  return typeof env.RESEND_API_KEY === "string" && env.RESEND_API_KEY.trim().length > 0 && typeof env.AUTH_FROM_EMAIL === "string" && env.AUTH_FROM_EMAIL.trim().length > 0;
+}
+async function dispatchEmail(options, env, request, dispatch, ctx) {
+  const send = async () => {
+    if (options.onSendAuthEmail) {
+      await options.onSendAuthEmail(dispatch);
+      return;
+    }
+    if (!hasResendConfig(env)) return;
+    let siteOrigin = options.siteOrigin;
+    if (!siteOrigin) {
+      try {
+        siteOrigin = new URL(request.url).origin;
+      } catch {
+        return;
+      }
+    }
+    await sendAuthEmailViaResend(dispatch, {
+      apiKey: env.RESEND_API_KEY,
+      from: env.AUTH_FROM_EMAIL,
+      siteOrigin,
+      siteName: options.siteName,
+      fetchImpl: options.fetchImpl
+    });
+  };
+  const task = Promise.resolve().then(send).catch(() => {
   });
   if (ctx) {
     ctx.waitUntil(task);
@@ -1129,6 +1198,7 @@ function createAuthHandlers(options = {}) {
     maxAgeSeconds: sessionTtl,
     secure: resolveSecureCookies(request, options.secureCookies)
   });
+  const hasEmailDelivery = (env) => Boolean(options.onSendAuthEmail) || hasResendConfig(env);
   function requireDb(env) {
     if (!env.DB) return jsonResponse({ error: "unavailable" }, 503);
     return env.DB;
@@ -1159,6 +1229,9 @@ function createAuthHandlers(options = {}) {
     const hp = body.data["website_hp"];
     if (typeof hp === "string" && hp.length > 0) {
       return jsonResponse({ ok: true, status: "accepted" }, 200);
+    }
+    if (!hasEmailDelivery(env)) {
+      return jsonResponse({ error: "unavailable" }, 503);
     }
     const siteKey = typeof env.TURNSTILE_SITE_KEY === "string" ? env.TURNSTILE_SITE_KEY.trim() : "";
     const secretKey = typeof env.TURNSTILE_SECRET_KEY === "string" ? env.TURNSTILE_SECRET_KEY.trim() : "";
@@ -1221,7 +1294,9 @@ function createAuthHandlers(options = {}) {
     );
     if (result.created) {
       await dispatchEmail(
-        options.onSendAuthEmail,
+        options,
+        env,
+        request,
         {
           purpose: result.tokenPurpose,
           email: result.email,
@@ -1264,13 +1339,18 @@ function createAuthHandlers(options = {}) {
     }
     const useMagic = mode === "magic" || mode === void 0 && rawPassword === void 0;
     if (useMagic) {
+      if (!hasEmailDelivery(env)) {
+        return jsonResponse({ error: "unavailable" }, 503);
+      }
       const issued = await requestMagicLink(db, email, {
         now: getNow(),
         tokenTtlSeconds: tokenTtl
       });
       if (issued.issued) {
         await dispatchEmail(
-          options.onSendAuthEmail,
+          options,
+          env,
+          request,
           {
             purpose: "magic_login",
             email: issued.email,
@@ -1394,13 +1474,18 @@ function createAuthHandlers(options = {}) {
     if (!rawEmail) return jsonResponse({ error: "invalid" }, 400);
     const email = normalizeEmail(rawEmail);
     if (!isValidEmail(email)) return jsonResponse({ error: "invalid" }, 400);
+    if (!hasEmailDelivery(env)) {
+      return jsonResponse({ error: "unavailable" }, 503);
+    }
     const issued = await requestPasswordReset(db, email, {
       now: getNow(),
       tokenTtlSeconds: tokenTtl
     });
     if (issued.issued) {
       await dispatchEmail(
-        options.onSendAuthEmail,
+        options,
+        env,
+        request,
         {
           purpose: "password_reset",
           email: issued.email,
@@ -1514,9 +1599,14 @@ function createAuthHandlers(options = {}) {
       finalVisibility = updatedPrefs.profile_visibility;
     }
     if (resendVerification && member.email_verified_at === null) {
+      if (!hasEmailDelivery(env)) {
+        return jsonResponse({ error: "unavailable" }, 503);
+      }
       const created = await createAuthToken(db, member.id, "verify_email", tokenTtl, now);
       await dispatchEmail(
-        options.onSendAuthEmail,
+        options,
+        env,
+        request,
         {
           purpose: "verify_email",
           email: member.email,
@@ -1700,28 +1790,14 @@ function createAuthHandlers(options = {}) {
     if (blocked) return blocked;
     const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse({ error: "unauthorized" }, 401);
-    const bytes = await readBodyCapped(request, maxJsonBytes);
-    if (!bytes) return jsonResponse({ error: "invalid" }, 400);
-    let suppressRequested = false;
-    let rawText = "";
-    try {
-      rawText = textDecoder2.decode(bytes).trim();
-    } catch {
+    const body = await readJsonBodyCapped(request, maxJsonBytes, { allowEmpty: true });
+    if (!body.ok || !isPlainObject(body.data)) {
       return jsonResponse({ error: "invalid" }, 400);
     }
-    if (rawText.length > 0) {
-      let parsed;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {
-        return jsonResponse({ error: "invalid" }, 400);
-      }
-      if (!isPlainObject(parsed)) return jsonResponse({ error: "invalid" }, 400);
-      if (parsed["suppress_email"] !== void 0 && typeof parsed["suppress_email"] !== "boolean") {
-        return jsonResponse({ error: "invalid" }, 400);
-      }
-      suppressRequested = parsed["suppress_email"] === true;
+    if (body.data["suppress_email"] !== void 0 && typeof body.data["suppress_email"] !== "boolean") {
+      return jsonResponse({ error: "invalid" }, 400);
     }
+    const suppressRequested = body.data["suppress_email"];
     await deleteMemberPreservingSuppression(db, member.id, {
       suppressRequested,
       reason: "account_deleted",
@@ -1802,8 +1878,15 @@ function createAuthHandlers(options = {}) {
   };
 }
 function createStarterAuthWorker(harbor, site, createMcpWorkerFn, authOptions = {}) {
+  const siteMeta = isPlainObject(site) ? site : {};
+  const defaultOrigin = typeof siteMeta["workersUrl"] === "string" && siteMeta["workersUrl"].startsWith("https://") ? siteMeta["workersUrl"] : void 0;
+  const defaultSiteName = typeof siteMeta["siteName"] === "string" && siteMeta["siteName"].trim().length > 0 ? siteMeta["siteName"].trim() : void 0;
   const mcpWorker = createMcpWorkerFn(harbor, site);
-  const auth = createAuthHandlers(authOptions);
+  const auth = createAuthHandlers({
+    siteOrigin: defaultOrigin,
+    siteName: defaultSiteName,
+    ...authOptions
+  });
   return {
     async fetch(request, env = {}, ctx) {
       const authResponse = await auth.handleRequest(request, env, ctx);
@@ -1873,6 +1956,7 @@ export {
   revokeMemberSession,
   revokeMemberSessionByDerivedId,
   revokeOtherMemberSessions,
+  sendAuthEmailViaResend,
   sha256Hex,
   singleLine,
   toSafeMember,

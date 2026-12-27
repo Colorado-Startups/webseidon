@@ -19,6 +19,7 @@ import {
   PBKDF2_ITERATIONS,
   verifyPassword,
 } from '../packages/starter-auth/index.ts';
+import { sanitizeReturnPath } from '../starter/auth/src/scripts/account-tabs.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const MIGRATION_PATH = join(ROOT, 'starter/auth/migrations/0001_core_auth.sql');
@@ -523,6 +524,17 @@ test('full lifecycle: verify, dual host-only cookies, login, reset, /api/account
     const exportText = await exportRes.text();
     assert.doesNotMatch(exportText, /password_hash|token_hash/);
 
+    // Account delete rejects prototype pollution keys cleanly.
+    const protoDel = await worker.fetch(
+      new Request(`${ORIGIN}/api/account/delete`, {
+        method: 'POST',
+        headers: sameOriginHeaders({ cookie: cookie3 }),
+        body: '{"__proto__":{"polluted":true}}',
+      }),
+      env,
+    );
+    assert.equal(protoDel.status, 400);
+
     // Account delete preserves suppression hash (newsletter_opt_in was false) and cascades child rows.
     const delRes = await worker.fetch(
       new Request(`${ORIGIN}/api/account/delete`, {
@@ -551,4 +563,131 @@ test('full lifecycle: verify, dual host-only cookies, login, reset, /api/account
   } finally {
     sqlite.close();
   }
+});
+
+test('email delivery fails closed with 503 when unconfigured, sends via Resend when configured, and respects explicit suppress_email: false', async () => {
+  const { db, sqlite } = createSqliteD1();
+  let capturedVerifyToken = '';
+  const worker = createStarterAuthWorker(
+    harbor,
+    { siteName: 'demo-site', workersUrl: ORIGIN, completedNodes: [] },
+    createMcpWorker,
+    {
+      fetchImpl: async (url, init) => {
+        assert.equal(String(url), 'https://api.resend.com/emails');
+        const body = JSON.parse(String(init?.body ?? '{}')) as { to: string[]; text: string };
+        assert.deepEqual(body.to, ['bob@example.org']);
+        const match = body.text.match(/\?verify=([^&\s]+)/);
+        assert.ok(match);
+        capturedVerifyToken = decodeURIComponent(match[1]);
+        return new Response(JSON.stringify({ id: 'em_1' }), { status: 200 });
+      },
+    },
+  );
+  const noEmailEnv = { DB: db, PASSWORD_PEPPER: PEPPER };
+  const resendEnv = {
+    DB: db,
+    PASSWORD_PEPPER: PEPPER,
+    RESEND_API_KEY: 're_test_123',
+    AUTH_FROM_EMAIL: 'auth@example.org',
+  };
+
+  try {
+    // Join, magic login, and password reset all return 503 when email transport is missing.
+    assert.equal(
+      (
+        await worker.fetch(
+          new Request(`${ORIGIN}/api/auth/join`, {
+            method: 'POST',
+            headers: sameOriginHeaders(),
+            body: JSON.stringify({ email: 'bob@example.org', consent_terms: true, consent_privacy: true }),
+          }),
+          noEmailEnv,
+        )
+      ).status,
+      503,
+    );
+    assert.equal(
+      (
+        await worker.fetch(
+          new Request(`${ORIGIN}/api/auth/login`, {
+            method: 'POST',
+            headers: sameOriginHeaders(),
+            body: JSON.stringify({ mode: 'magic', email: 'bob@example.org' }),
+          }),
+          noEmailEnv,
+        )
+      ).status,
+      503,
+    );
+    assert.equal(
+      (
+        await worker.fetch(
+          new Request(`${ORIGIN}/api/auth/reset`, {
+            method: 'POST',
+            headers: sameOriginHeaders(),
+            body: JSON.stringify({ email: 'bob@example.org' }),
+          }),
+          noEmailEnv,
+        )
+      ).status,
+      503,
+    );
+
+    // Join via Resend, redeem token from email body, then delete with explicit suppress_email: false.
+    const joinRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({
+          email: 'bob@example.org',
+          password: 'bob-strong-password-123',
+          newsletter_opt_in: false,
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      resendEnv,
+    );
+    assert.equal(joinRes.status, 200);
+    assert.ok(capturedVerifyToken.length >= 16);
+
+    const verifyRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/verify`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({ token: capturedVerifyToken, purpose: 'verify_email' }),
+      }),
+      resendEnv,
+    );
+    assert.equal(verifyRes.status, 200);
+    const cookie = cookiePairHeader(verifyRes);
+
+    const delRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/account/delete`, {
+        method: 'POST',
+        headers: sameOriginHeaders({ cookie }),
+        body: JSON.stringify({ suppress_email: false }),
+      }),
+      resendEnv,
+    );
+    assert.equal(delRes.status, 200);
+    assert.equal((sqlite.prepare('SELECT COUNT(*) AS n FROM community_members').get() as { n: number }).n, 0);
+    assert.equal((sqlite.prepare('SELECT COUNT(*) AS n FROM email_suppressions').get() as { n: number }).n, 0);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('sanitizeReturnPath allows safe same-origin paths and blocks open redirects', () => {
+  assert.equal(sanitizeReturnPath('/account/'), '/account/');
+  assert.equal(sanitizeReturnPath('/account/#privacy'), '/account/#privacy');
+  assert.equal(sanitizeReturnPath('/posts/?page=2#top'), '/posts/?page=2#top');
+  assert.equal(sanitizeReturnPath('//evil.com'), null);
+  assert.equal(sanitizeReturnPath('/\\/evil.com'), null);
+  assert.equal(sanitizeReturnPath('/\\\\evil.com'), null);
+  assert.equal(sanitizeReturnPath('/\t/evil.com'), null);
+  assert.equal(sanitizeReturnPath('https://evil.com/account/'), null);
+  assert.equal(sanitizeReturnPath('/login/'), null);
+  assert.equal(sanitizeReturnPath('/login'), null);
 });

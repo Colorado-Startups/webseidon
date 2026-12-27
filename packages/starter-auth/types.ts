@@ -185,6 +185,8 @@ export type TurnstileVerifier = (
 export interface StarterAuthEnv {
   DB?: D1LikeDatabase | undefined;
   PASSWORD_PEPPER?: string | undefined;
+  RESEND_API_KEY?: string | undefined;
+  AUTH_FROM_EMAIL?: string | undefined;
   AUTH_RATE_LIMIT?: RateLimitBinding | undefined;
   TURNSTILE_SECRET_KEY?: string | undefined;
   TURNSTILE_SITE_KEY?: string | undefined;
@@ -201,6 +203,10 @@ export interface StarterAuthOptions {
   tokenTtlSeconds?: number | undefined;
   /** Consent version recorded on join. Defaults to "2026-12-27". */
   consentVersion?: string | undefined;
+  /** Site origin used when building outbound verification/login/reset URLs. */
+  siteOrigin?: string | undefined;
+  /** Site display name used in outbound email subjects and bodies. */
+  siteName?: string | undefined;
   /** Host-only cookie names. Defaults to { session: "cs_session", loggedInHint: "cs_logged_in" }. */
   sessionCookieName?: string | undefined;
   loggedInCookieName?: string | undefined;
@@ -212,6 +218,8 @@ export interface StarterAuthOptions {
   rateLimitFailClosed?: boolean | undefined;
   /** Time provider for deterministic tests. */
   now?: (() => Date) | undefined;
+  /** Optional custom fetch implementation for outbound email calls in tests. */
+  fetchImpl?: typeof fetch | undefined;
   /** Optional custom Turnstile verifier for deterministic tests. */
   verifyTurnstile?: TurnstileVerifier | undefined;
   /** Outbound email hook; raw tokens are never returned in HTTP responses. */

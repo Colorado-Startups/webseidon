@@ -28,9 +28,9 @@ import {
   jsonWithCookies,
   MAX_AUTH_JSON_BYTES,
   normalizeEmail,
-  readBodyCapped,
   readCookie,
   readJsonBodyCapped,
+  sendAuthEmailViaResend,
   SESSION_TTL_SECONDS,
   sha256Hex,
   singleLine,
@@ -75,7 +75,6 @@ export * from './store.ts';
 export * from './types.ts';
 
 const SESSION_UI_ID_PATTERN = /^[0-9a-f]{16}$/;
-const textDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -109,13 +108,45 @@ function resolveSecureCookies(request: Request, explicit: boolean | undefined): 
   }
 }
 
+function hasResendConfig(env: StarterAuthEnv): boolean {
+  return (
+    typeof env.RESEND_API_KEY === 'string' &&
+    env.RESEND_API_KEY.trim().length > 0 &&
+    typeof env.AUTH_FROM_EMAIL === 'string' &&
+    env.AUTH_FROM_EMAIL.trim().length > 0
+  );
+}
+
 async function dispatchEmail(
-  onSend: StarterAuthOptions['onSendAuthEmail'],
+  options: StarterAuthOptions,
+  env: StarterAuthEnv,
+  request: Request,
   dispatch: AuthEmailDispatch,
   ctx?: ExecutionContextLike,
 ): Promise<void> {
-  if (!onSend) return;
-  const task = Promise.resolve().then(() => onSend(dispatch)).catch(() => {});
+  const send = async () => {
+    if (options.onSendAuthEmail) {
+      await options.onSendAuthEmail(dispatch);
+      return;
+    }
+    if (!hasResendConfig(env)) return;
+    let siteOrigin = options.siteOrigin;
+    if (!siteOrigin) {
+      try {
+        siteOrigin = new URL(request.url).origin;
+      } catch {
+        return;
+      }
+    }
+    await sendAuthEmailViaResend(dispatch, {
+      apiKey: env.RESEND_API_KEY as string,
+      from: env.AUTH_FROM_EMAIL as string,
+      siteOrigin,
+      siteName: options.siteName,
+      fetchImpl: options.fetchImpl,
+    });
+  };
+  const task = Promise.resolve().then(send).catch(() => {});
   if (ctx) {
     ctx.waitUntil(task);
     return;
@@ -177,6 +208,9 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     secure: resolveSecureCookies(request, options.secureCookies),
   });
 
+  const hasEmailDelivery = (env: StarterAuthEnv): boolean =>
+    Boolean(options.onSendAuthEmail) || hasResendConfig(env);
+
   function requireDb(env: StarterAuthEnv): D1LikeDatabase | Response {
     if (!env.DB) return jsonResponse({ error: 'unavailable' }, 503);
     return env.DB;
@@ -220,6 +254,10 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     const hp = body.data['website_hp'];
     if (typeof hp === 'string' && hp.length > 0) {
       return jsonResponse({ ok: true, status: 'accepted' }, 200);
+    }
+
+    if (!hasEmailDelivery(env)) {
+      return jsonResponse({ error: 'unavailable' }, 503);
     }
 
     const siteKey = typeof env.TURNSTILE_SITE_KEY === 'string' ? env.TURNSTILE_SITE_KEY.trim() : '';
@@ -294,7 +332,9 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
 
     if (result.created) {
       await dispatchEmail(
-        options.onSendAuthEmail,
+        options,
+        env,
+        request,
         {
           purpose: result.tokenPurpose,
           email: result.email,
@@ -347,13 +387,18 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
 
     const useMagic = mode === 'magic' || (mode === undefined && rawPassword === undefined);
     if (useMagic) {
+      if (!hasEmailDelivery(env)) {
+        return jsonResponse({ error: 'unavailable' }, 503);
+      }
       const issued = await requestMagicLink(db, email, {
         now: getNow(),
         tokenTtlSeconds: tokenTtl,
       });
       if (issued.issued) {
         await dispatchEmail(
-          options.onSendAuthEmail,
+          options,
+          env,
+          request,
           {
             purpose: 'magic_login',
             email: issued.email,
@@ -504,13 +549,18 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     const email = normalizeEmail(rawEmail);
     if (!isValidEmail(email)) return jsonResponse({ error: 'invalid' }, 400);
 
+    if (!hasEmailDelivery(env)) {
+      return jsonResponse({ error: 'unavailable' }, 503);
+    }
     const issued = await requestPasswordReset(db, email, {
       now: getNow(),
       tokenTtlSeconds: tokenTtl,
     });
     if (issued.issued) {
       await dispatchEmail(
-        options.onSendAuthEmail,
+        options,
+        env,
+        request,
         {
           purpose: 'password_reset',
           email: issued.email,
@@ -661,9 +711,14 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     }
 
     if (resendVerification && member.email_verified_at === null) {
+      if (!hasEmailDelivery(env)) {
+        return jsonResponse({ error: 'unavailable' }, 503);
+      }
       const created = await createAuthToken(db, member.id, 'verify_email', tokenTtl, now);
       await dispatchEmail(
-        options.onSendAuthEmail,
+        options,
+        env,
+        request,
         {
           purpose: 'verify_email',
           email: member.email,
@@ -878,29 +933,15 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
 
-    const bytes = await readBodyCapped(request, maxJsonBytes);
-    if (!bytes) return jsonResponse({ error: 'invalid' }, 400);
-
-    let suppressRequested = false;
-    let rawText = '';
-    try {
-      rawText = textDecoder.decode(bytes).trim();
-    } catch {
+    const body = await readJsonBodyCapped(request, maxJsonBytes, { allowEmpty: true });
+    if (!body.ok || !isPlainObject(body.data)) {
       return jsonResponse({ error: 'invalid' }, 400);
     }
-    if (rawText.length > 0) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {
-        return jsonResponse({ error: 'invalid' }, 400);
-      }
-      if (!isPlainObject(parsed)) return jsonResponse({ error: 'invalid' }, 400);
-      if (parsed['suppress_email'] !== undefined && typeof parsed['suppress_email'] !== 'boolean') {
-        return jsonResponse({ error: 'invalid' }, 400);
-      }
-      suppressRequested = parsed['suppress_email'] === true;
+
+    if (body.data['suppress_email'] !== undefined && typeof body.data['suppress_email'] !== 'boolean') {
+      return jsonResponse({ error: 'invalid' }, 400);
     }
+    const suppressRequested = body.data['suppress_email'] as boolean | undefined;
 
     await deleteMemberPreservingSuppression(db, member.id, {
       suppressRequested,
@@ -998,8 +1039,21 @@ export function createStarterAuthWorker<THarbor, TSite>(
   ) => { fetch: (req: Request, env?: StarterAuthEnv, ctx?: ExecutionContextLike) => Promise<Response> },
   authOptions: StarterAuthOptions = {},
 ) {
+  const siteMeta: Record<string, unknown> = isPlainObject(site) ? site : {};
+  const defaultOrigin =
+    typeof siteMeta['workersUrl'] === 'string' && siteMeta['workersUrl'].startsWith('https://')
+      ? siteMeta['workersUrl']
+      : undefined;
+  const defaultSiteName =
+    typeof siteMeta['siteName'] === 'string' && siteMeta['siteName'].trim().length > 0
+      ? siteMeta['siteName'].trim()
+      : undefined;
   const mcpWorker = createMcpWorkerFn(harbor, site);
-  const auth = createAuthHandlers(authOptions);
+  const auth = createAuthHandlers({
+    siteOrigin: defaultOrigin,
+    siteName: defaultSiteName,
+    ...authOptions,
+  });
   return {
     async fetch(
       request: Request,

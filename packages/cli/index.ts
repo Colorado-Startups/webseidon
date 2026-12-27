@@ -125,7 +125,7 @@ function scaffoldStarter(
     const authSkip = new Set(['node_modules', 'dist', '.astro', '.git', '.wrangler', '.webseidon']);
     collect(authOverlay, '', authSkip);
   }
-  files.set('.gitignore', Buffer.from('node_modules/\ndist/\n.astro/\n.wrangler/\n.env\n.env.*\n!.env.example\n'));
+  files.set('.gitignore', Buffer.from('node_modules/\ndist/\n.astro/\n.wrangler/\n.env\n.env.*\n!.env.example\n.dev.vars\n.dev.vars.*\n'));
   for (const name of ['LICENSE', 'NOTICE']) files.set(name, readFileSync(join(starter, '..', name)));
   const manifest = JSON.parse(files.get('package.json')!.toString());
   manifest.name = siteName;
@@ -150,6 +150,13 @@ function scaffoldStarter(
         database_name: `${siteName}-db`,
         database_id: 'REPLACE_WITH_D1_DATABASE_ID',
         migrations_dir: 'migrations',
+      },
+    ];
+    wrangler.ratelimits = [
+      {
+        name: 'AUTH_RATE_LIMIT',
+        namespace_id: '1001',
+        simple: { limit: 10, period: 60 },
       },
     ];
     wrangler.vars = {
@@ -245,7 +252,7 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
           ? JSON.stringify(summary, null, 2)
           : sub === 'create'
             ? withAuth
-              ? `Created auth-enabled site at ${targetDir}. In that directory, run npm install, npm run db:migrate:local, npm run build, then npm run preview. Set PASSWORD_PEPPER (and optional TURNSTILE_SECRET_KEY) with wrangler secret put before deploying.`
+              ? `Created auth-enabled site at ${targetDir}. In that directory, run npm install, npm run db:migrate:local, npm run build, then npm run preview. Set PASSWORD_PEPPER, RESEND_API_KEY, and AUTH_FROM_EMAIL with wrangler secret put before deploying (and if enabling Turnstile, set both build-time PUBLIC_TURNSTILE_SITE_KEY before npm run build and Worker secret TURNSTILE_SECRET_KEY).`
               : `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.`
             : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
         stderr: '',

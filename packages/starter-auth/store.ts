@@ -1088,7 +1088,14 @@ export async function deleteMemberPreservingSuppression(
     .bind(memberId)
     .first<{ newsletter_opt_in: number }>();
   const wasOptedOut = prefs !== null && prefs.newsletter_opt_in === 0;
-  const shouldSuppress = options?.suppressRequested === true || wasOptedOut;
+  // Honor explicit suppress_email: false (do not create a new suppression row;
+  // any pre-existing suppression row remains untouched because there is no FK).
+  const shouldSuppress =
+    options?.suppressRequested === true
+      ? true
+      : options?.suppressRequested === false
+        ? false
+        : wasOptedOut;
   const nowIso = (options?.now ?? new Date()).toISOString();
 
   if (shouldSuppress) {

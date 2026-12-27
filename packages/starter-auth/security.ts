@@ -6,7 +6,7 @@
  */
 
 import { bytesToBase64Url } from './password.ts';
-import type { RateLimitBinding } from './types.ts';
+import type { AuthEmailDispatch, RateLimitBinding } from './types.ts';
 
 export const HOST_ONLY_COOKIES = {
   session: 'cs_session',
@@ -18,6 +18,8 @@ export const AUTH_TOKEN_TTL_SECONDS = 3_600; // 1 hour
 export const MAX_AUTH_JSON_BYTES = 16 * 1024;
 export const DEFAULT_CONSENT_VERSION = '2026-12-27';
 
+const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
+const RESEND_TIMEOUT_MS = 8_000;
 const TURNSTILE_SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const COOKIE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -142,11 +144,16 @@ export async function readBodyCapped(
 export async function readJsonBodyCapped(
   request: Request,
   maxBytes: number = MAX_AUTH_JSON_BYTES,
+  options?: { allowEmpty?: boolean | undefined },
 ): Promise<{ ok: true; data: unknown } | { ok: false }> {
   const bytes = await readBodyCapped(request, maxBytes);
   if (!bytes) return { ok: false };
   try {
-    const data: unknown = JSON.parse(textDecoder.decode(bytes));
+    const rawText = textDecoder.decode(bytes);
+    if (options?.allowEmpty && rawText.trim().length === 0) {
+      return { ok: true, data: {} };
+    }
+    const data: unknown = JSON.parse(rawText);
     if (hasDangerousKeys(data)) return { ok: false };
     return { ok: true, data };
   } catch {
@@ -326,6 +333,72 @@ export async function verifyTurnstile(
     const res = await fetchImpl(TURNSTILE_SITEVERIFY, { method: 'POST', body });
     const data = (await res.json()) as { success?: boolean };
     return data.success === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Zero-dependency Resend HTTP API sender for verification, magic-link, and
+ * password-reset emails. Never logs API keys, recipient emails, or raw tokens.
+ */
+export async function sendAuthEmailViaResend(
+  dispatch: AuthEmailDispatch,
+  config: {
+    apiKey: string;
+    from: string;
+    siteOrigin: string;
+    siteName?: string | undefined;
+    fetchImpl?: typeof fetch | undefined;
+  },
+): Promise<boolean> {
+  const apiKey = config.apiKey.trim();
+  const from = config.from.trim();
+  if (!apiKey || !from) return false;
+
+  const cleanOrigin = config.siteOrigin.replace(/\/+$/, '');
+  const param =
+    dispatch.purpose === 'verify_email'
+      ? 'verify'
+      : dispatch.purpose === 'magic_login'
+        ? 'magic'
+        : 'reset';
+  const link = `${cleanOrigin}/account/?${param}=${encodeURIComponent(dispatch.token)}`;
+  const siteLabel = singleLine(config.siteName || 'Account').slice(0, 80) || 'Account';
+
+  const subject =
+    dispatch.purpose === 'verify_email'
+      ? `Verify your email for ${siteLabel}`
+      : dispatch.purpose === 'magic_login'
+        ? `Your one-time sign-in link for ${siteLabel}`
+        : `Reset your password for ${siteLabel}`;
+  const greeting = dispatch.displayName ? `Hi ${singleLine(dispatch.displayName)},` : 'Hello,';
+  const actionLine =
+    dispatch.purpose === 'verify_email'
+      ? 'Confirm your email address to activate your account:'
+      : dispatch.purpose === 'magic_login'
+        ? 'Use this one-time link to sign in:'
+        : 'Use this one-time link to set a new password:';
+  const text = `${greeting}\n\n${actionLine}\n${link}\n\nThis link expires at ${dispatch.expiresAt}. If you did not request it, you can ignore this email.\n`;
+
+  try {
+    const fetchFn = config.fetchImpl ?? fetch;
+    const res = await fetchFn(RESEND_EMAILS_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [dispatch.email],
+        subject,
+        text,
+      }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    });
+    return res.ok;
   } catch {
     return false;
   }

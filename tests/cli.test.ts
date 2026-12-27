@@ -31,8 +31,8 @@ test('create generates a complete site with matching origin and refuses existing
     assert.deepEqual(lock.packages[''].devDependencies, manifest.devDependencies);
     const gitEnv = isolatedGitEnv(tmp);
     execFileSync('git', ['init', '--quiet', '--template=', target], { env: gitEnv });
-    const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, env: gitEnv, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n', encoding: 'utf8' }).trim().split('\n');
-    assert.deepEqual(ignored, ['node_modules/pkg/index.js', 'dist/index.html', '.astro/types.d.ts', '.wrangler/state', '.env', '.env.local']);
+    const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, env: gitEnv, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n.dev.vars\n.dev.vars.local\n', encoding: 'utf8' }).trim().split('\n');
+    assert.deepEqual(ignored, ['node_modules/pkg/index.js', 'dist/index.html', '.astro/types.d.ts', '.wrangler/state', '.env', '.env.local', '.dev.vars', '.dev.vars.local']);
     assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).name, 'regional-site');
     assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).d1_databases, undefined);
     assert.equal(existsSync(join(target, 'migrations')), false);
@@ -140,6 +140,14 @@ test('create --with-auth adds D1 auth overlay without mutating starter lock grap
     assert.deepEqual(wrangler.assets.run_worker_first, ['/mcp', '/api/*']);
     assert.equal(wrangler.d1_databases[0].binding, 'DB');
     assert.equal(wrangler.d1_databases[0].migrations_dir, 'migrations');
+    assert.equal(wrangler.ratelimits[0].name, 'AUTH_RATE_LIMIT');
+
+    // Plain-text CLI guidance mentions email secrets and BOTH Turnstile keys.
+    const textResult = runCli(['create', 'Member Text', '--dir', join(tmp, 'member-text'), '--url', 'https://text.example.org', '--with-auth']);
+    assert.equal(textResult.code, 0, textResult.stderr);
+    for (const token of ['PASSWORD_PEPPER', 'RESEND_API_KEY', 'AUTH_FROM_EMAIL', 'PUBLIC_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']) {
+      assert.ok(textResult.stdout.includes(token), `missing ${token} in CLI output`);
+    }
 
     const lock = JSON.parse(readFileSync(join(target, 'package-lock.json'), 'utf8'));
     const canonical = JSON.parse(readFileSync(join(root, 'starter/package-lock.json'), 'utf8'));

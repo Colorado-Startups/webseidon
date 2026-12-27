@@ -28,8 +28,11 @@ export function sanitizeReturnPath(raw: string | null | undefined): string | nul
   try {
     const parsed = new URL(trimmed, 'https://example.invalid');
     if (parsed.origin !== 'https://example.invalid') return null;
+    if (!parsed.pathname.startsWith('/') || parsed.pathname.startsWith('//')) return null;
     if (parsed.pathname === '/login/' || parsed.pathname === '/login') return null;
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    const normalized = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    if (normalized.startsWith('//') || normalized.includes('\\')) return null;
+    return normalized;
   } catch {
     return null;
   }

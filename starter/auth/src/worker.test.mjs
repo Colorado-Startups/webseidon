@@ -91,14 +91,36 @@ test('starter auth routes fail closed without D1 while /mcp stays available', as
   assert.equal(health.status, 200);
 });
 
-test('starter auth worker supports join, verify, login, dual host-only cookies, account CRUD, and deletion', async () => {
+test('starter auth worker fails closed without email delivery and delivers verify links via Resend', async () => {
   const db = createMemoryD1(new URL('../migrations/0001_core_auth.sql', import.meta.url));
-  const env = { DB: db, PASSWORD_PEPPER: 'test-pepper-value-for-local-verification-012345' };
   const origin = 'https://example.org';
   const sameOriginHeaders = {
     'content-type': 'application/json',
     origin,
     'sec-fetch-site': 'same-origin',
+  };
+
+  // Without RESEND_API_KEY + AUTH_FROM_EMAIL, join fails closed with 503.
+  const noEmailRes = await starterWorker.fetch(
+    new Request(`${origin}/api/auth/join`, {
+      method: 'POST',
+      headers: sameOriginHeaders,
+      body: JSON.stringify({
+        email: 'member@example.org',
+        password: 'correct-horse-battery-staple',
+        consent_terms: true,
+        consent_privacy: true,
+      }),
+    }),
+    { DB: db, PASSWORD_PEPPER: 'test-pepper-value-for-local-verification-012345' },
+  );
+  assert.equal(noEmailRes.status, 503);
+
+  const env = {
+    DB: db,
+    PASSWORD_PEPPER: 'test-pepper-value-for-local-verification-012345',
+    RESEND_API_KEY: 're_test_key',
+    AUTH_FROM_EMAIL: 'auth@example.org',
   };
 
   // Cross-origin CSRF rejected.
@@ -112,26 +134,44 @@ test('starter auth worker supports join, verify, login, dual host-only cookies, 
   );
   assert.equal(csrf.status, 403);
 
-  // Join creates member + verify_email token without returning raw token in body.
-  const joinRes = await starterWorker.fetch(
-    new Request(`${origin}/api/auth/join`, {
-      method: 'POST',
-      headers: sameOriginHeaders,
-      body: JSON.stringify({
-        email: 'member@example.org',
-        password: 'correct-horse-battery-staple',
-        display_name: 'Starter Member',
-        newsletter_opt_in: false,
-        consent_terms: true,
-        consent_privacy: true,
+  // Stub fetch to capture the real outbound Resend email instead of inserting a token into D1.
+  const realFetch = globalThis.fetch;
+  let capturedVerifyToken = '';
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), 'https://api.resend.com/emails');
+    const payload = JSON.parse(String(init?.body ?? '{}'));
+    assert.equal(payload.from, 'auth@example.org');
+    assert.deepEqual(payload.to, ['member@example.org']);
+    const match = String(payload.text).match(/\?verify=([^&\s]+)/);
+    assert.ok(match, 'verification email missing ?verify= link');
+    capturedVerifyToken = decodeURIComponent(match[1]);
+    return new Response(JSON.stringify({ id: 'email_123' }), { status: 200 });
+  };
+
+  try {
+    const joinRes = await starterWorker.fetch(
+      new Request(`${origin}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders,
+        body: JSON.stringify({
+          email: 'member@example.org',
+          password: 'correct-horse-battery-staple',
+          display_name: 'Starter Member',
+          newsletter_opt_in: false,
+          consent_terms: true,
+          consent_privacy: true,
+        }),
       }),
-    }),
-    env,
-  );
-  assert.equal(joinRes.status, 200);
-  const joinBody = await joinRes.json();
-  assert.equal(joinBody.ok, true);
-  assert.equal(joinBody.token, undefined);
+      env,
+    );
+    assert.equal(joinRes.status, 200);
+    const joinBody = await joinRes.json();
+    assert.equal(joinBody.ok, true);
+    assert.equal(joinBody.token, undefined);
+    assert.ok(capturedVerifyToken.length >= 16);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 
   // Unverified password login returns 401.
   const blockedLogin = await starterWorker.fetch(
@@ -144,21 +184,12 @@ test('starter auth worker supports join, verify, login, dual host-only cookies, 
   );
   assert.equal(blockedLogin.status, 401);
 
-  // Simulate email verification directly via D1 token table hash match.
-  const knownToken = 'verify-token-abcdef0123456789-abcdef012345';
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(knownToken));
-  const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const memberRow = db.sqlite.prepare('SELECT id FROM community_members WHERE email = ?').get('member@example.org');
-  const futureIso = new Date(Date.now() + 3_600_000).toISOString();
-  db.sqlite
-    .prepare('INSERT INTO member_auth_tokens (token_hash, member_id, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(tokenHash, memberRow.id, 'verify_email', futureIso, new Date().toISOString());
-
+  // Redeem the exact token delivered via the captured Resend email.
   const verifyRes = await starterWorker.fetch(
     new Request(`${origin}/api/auth/verify`, {
       method: 'POST',
       headers: sameOriginHeaders,
-      body: JSON.stringify({ token: knownToken, purpose: 'verify_email' }),
+      body: JSON.stringify({ token: capturedVerifyToken, purpose: 'verify_email' }),
     }),
     env,
   );

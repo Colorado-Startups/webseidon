@@ -459,6 +459,10 @@ export async function initAccountPortal(): Promise<void> {
         setFeedback(status, 'error', 'Could not save account settings.');
         return;
       }
+      const saved = (await res.json()) as { settings?: SettingsPayload };
+      if (saved.settings) {
+        setInputValue(root, '#profile-display-name', saved.settings.display_name);
+      }
       setFeedback(status, 'ok', 'Settings saved.');
       await loadSettings();
     });

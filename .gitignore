@@ -9,6 +9,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .env*
+!.env.example
 .claude/worktrees/
 test-results/
 playwright-report/

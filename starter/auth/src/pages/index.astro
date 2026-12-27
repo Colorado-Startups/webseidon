@@ -1,0 +1,141 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
+
+const faq = [
+  {
+    question: 'How does Webseidon connect to desktop AI apps?',
+    answer:
+      'Every starter site runs a stateless Streamable HTTP /mcp endpoint on Cloudflare Free Workers.',
+  },
+  {
+    question: 'How are member accounts protected?',
+    answer:
+      'Sessions use host-only HttpOnly Secure SameSite=Lax cookies backed by D1, CSRF origin checks, honeypot filtering, and optional Turnstile bot verification.',
+  },
+  {
+    question: 'What happens for anonymous visitors?',
+    answer:
+      'Pages stay static and fast. Anonymous visitors trigger zero /api/auth/me calls and zero third-party script requests unless Turnstile is configured.',
+  },
+] as const;
+---
+<BaseLayout
+  title="Webseidon Harbor Starter"
+  description="Colorado Light-first Astro starter with opt-in D1 member authentication, /login/, /account/, strict CSP headers, and Streamable HTTP /mcp."
+  faq={faq}
+>
+  <section class="section">
+    <div class="wrap">
+      <p class="kicker">Member-Enabled Starter</p>
+      <h1>Webseidon Harbor Starter</h1>
+      <p>
+        Built on the Colorado Light-first Astro 7 template (<code>#001970</code> ink floor) with opt-in
+        D1 member accounts, <code>/login/</code>, <code>/account/</code>, and a scoped <code>/mcp</code>
+        Streamable HTTP Worker on Cloudflare Workers.
+      </p>
+      <div class="btn-row">
+        <a class="btn btn--primary" href="#join">Join now</a>
+        <a class="btn btn--stone" href="/login/">Log in</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--band" id="features">
+    <div class="wrap">
+      <h2>Three Adventure Wings</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Craft Wing (F, G, H)</h3>
+          <p>Semantic Astro routes, Colorado Light palette (<code>#001970</code> floor), Pause motion toggle, and AI-assisted content disclosure.</p>
+        </article>
+        <article class="card">
+          <h3>Reach Wing (I, J)</h3>
+          <p>Technical SEO, external CSS (<code>/_astro/*.css</code>), <code>robots.txt</code>, <code>/llms.txt</code>, <code>Organization</code> + <code>FAQPage</code> JSON-LD, and <code>/mcp</code> discovery.</p>
+        </article>
+        <article class="card">
+          <h3>Fortress Wing (K)</h3>
+          <p>Strict CSP headers (<code>frame-ancestors 'none'</code>), D1 member auth, host-only cookies, CSRF checks, and suppression-safe deletion.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="join">
+    <div class="wrap">
+      <h2>Join as a Member</h2>
+      <p class="meta">
+        Create an account to manage your settings, profile, preferences, and sessions. Already registered? <a href="/login/">Log in</a>.
+      </p>
+      <div class="card">
+        <form class="auth-form" method="post" data-join-form>
+          <p class="status-box" data-form-status role="status" aria-live="polite" hidden></p>
+          <div class="hp-field" aria-hidden="true">
+            <label for="join-website-hp">Website</label>
+            <input id="join-website-hp" name="website_hp" type="text" tabindex="-1" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="join-name">Display name</label>
+            <input id="join-name" name="display_name" type="text" maxlength="120" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="join-email">Email</label>
+            <input id="join-email" name="email" type="email" maxlength="254" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="join-password">Password (optional)</label>
+            <span class="meta">Leave blank for passwordless email link sign-in, or enter 10+ characters.</span>
+            <input id="join-password" name="password" type="password" minlength="10" maxlength="256" autocomplete="new-password" />
+          </div>
+          <div class="check">
+            <input id="join-newsletter" name="newsletter_opt_in" type="checkbox" value="true" />
+            <label for="join-newsletter">Send me occasional site updates by email.</label>
+          </div>
+          <div class="check">
+            <input id="join-terms" name="consent_terms" type="checkbox" value="true" required />
+            <label for="join-terms">I agree to the site Terms of Use.</label>
+          </div>
+          <div class="check">
+            <input id="join-privacy" name="consent_privacy" type="checkbox" value="true" required />
+            <label for="join-privacy">I have read the site Privacy Policy.</label>
+          </div>
+          <div data-turnstile-site-key={turnstileSiteKey}></div>
+          <div class="btn-row">
+            <button type="submit" class="btn btn--primary">Request membership</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--band" id="mcp">
+    <div class="wrap">
+      <h2>Pair Any Desktop AI Client</h2>
+      <p>
+        Point any Streamable HTTP MCP client at <code>/mcp</code>, or import <code>.webseidon/harbor.json</code>
+        with <code>webseidon harbor</code>.
+      </p>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="wrap">
+      <h2>Frequently Asked Questions</h2>
+      {
+        faq.map((item) => (
+          <details class="card">
+            <summary><strong>{item.question}</strong></summary>
+            <p>{item.answer}</p>
+          </details>
+        ))
+      }
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { initJoinForm } from '../scripts/join-form.client';
+
+  initJoinForm();
+</script>

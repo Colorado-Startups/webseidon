@@ -1126,7 +1126,7 @@ function buildSetupBundle({
 
 // packages/cli/index.ts
 var VALUE_FLAGS = /* @__PURE__ */ new Set(["--dir", "--url", "--class", "--client", "--out", "--file", "--site"]);
-var BOOL_FLAGS = /* @__PURE__ */ new Set(["--json", "--help", "-h", "--force"]);
+var BOOL_FLAGS = /* @__PURE__ */ new Set(["--json", "--help", "-h", "--force", "--with-auth"]);
 function parseSubArgs(args) {
   const flags = /* @__PURE__ */ new Map();
   const bools = /* @__PURE__ */ new Set();
@@ -1159,8 +1159,8 @@ function formatHelp() {
     "Usage: webseidon <command> [options]",
     "",
     "Commands:",
-    "  create [site-name] --url <https-site-origin> [--dir <empty-path>] [--class <site-class>] [--json]",
-    "      Generate a complete Astro + Worker site in an empty directory. Never overwrites existing files.",
+    "  create [site-name] --url <https-site-origin> [--dir <empty-path>] [--class <site-class>] [--with-auth] [--json]",
+    "      Generate a complete Astro + Worker site in an empty directory (static-only by default; pass --with-auth for opt-in D1 login and /account/ portal). Never overwrites existing files.",
     "  init [site-name] [--dir <path>] [--url <workers-url>] [--class <site-class>] [--force] [--json]",
     "      Create <dir>/.webseidon/harbor.json (schemaVersion 2) without overwriting existing progress unless --force.",
     "  pair [--client <id>] [--url <workers-url>] [--json]",
@@ -1179,7 +1179,8 @@ function requireSiteOrigin(raw) {
   }
   return origin;
 }
-function scaffoldStarter(targetDir, siteName, origin) {
+function scaffoldStarter(targetDir, siteName, origin, options = {}) {
+  const withAuth = options.withAuth === true;
   if (existsSync(targetDir) && (lstatSync(targetDir).isSymbolicLink() || !lstatSync(targetDir).isDirectory() || readdirSync(targetDir).length > 0)) {
     throw new Error(`Site directory must be empty and not a symlink: ${targetDir}`);
   }
@@ -1187,20 +1188,36 @@ function scaffoldStarter(targetDir, siteName, origin) {
   const starter = [resolve(moduleDir, "../starter"), resolve(moduleDir, "../../starter")].find((candidate) => existsSync(join(candidate, "astro.config.mjs")));
   if (!starter) throw new Error("Complete starter is missing from the Webseidon installation.");
   const files = /* @__PURE__ */ new Map();
-  const collect = (dir, prefix = "") => {
+  const collect = (dir, prefix = "", skipDirs) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon"].includes(entry.name)) continue;
+      if (skipDirs.has(entry.name)) continue;
       const relative = join(prefix, entry.name);
-      if (entry.isDirectory()) collect(join(dir, entry.name), relative);
+      if (entry.isDirectory()) collect(join(dir, entry.name), relative, skipDirs);
       else if (entry.isFile()) files.set(relative, readFileSync(join(dir, entry.name)));
       else throw new Error(`Unsupported starter entry: ${relative}`);
     }
   };
-  collect(starter);
+  const baseSkip = /* @__PURE__ */ new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon", "auth"]);
+  collect(starter, "", baseSkip);
+  if (withAuth) {
+    const authOverlay = join(starter, "auth");
+    if (!existsSync(join(authOverlay, "migrations/0001_core_auth.sql"))) {
+      throw new Error("Auth starter overlay is missing from the Webseidon installation.");
+    }
+    const authSkip = /* @__PURE__ */ new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon"]);
+    collect(authOverlay, "", authSkip);
+  }
   files.set(".gitignore", Buffer.from("node_modules/\ndist/\n.astro/\n.wrangler/\n.env\n.env.*\n!.env.example\n"));
   for (const name of ["LICENSE", "NOTICE"]) files.set(name, readFileSync(join(starter, "..", name)));
   const manifest = JSON.parse(files.get("package.json").toString());
   manifest.name = siteName;
+  if (withAuth) {
+    manifest.scripts = {
+      ...manifest.scripts,
+      "db:migrate:local": "wrangler d1 migrations apply DB --local",
+      "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+    };
+  }
   files.set("package.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}
 `));
   const lock = JSON.parse(files.get("package-lock.json").toString());
@@ -1210,6 +1227,20 @@ function scaffoldStarter(targetDir, siteName, origin) {
 `));
   const wrangler = JSON.parse(files.get("wrangler.jsonc").toString());
   wrangler.name = siteName;
+  if (withAuth) {
+    wrangler.d1_databases = [
+      {
+        binding: "DB",
+        database_name: `${siteName}-db`,
+        database_id: "REPLACE_WITH_D1_DATABASE_ID",
+        migrations_dir: "migrations"
+      }
+    ];
+    wrangler.vars = {
+      ...wrangler.vars ?? {},
+      TURNSTILE_SITE_KEY: ""
+    };
+  }
   files.set("wrangler.jsonc", Buffer.from(`${JSON.stringify(wrangler, null, 2)}
 `));
   const config = files.get("astro.config.mjs").toString();
@@ -1238,13 +1269,23 @@ function runCli(argv, cwd = process.cwd()) {
 ${formatHelp()}` };
   }
   const asJson = parsed.bools.has("--json");
+  const withAuth = parsed.bools.has("--with-auth");
+  if (withAuth && sub !== "create") {
+    return {
+      code: 2,
+      stdout: "",
+      stderr: `webseidon argument error: --with-auth is only supported with create
+
+${formatHelp()}`
+    };
+  }
   try {
     if (sub === "init" || sub === "create") {
       const rawSite = parsed.flags.get("--site") ?? parsed.positionals[0] ?? "my-webseidon-site";
       const siteName = sanitizeSiteSlug(rawSite);
       const targetDir = resolve(cwd, parsed.flags.get("--dir") ?? (sub === "create" ? siteName : "."));
       const workersUrl = sub === "create" ? requireSiteOrigin(parsed.flags.get("--url")) : sanitizeWorkersUrl(parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev", siteName);
-      if (sub === "create") scaffoldStarter(targetDir, siteName, workersUrl);
+      if (sub === "create") scaffoldStarter(targetDir, siteName, workersUrl, { withAuth });
       const siteClass = parsed.flags.get("--class") ?? "startup";
       const state = normalizeState({ siteName, workersUrl, siteClass, ...sub === "create" ? { completedNodes: [] } : {} });
       const snapshot = exportHarborSnapshot(state);
@@ -1272,11 +1313,15 @@ ${formatHelp()}` };
         mcpEndpoint: `${state.workersUrl.replace(/\/+$/, "")}/mcp`,
         clientsSupported: DESKTOP_CLIENTS.length,
         harbor: snapshot,
-        ...sub === "create" ? { directory: targetDir, nextSteps: ["npm install", "npm run build", "npm run preview"] } : {}
+        ...sub === "create" ? {
+          directory: targetDir,
+          ...withAuth ? { authEnabled: true } : {},
+          nextSteps: withAuth ? ["npm install", "npm run db:migrate:local", "npm run build", "npm run preview"] : ["npm install", "npm run build", "npm run preview"]
+        } : {}
       };
       return {
         code: 0,
-        stdout: asJson ? JSON.stringify(summary, null, 2) : sub === "create" ? `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.` : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
+        stdout: asJson ? JSON.stringify(summary, null, 2) : sub === "create" ? withAuth ? `Created auth-enabled site at ${targetDir}. In that directory, run npm install, npm run db:migrate:local, npm run build, then npm run preview. Set PASSWORD_PEPPER (and optional TURNSTILE_SECRET_KEY) with wrangler secret put before deploying.` : `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.` : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
         stderr: ""
       };
     }

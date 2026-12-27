@@ -3,7 +3,7 @@
  * standalone JS bundles for starter/ and game/public/ so zero hand-edited duplicates remain.
  * Usage: node packages/core/sync-targets.ts [--check]
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
@@ -11,6 +11,7 @@ import esbuild from 'esbuild';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const CORE_HEADER = '// GENERATED FROM packages/core/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
 const MCP_HEADER = '// GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
+const AUTH_HEADER = '// GENERATED FROM packages/starter-auth/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
 
 export async function buildBundle(entryRel: string, header: string, minify: boolean): Promise<string> {
   const result = await esbuild.build({
@@ -29,6 +30,7 @@ export async function buildBundle(entryRel: string, header: string, minify: bool
 const TARGET_SPECS = [
   { entry: 'packages/core/runtime-entry.ts', header: CORE_HEADER, minify: true, files: ['game/public/harbor-model.mjs', 'starter/src/harbor-model.mjs'] },
   { entry: 'packages/mcp-worker/handler.ts', header: MCP_HEADER, minify: false, files: ['game/public/mcp-handler.mjs', 'starter/src/mcp-handler.mjs'] },
+  { entry: 'packages/starter-auth/index.ts', header: AUTH_HEADER, minify: false, files: ['starter/auth/src/auth-handler.mjs'] },
 ] as const;
 
 export async function syncTargets(checkOnly = false): Promise<{ updated: string[]; drifted: string[] }> {
@@ -39,10 +41,11 @@ export async function syncTargets(checkOnly = false): Promise<{ updated: string[
     const bundle = await buildBundle(spec.entry, spec.header, spec.minify);
     for (const rel of spec.files) {
       const abs = join(ROOT, rel);
-      const current = readFileSync(abs, 'utf8');
+      const current = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
       if (current !== bundle) {
         if (checkOnly) drifted.push(rel);
         else {
+          mkdirSync(dirname(abs), { recursive: true });
           writeFileSync(abs, bundle, 'utf8');
           updated.push(rel);
         }

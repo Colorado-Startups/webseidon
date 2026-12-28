@@ -6,7 +6,7 @@
 
 | Surface | Verified baseline | Remaining v1 acceptance |
 |---|---|---|
-| Complete-site CLI | Complete starter, public-only site defaults and signed OIDC distribution; [published versions](https://www.npmjs.com/package/@colorado-startups/webseidon) | Complete desktop source/build/publish integration; require packed-consumer QA before publication |
+| Complete-site CLI | Complete static-only starter, opt-in `--with-auth` D1 member portal on `main` (PR #88), public-only site defaults and signed OIDC distribution; [published versions](https://www.npmjs.com/package/@colorado-startups/webseidon) | Complete desktop source/build/publish integration; require packed-consumer QA before publication |
 | Free Linux app | Existing `v1.0.0` AppImage/deb and checksums | Full customer-journey parity and fresh reviewed-SHA installable release |
 | Game | Five voyage nodes, eight adventures, five boss evaluations and 3D Harbor | Separate measured evidence from manual state; isolate sites across restart |
 | Regional websites | Geometry, placement and HUD helpers; Website browser renderer | Reusable pages, records, search, 3D runtime, attribution and fallback in generated sites |

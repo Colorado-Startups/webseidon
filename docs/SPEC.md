@@ -29,7 +29,7 @@ flowchart LR
 |---|---|
 | `AGENTS.md` | Build commands, DCO shipping rules, Brand Navy light-first rules, and writing constraints |
 | `plugin/skills/` | Twelve portable agent skills (`webseidon`, `craft-site`, `human-copy`, `cloudflare-edge`, `map-builder`, `mcp-setup`, `prompt-fibo`, `prompt-ltx`, `prompt-meshy`, `prompt-voice`, `site-preview`, `stage`) |
-| `starter/` | Astro 7 + Cloudflare Free Static Assets + scoped `run_worker_first` `/mcp` Worker |
+| `starter/` | Astro 7 + Cloudflare Free Static Assets + scoped `run_worker_first` `/mcp` Worker; opt-in `starter/auth/` overlay and `packages/starter-auth/` (`--with-auth`, PR #88) add D1 join, `/login/`, and 6-tab `/account/` portal while keeping default starters static-only |
 | `templates/tests/*.spec.ts` | Start-up budget, same-origin requests, pausable motion, and word lint checks |
 | `templates/hooks/guards.mts` | Hook rule evaluator and self-test harness |
 | `tools/` | Cross-platform setup CLI (`tools/install.ts`), manifest/frontmatter check, and public exporter |

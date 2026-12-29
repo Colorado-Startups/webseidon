@@ -23,6 +23,7 @@ test('game wrangler config scopes run_worker_first and HTML/CSS satisfy Brand Li
   assert.ok(html.includes('<code>webseidon.glb</code>'));
   assert.ok(html.includes('id="zipBtn"'));
   assert.ok(html.includes('id="adventureList"') && !html.includes('id="adventureList" hidden'));
+  assert.ok(html.includes('id="bootstrapPairing"'));
   assert.doesNotMatch(html, /`/);
 
   const css = readFileSync(join(ROOT, 'game/public/styles.css'), 'utf8');
@@ -71,6 +72,52 @@ test('game worker serves /api/health, /mcp, and strict CSP asset headers', async
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
   }));
   assert.equal(mcpPing.status, 200);
+
+  const curlHandshake = await gameWorker.fetch(new Request('https://webseidon-game.coloradostartups.workers.dev/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'user-agent': 'curl/8.7.1' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: {
+        name: 'verify_bootstrap_handshake',
+        arguments: {
+          sessionId: 'wspair_0123456789abcdef0123456789abcdef',
+          nonce: 'fedcba9876543210fedcba9876543210',
+          client: 'claude',
+          clientVersion: '2.1.358',
+          clientOs: 'darwin-arm64',
+        },
+      },
+    }),
+  }));
+  assert.equal(curlHandshake.status, 400);
+
+  const okHandshake = await gameWorker.fetch(new Request('https://webseidon-game.coloradostartups.workers.dev/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: {
+        name: 'verify_bootstrap_handshake',
+        arguments: {
+          sessionId: 'wspair_0123456789abcdef0123456789abcdef',
+          nonce: 'fedcba9876543210fedcba9876543210',
+          client: 'claude',
+          clientVersion: '2.1.358',
+          clientOs: 'darwin-arm64',
+        },
+      },
+    }),
+  }));
+  assert.equal(okHandshake.status, 200);
+  const receipt = JSON.parse((await okHandshake.json()).result.content[0].text);
+  assert.equal(receipt.bootstrapMode, true);
+  assert.equal(receipt.identityAssurance, 'self-reported-unattested');
+  assert.equal(receipt.cryptographicClientIdentity, false);
 });
 
 test('upgraded webseidon.glb parses cleanly with AI provenance metadata and under-1.5MB budget', () => {

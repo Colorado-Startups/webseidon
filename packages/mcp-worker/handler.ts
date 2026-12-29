@@ -11,6 +11,19 @@ import { DESKTOP_CLIENTS, lookupClientId, sanitizeSiteSlug, strictHttpsRootOrigi
 import { verifyMeasuredEvidence } from '../core/pq-edge-audit.ts';
 import type * as HarborModule from '../core/runtime-entry.ts';
 import { buildWorkersPreviewUrl } from './preview.ts';
+import {
+  PAIRING_NONCE_RE,
+  PAIRING_SESSION_ID_RE,
+  PAIRING_TOOL_NAME,
+  buildBootstrapHandshakeReceipt,
+  decodeMcpSessionId,
+  encodeMcpSessionId,
+  isDisallowedProbeClientName,
+  isDisallowedProbeUserAgent,
+  normalizeBootstrapMcpEndpoint,
+  sanitizePairingText,
+  sanitizeReportedMetadata,
+} from './pairing.ts';
 import { ingestBossTelemetryPayload } from './telemetry.ts';
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -185,6 +198,28 @@ export const MCP_TOOLS = [
       'Verify runtime X25519MLKEM768 TLS, HSTS preload, strict CSP, webcrypto_modern_algorithms, and ML-DSA-65 token signing without trusting caller telemetry.',
     annotations: readOnlyAnnotations('Audit Post-Quantum Edge Gate'),
     inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
+  },
+  {
+    name: PAIRING_TOOL_NAME,
+    title: 'Verify Bootstrap MCP Handshake',
+    description:
+      'Record an observable self-reported desktop-client handshake receipt for a pending pairing session on /mcp. Does not assert cryptographic client identity; raw curl/probe clients are rejected.',
+    annotations: readOnlyAnnotations('Verify Bootstrap MCP Handshake'),
+    inputSchema: {
+      type: 'object',
+      required: ['sessionId', 'nonce', 'client', 'clientVersion', 'clientOs'],
+      properties: {
+        sessionId: { type: 'string', description: 'Pending pairing session ID (wspair_<hex>)' },
+        nonce: { type: 'string', description: 'Single-use pairing challenge nonce (hex)' },
+        client: {
+          type: 'string',
+          description: `Supported desktop or enterprise AI client ID (${DESKTOP_CLIENTS.map((c) => c.id).join(' | ')})`,
+        },
+        clientVersion: { type: 'string', description: 'Client version string (self-reported)' },
+        clientOs: { type: 'string', description: 'Client OS and architecture (e.g. darwin-arm64, linux-x64, win32-x64)' },
+        expectedEndpoint: { type: 'string', description: 'Optional canonical /mcp endpoint URL to cross-check' },
+      },
+    },
   },
   {
     name: 'ingest_boss_telemetry',
@@ -379,10 +414,18 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
       return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32600, message: 'Invalid JSON-RPC request' } }, 400, defaultHeaders);
     }
     if (rpc.method === 'initialize') {
-      const reqVersion = isPlainObject(rpc.params) ? rpc.params.protocolVersion : undefined;
+      const params = isPlainObject(rpc.params) ? rpc.params : {};
+      const reqVersion = params.protocolVersion;
       const negotiated = negotiateProtocolVersion(
         typeof reqVersion === 'string' ? reqVersion : hasSupportedHeader ? headerVersion : DEFAULT_PROTOCOL_VERSION,
       );
+      const clientInfo = isPlainObject(params.clientInfo) ? params.clientInfo : {};
+      const mcpSessionId = encodeMcpSessionId({
+        initializedAtIso: new Date().toISOString(),
+        protocolVersion: negotiated,
+        clientName: sanitizePairingText(clientInfo.name, 64),
+        clientVersion: sanitizePairingText(clientInfo.version, 64),
+      });
       return jsonResponse(
         {
           jsonrpc: '2.0',
@@ -394,10 +437,14 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
           },
         },
         200,
-        { 'mcp-protocol-version': negotiated },
+        { 'mcp-protocol-version': negotiated, 'mcp-session-id': mcpSessionId },
       );
     }
-    const mcpHeaders = defaultHeaders;
+    const rawSessionId = request?.headers.get('mcp-session-id') ?? null;
+    const decodedSession = decodeMcpSessionId(rawSessionId);
+    const mcpHeaders: Record<string, string> = decodedSession && rawSessionId
+      ? { ...defaultHeaders, 'mcp-session-id': rawSessionId.trim() }
+      : defaultHeaders;
     if (rpc.method === 'ping') {
       return jsonResponse({ jsonrpc: '2.0', id, result: {} }, 200, mcpHeaders);
     }
@@ -496,6 +543,98 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
         } catch (err) {
           isError = true;
           payload = { error: err instanceof Error ? err.message : 'Invalid preview request' };
+        }
+      } else if (name === PAIRING_TOOL_NAME) {
+        if (isDisallowedProbeUserAgent(request?.headers.get('user-agent'))) {
+          return jsonResponse(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: {
+                code: -32602,
+                message: 'Raw curl or HTTP probe user agents cannot satisfy a desktop bootstrap handshake.',
+              },
+            },
+            400,
+            mcpHeaders,
+          );
+        }
+        const sessionId = typeof rawArgs.sessionId === 'string' ? rawArgs.sessionId.trim() : '';
+        const nonce = typeof rawArgs.nonce === 'string' ? rawArgs.nonce.trim() : '';
+        const rawClient = typeof rawArgs.client === 'string' ? rawArgs.client.trim() : '';
+        const resolvedClient = lookupClientId(rawClient);
+        const clientVersion = sanitizeReportedMetadata(rawArgs.clientVersion, 64);
+        const clientOs = sanitizeReportedMetadata(rawArgs.clientOs, 64);
+        if (!PAIRING_SESSION_ID_RE.test(sessionId)) {
+          return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid pairing sessionId format (expected wspair_<hex>).' } }, 400, mcpHeaders);
+        }
+        if (!PAIRING_NONCE_RE.test(nonce)) {
+          return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid pairing nonce format (expected hex).' } }, 400, mcpHeaders);
+        }
+        if (!resolvedClient) {
+          return jsonResponse(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: `Unsupported client "${rawClient}". Provide a supported desktop client ID.` } },
+            400,
+            mcpHeaders,
+          );
+        }
+        if (!clientVersion || !clientOs) {
+          return jsonResponse(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: 'clientVersion and clientOs are required non-empty observed values.' } },
+            400,
+            mcpHeaders,
+          );
+        }
+        if (decodedSession && isDisallowedProbeClientName(decodedSession.clientName)) {
+          return jsonResponse(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: 'MCP initialize clientInfo identified a disallowed probe client.' } },
+            400,
+            mcpHeaders,
+          );
+        }
+        const reqNormalized = request
+          ? normalizeBootstrapMcpEndpoint(new URL(request.url).origin + '/mcp', { allowLoopbackHttp: true })
+          : null;
+        if (!reqNormalized) {
+          return jsonResponse(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: 'Bootstrap handshake requires HTTPS /mcp (or loopback HTTP in local tests).' } },
+            400,
+            mcpHeaders,
+          );
+        }
+        if (rawArgs.expectedEndpoint !== undefined) {
+          const expectedNormalized = normalizeBootstrapMcpEndpoint(rawArgs.expectedEndpoint, { allowLoopbackHttp: true });
+          if (!expectedNormalized || expectedNormalized.endpoint !== reqNormalized.endpoint) {
+            return jsonResponse(
+              { jsonrpc: '2.0', id, error: { code: -32602, message: 'expectedEndpoint does not match this /mcp endpoint.' } },
+              400,
+              mcpHeaders,
+            );
+          }
+        }
+        try {
+          payload = await buildBootstrapHandshakeReceipt({
+            bootstrapMode: typeof defaults.workersUrl !== 'string',
+            transportSecurity: reqNormalized.transportSecurity,
+            sessionId,
+            nonce,
+            endpoint: reqNormalized.endpoint,
+            mcpProtocolVersion: decodedSession?.protocolVersion ?? headerVersion,
+            mcpSessionId: decodedSession && rawSessionId ? rawSessionId.trim() : null,
+            initializeObserved: decodedSession !== null,
+            receivedAtIso: new Date().toISOString(),
+            clientId: resolvedClient,
+            clientVersion,
+            clientOs,
+            initializeClientName: decodedSession?.clientName ?? null,
+            initializeClientVersion: decodedSession?.clientVersion ?? null,
+          });
+        } catch (err) {
+          return jsonResponse(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: err instanceof Error ? err.message : 'Invalid handshake request' } },
+            400,
+            mcpHeaders,
+          );
         }
       } else if (name === 'ingest_boss_telemetry') {
         try {

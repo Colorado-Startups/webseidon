@@ -258,6 +258,41 @@ pre {
   gap: 3px;
 }
 
+.pairing-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pairing-prompt {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+  color: var(--fg);
+}
+
+.pairing-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.pairing-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  resize: vertical;
+}
+
 .status-idle,
 .status-signup-guided {
   background: var(--mist);
@@ -300,6 +335,7 @@ pre {
 a:focus-visible,
 select:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 .quest-btn:focus-visible,
 .boss-toggle:focus-visible {
   outline: 2px solid var(--accent);

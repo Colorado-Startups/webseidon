@@ -25,6 +25,16 @@ import {
   type ProviderId,
 } from '../../packages/core/onboarding.ts';
 
+import {
+  DEFAULT_BOOTSTRAP_MCP_ENDPOINT,
+  IDENTITY_CAVEAT,
+  cancelPairingSession,
+  createPairingSession,
+  verifyPairingHandshakeReceipt,
+  type BootstrapHandshakeReceipt,
+  type PairingSession,
+} from '../../packages/mcp-worker/pairing.ts';
+
 export {
   ONBOARDING_BOUNDARIES,
   PLUGIN_PREFIX,
@@ -85,15 +95,21 @@ function makePill(text: string, extraClass = ''): HTMLSpanElement {
   return pill;
 }
 
-function renderClientDisclosure(clientId: string): void {
+function renderClientDisclosure(
+  clientId: string,
+  observedReceipt: BootstrapHandshakeReceipt | null = null,
+): void {
   const box = el<HTMLElement>('clientDisclosure');
   if (!box) return;
   const info = getClientDisclosure(clientId);
+  const matchedReceipt = observedReceipt && observedReceipt.client.id === info.clientId ? observedReceipt : null;
 
   const pills = document.createElement('div');
   pills.className = 'disclosure-pills';
   pills.append(
-    makePill('Untested export', 'status-pending'),
+    matchedReceipt
+      ? makePill('Bootstrap handshake observed (self-reported)', 'status-authorized')
+      : makePill('Untested export', 'status-pending'),
     makePill(
       info.subscriptionRequirement === 'separate-paid-or-account'
         ? 'Separate account / subscription'
@@ -105,7 +121,9 @@ function renderClientDisclosure(clientId: string): void {
 
   const verifyP = document.createElement('p');
   verifyP.className = 'muted';
-  verifyP.textContent = info.verificationLabel;
+  verifyP.textContent = matchedReceipt
+    ? `Observed ${matchedReceipt.client.id}@${matchedReceipt.client.reportedVersion} (${matchedReceipt.client.reportedOs}) at ${matchedReceipt.endpoint}. Other clients remain untested exports. ${IDENTITY_CAVEAT}`
+    : info.verificationLabel;
 
   const subP = document.createElement('p');
   subP.className = 'muted';
@@ -131,9 +149,170 @@ export function mountOnboardingUi(opts: { initialClient?: string } = {}): Onboar
   let state = createOnboardingState();
   let desktopHandlers: OnboardingDesktopHandlers | null = null;
   let clientId = opts.initialClient ?? 'claude';
+  let pairingSession: PairingSession | null = null;
+  let pairingNote =
+    'Start a session, run verify_bootstrap_handshake from your desktop AI client, and paste the JSON receipt here.';
+  let pairingRejected = false;
+  let pairingReceiptDraft = '';
+  let lastObservedReceipt: BootstrapHandshakeReceipt | null = null;
 
   const hasDesktopHandler = (provider: ProviderId): boolean =>
     Boolean(provider === 'github' ? desktopHandlers?.connectGithub : desktopHandlers?.connectCloudflare);
+
+  const renderPairing = (): void => {
+    const host = el<HTMLElement>('bootstrapPairing');
+    if (!host) return;
+
+    const head = document.createElement('div');
+    head.className = 'panel-head';
+    const title = document.createElement('h3');
+    title.id = 'pairingHeading';
+    title.textContent = 'Bootstrap HTTPS /mcp Pairing';
+
+    let badgeText = 'Not paired';
+    let badgeClass = 'status-idle';
+    if (pairingRejected) {
+      badgeText = 'Rejected';
+      badgeClass = 'status-denied';
+    } else if (pairingSession?.status === 'pending') {
+      badgeText = 'Pending handshake';
+      badgeClass = 'status-pending';
+    } else if (pairingSession?.status === 'cancelled') {
+      badgeText = 'Cancelled';
+      badgeClass = 'status-cancelled';
+    } else if (pairingSession?.status === 'expired') {
+      badgeText = 'Expired';
+      badgeClass = 'status-expired';
+    } else if (pairingSession?.status === 'verified') {
+      badgeText = 'Handshake observed (self-reported)';
+      badgeClass = 'status-authorized';
+    }
+    const badge = makePill(badgeText, badgeClass);
+    badge.dataset.pairingStatus = pairingRejected ? 'rejected' : (pairingSession?.status ?? 'idle');
+    head.append(title, badge);
+
+    const caveatP = document.createElement('p');
+    caveatP.className = 'muted';
+    caveatP.textContent =
+      `${IDENTITY_CAVEAT} Curl, ZIP export, provider login, and URL attachment alone earn zero pairing proof.`;
+
+    const actions = document.createElement('div');
+    actions.className = 'controls';
+
+    const startBtn = document.createElement('button');
+    startBtn.type = 'button';
+    startBtn.className = 'btn btn-xs active';
+    startBtn.dataset.pairingStart = 'true';
+    startBtn.textContent = 'Start Bootstrap Pairing Session';
+    startBtn.onclick = () => {
+      pairingSession = createPairingSession({
+        expectedEndpoint: DEFAULT_BOOTSTRAP_MCP_ENDPOINT,
+        expectedClientId: clientId,
+      });
+      pairingRejected = false;
+      pairingReceiptDraft = '';
+      pairingNote = `Waiting for ${pairingSession.expectedClientId ?? 'desktop client'} tool call before ${pairingSession.expiresAtIso}.`;
+      renderPairing();
+    };
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-xs';
+    cancelBtn.dataset.pairingCancel = 'true';
+    cancelBtn.textContent = 'Cancel Session';
+    cancelBtn.disabled = pairingSession?.status !== 'pending';
+    cancelBtn.onclick = () => {
+      if (!pairingSession) return;
+      pairingSession = cancelPairingSession(pairingSession);
+      pairingRejected = false;
+      pairingNote = 'Pairing session cancelled. This session cannot accept a handshake receipt.';
+      renderPairing();
+    };
+
+    actions.append(startBtn, cancelBtn);
+
+    const children: HTMLElement[] = [head, caveatP, actions];
+
+    if (pairingSession) {
+      const box = document.createElement('div');
+      box.className = 'pairing-box';
+
+      const meta = document.createElement('p');
+      meta.className = 'mono muted';
+      meta.textContent =
+        `sessionId=${pairingSession.sessionId} | nonce=${pairingSession.nonce} | endpoint=${pairingSession.expectedEndpoint} | expires=${pairingSession.expiresAtIso}`;
+
+      const prompt = document.createElement('pre');
+      prompt.className = 'mono pairing-prompt';
+      prompt.textContent = pairingSession.toolCallPrompt;
+
+      box.append(meta, prompt);
+      children.push(box);
+    }
+
+    const receiptLabel = document.createElement('label');
+    receiptLabel.className = 'pairing-label muted';
+    receiptLabel.htmlFor = 'pairingReceiptInput';
+    receiptLabel.textContent = 'Paste JSON receipt from verify_bootstrap_handshake:';
+
+    const receiptInput = document.createElement('textarea');
+    receiptInput.id = 'pairingReceiptInput';
+    receiptInput.className = 'mono pairing-textarea';
+    receiptInput.rows = 3;
+    receiptInput.placeholder = '{"schemaVersion":1,"kind":"bootstrap-handshake-receipt",...}';
+    receiptInput.value = pairingReceiptDraft;
+    receiptInput.oninput = () => {
+      pairingReceiptDraft = receiptInput.value;
+    };
+
+    const verifyRow = document.createElement('div');
+    verifyRow.className = 'controls';
+    const verifyBtn = document.createElement('button');
+    verifyBtn.type = 'button';
+    verifyBtn.className = 'btn btn-xs';
+    verifyBtn.dataset.pairingVerify = 'true';
+    verifyBtn.textContent = 'Verify Handshake Receipt';
+    verifyBtn.onclick = async () => {
+      if (!pairingSession) {
+        pairingRejected = true;
+        pairingNote = 'Rejected: start a pairing session before verifying a receipt.';
+        renderPairing();
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(pairingReceiptDraft);
+      } catch {
+        pairingRejected = true;
+        pairingNote = 'Rejected (invalid_receipt): paste valid JSON returned by verify_bootstrap_handshake.';
+        renderPairing();
+        return;
+      }
+      const result = await verifyPairingHandshakeReceipt(pairingSession, parsed);
+      pairingSession = result.session;
+      if (result.accepted) {
+        pairingRejected = false;
+        lastObservedReceipt = result.receipt;
+        pairingNote =
+          `Verified (${result.receipt.identityAssurance}): ${result.receipt.client.id}@${result.receipt.client.reportedVersion} (${result.receipt.client.reportedOs}) on ${result.receipt.endpoint} | initialize=${result.receipt.initializeObserved} | digest=${result.receipt.receiptDigest.slice(0, 16)}...`;
+        renderClientDisclosure(clientId, lastObservedReceipt);
+      } else {
+        pairingRejected = true;
+        pairingNote = `Rejected (${result.reason}): ${result.detail}`;
+      }
+      renderPairing();
+    };
+    verifyRow.appendChild(verifyBtn);
+
+    const statusLine = document.createElement('p');
+    statusLine.className = 'mono muted provider-status-line';
+    statusLine.dataset.pairingNote = 'true';
+    statusLine.setAttribute('aria-live', 'polite');
+    statusLine.textContent = pairingNote;
+
+    children.push(receiptLabel, receiptInput, verifyRow, statusLine);
+    host.replaceChildren(...children);
+  };
 
   const renderProviders = (): void => {
     const host = el<HTMLElement>('providerOnboarding');
@@ -313,19 +492,20 @@ export function mountOnboardingUi(opts: { initialClient?: string } = {}): Onboar
     host.replaceChildren(head, grid, boundaries);
   };
 
-  renderClientDisclosure(clientId);
+  renderClientDisclosure(clientId, lastObservedReceipt);
+  renderPairing();
   renderProviders();
 
   const clientSelect = el<HTMLSelectElement>('clientSelect');
   clientSelect?.addEventListener('change', () => {
     clientId = clientSelect.value;
-    renderClientDisclosure(clientId);
+    renderClientDisclosure(clientId, lastObservedReceipt);
   });
 
   activeController = {
     updateClient(nextClientId: string) {
       clientId = nextClientId;
-      renderClientDisclosure(clientId);
+      renderClientDisclosure(clientId, lastObservedReceipt);
     },
     getState() {
       return state;

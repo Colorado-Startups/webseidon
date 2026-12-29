@@ -3,12 +3,18 @@
  * DESKTOP_CLIENTS, and MCP_TOOLS for OpenAI Apps, Claude Connectors, Official MCP Registry,
  * Antigravity, VS Code Copilot, Zed, Goose, and OpenCode.
  */
-import { assertSafePublicUrl, buildZip } from '@colorado-startups/character-kit/pack';
+import {
+  assertSafePublicUrl,
+  buildM365Bundle,
+  buildOpenAiPluginBundle as buildKitOpenAiPluginBundle,
+  buildZip,
+  type PackToolDefinition,
+} from '@colorado-startups/character-kit/pack';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet, sanitizeWorkersUrl } from '../packages/core/clients.ts';
+import { DESKTOP_CLIENTS, buildMcpSnippet, sanitizeWorkersUrl } from '../packages/core/clients.ts';
 import { MCP_TOOLS } from '../packages/mcp-worker/handler.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,6 +42,27 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
   const serverJson = JSON.parse(readFileSync(join(ROOT, 'server.json'), 'utf8')) as Record<string, unknown>;
   const safeOrigin = sanitizeWorkersUrl(workersOrigin);
   const endpoint = `${safeOrigin.replace(/\/+$/, '')}/mcp`;
+  const m365Tools: PackToolDefinition[] = MCP_TOOLS.filter((t) =>
+    t.name === 'audit_harbor' || t.name === 'suggest_next_node' || t.name === 'get_preview_url',
+  ).map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: t.inputSchema as Record<string, unknown>,
+    annotations: { ...t.annotations },
+  }));
+  const m365AiPlugin = buildM365Bundle({
+    id: 'webseidon',
+    appId: String(serverJson.name ?? 'webseidon'),
+    name: 'Webseidon',
+    shortDescription: 'Read-only website Voyage, 8 Adventures, Boss Audits, and Cloudflare Workers preview links.',
+    version: String(serverJson.version ?? '1.0.0'),
+    websiteUrl: safeOrigin.replace(/\/+$/, ''),
+    privacyUrl: `${safeOrigin.replace(/\/+$/, '')}/privacy`,
+    termsOfUseUrl: `${safeOrigin.replace(/\/+$/, '')}/terms`,
+    mcpUrl: endpoint,
+    auth: { type: 'none' },
+    tools: m365Tools,
+  }).aiPluginJson;
 
   const clientConfigs: Record<string, ClientConfigEntry> = {};
   for (const client of DESKTOP_CLIENTS) {
@@ -45,7 +72,7 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
       format: snippet.format,
       content: snippet.configText,
       ...(client.id === 'm365'
-        ? { companionFiles: { 'mcp-configs/m365/mcp-plugin.json': JSON.stringify(buildM365PluginManifest(workersOrigin), null, 2) } }
+        ? { companionFiles: { 'mcp-configs/m365/mcp-plugin.json': JSON.stringify(m365AiPlugin, null, 2) } }
         : {}),
     };
   }
@@ -123,25 +150,37 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
     keywords?: string[];
   };
 
-  const mcpJson = {
-    $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
-    mcpServers: {
-      webseidon: {
-        type: 'streamable-http',
-        url: endpoint,
-        extensions: {
-          'com.openai': {
-            auth: { type: 'none' },
-          },
-        },
-      },
-    },
-  };
-
-  const pluginJson = {
-    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-    name: 'webseidon',
+  const baseBundle = buildKitOpenAiPluginBundle({
+    id: 'webseidon',
+    displayName: 'Webseidon',
+    shortDescription: 'Website builder & /mcp harbor',
+    longDescription:
+      'Webseidon guides founders and builders from zero to a hardened Cloudflare Workers + Static Assets website. Audit your 5-Node Setup Voyage, 8 Craft/Reach/Fortress adventures, Boss HP shields, and preview URLs over stateless read-only Remote /mcp tools.',
     version: pluginMeta.version,
+    developerName: 'Colorado Startups',
+    category: 'Developer Tools',
+    capabilities: ['Audit Harbor readiness', 'Preview Cloudflare Workers'],
+    license: 'Apache-2.0',
+    websiteURL: `${safeOrigin}/`,
+    supportURL: 'https://github.com/Colorado-Startups/webseidon/issues',
+    privacyPolicyURL: `${safeOrigin}/privacy/`,
+    termsOfServiceURL: `${safeOrigin}/terms/`,
+    mcpUrl: endpoint,
+    authType: 'none',
+    defaultPrompt: [
+      'Audit my site harbor state.',
+      'Compute a Workers preview URL.',
+      'List the 8 Harbor adventures.',
+    ],
+    composerIconPath: './assets/webseidon-icon.png',
+    logoPath: './assets/webseidon-icon.png',
+    brandColor: '#001970',
+  });
+
+  const mcpJson = baseBundle.mcpJson;
+  const baseExt = (baseBundle.pluginJson.extensions as Record<string, Record<string, unknown>>)['com.openai'];
+  const pluginJson = {
+    ...baseBundle.pluginJson,
     description: 'Audit website structure, theme, brand, SEO, AEO, and Cloudflare Free Edge via stateless read-only Remote /mcp.',
     author: {
       name: 'Colorado Startups',
@@ -149,31 +188,10 @@ export function buildOpenAiPluginBundle(workersOrigin = 'https://webseidon-game.
     },
     homepage: `${safeOrigin}/`,
     repository: 'https://github.com/Colorado-Startups/webseidon',
-    license: 'Apache-2.0',
     keywords: pluginMeta.keywords ?? ['website', 'cloudflare-workers', 'mcp', 'astro', 'brand-light'],
     extensions: {
       'com.openai': {
-        interface: {
-          displayName: 'Webseidon',
-          shortDescription: 'Website builder & /mcp harbor',
-          longDescription:
-            'Webseidon guides founders and builders from zero to a hardened Cloudflare Workers + Static Assets website. Audit your 5-Node Setup Voyage, 8 Craft/Reach/Fortress adventures, Boss HP shields, and preview URLs over stateless read-only Remote /mcp tools.',
-          developerName: 'Colorado Startups',
-          category: 'Developer Tools',
-          capabilities: ['Audit Harbor readiness', 'Preview Cloudflare Workers'],
-          websiteURL: `${safeOrigin}/`,
-          supportURL: 'https://github.com/Colorado-Startups/webseidon/issues',
-          privacyPolicyURL: `${safeOrigin}/privacy/`,
-          termsOfServiceURL: `${safeOrigin}/terms/`,
-          defaultPrompt: [
-            'Audit my site harbor state.',
-            'Compute a Workers preview URL.',
-            'List the 8 Harbor adventures.',
-          ],
-          brandColor: '#001970',
-          composerIcon: './assets/webseidon-icon.png',
-          logo: './assets/webseidon-icon.png',
-        },
+        ...baseExt,
         onboardingSkill: './skills/webseidon/SKILL.md',
         review: {
           test_cases: {

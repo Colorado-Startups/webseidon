@@ -1,4 +1,186 @@
 // GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.
+// node_modules/@colorado-startups/character-kit/registry/workers-ai.json
+var workers_ai_default = {
+  schemaVersion: "1.0.0",
+  checkedAt: "2026-12-16",
+  provider: "cloudflare-workers-ai",
+  freeTier: {
+    neuronsPerDay: 1e4,
+    resetUtc: "00:00",
+    quotaExhaustedStatus: 429,
+    costUsd: 0,
+    docUrl: "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+  },
+  excludedPrefixes: [
+    "@cf/qwen/",
+    "@cf/deepseek-ai/",
+    "@cf/baai/"
+  ],
+  defaultModelIds: {
+    text: "@cf/openai/gpt-oss-20b",
+    multimodal: "@cf/meta/llama-4-scout-17b-16e-instruct",
+    embedding: "@cf/google/embeddinggemma-2",
+    image: "@cf/black-forest-labs/flux-2-klein-4b",
+    speech: "@cf/openai/whisper-large-v3-turbo"
+  },
+  models: [
+    {
+      id: "@cf/openai/gpt-oss-20b",
+      name: "GPT-OSS 20B",
+      task: "text",
+      license: "Apache-2.0",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/",
+      summary: "OpenAI Apache-2.0 20B open-weight text reasoning and generation model on Workers AI."
+    },
+    {
+      id: "@cf/meta/llama-3.2-3b-instruct",
+      name: "Llama 3.2 3B Instruct",
+      task: "text",
+      license: "Llama 3.2 Community License",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/llama-3.2-3b-instruct/",
+      summary: "Compact Meta 3B instruction-tuned text model for fast Workers AI free-tier tasks."
+    },
+    {
+      id: "@cf/meta/llama-3.2-1b-instruct",
+      name: "Llama 3.2 1B Instruct",
+      task: "text",
+      license: "Llama 3.2 Community License",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/llama-3.2-1b-instruct/",
+      summary: "Ultra-light Meta 1B instruction-tuned text model for low-neuron inference."
+    },
+    {
+      id: "@cf/google/gemma-4-26b-a4b-it",
+      name: "Gemma 4 26B A4B IT",
+      task: "text",
+      license: "Apache-2.0",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/",
+      summary: "Google Apache-2.0 Gemma 4 26B (4B active) instruction-tuned text model on Workers AI."
+    },
+    {
+      id: "@cf/meta/llama-4-scout-17b-16e-instruct",
+      name: "Llama 4 Scout 17B 16E Instruct",
+      task: "multimodal",
+      license: "Llama 4 Community License",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/",
+      summary: "Meta Llama 4 Scout 17B 16-expert multimodal vision-and-text model on Workers AI."
+    },
+    {
+      id: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      name: "Mistral Small 3.1 24B Instruct",
+      task: "text",
+      license: "Apache-2.0",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/mistral-small-3.1-24b-instruct/",
+      summary: "Mistral Apache-2.0 24B instruction-tuned text model on Workers AI."
+    },
+    {
+      id: "@cf/google/embeddinggemma-2",
+      name: "EmbeddingGemma 2",
+      task: "embedding",
+      license: "Apache-2.0",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/",
+      summary: "Google Apache-2.0 text embedding model on Workers AI."
+    },
+    {
+      id: "@cf/black-forest-labs/flux-2-klein-4b",
+      name: "FLUX.2 [klein] 4B",
+      task: "image",
+      license: "Apache-2.0",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/",
+      summary: "Black Forest Labs Apache-2.0 FLUX.2 [klein] 4B image generation model on Workers AI."
+    },
+    {
+      id: "@cf/openai/whisper-large-v3-turbo",
+      name: "Whisper Large v3 Turbo",
+      task: "speech",
+      license: "MIT",
+      freeTier: true,
+      costUsd: 0,
+      commercialUse: true,
+      checkedAt: "2026-12-16",
+      docUrl: "https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/",
+      summary: "OpenAI MIT automatic speech recognition model on Workers AI."
+    }
+  ]
+};
+
+// node_modules/@colorado-startups/character-kit/registry/workers-ai.mjs
+var REQUIRED_EXCLUDED_PREFIXES = Object.freeze(["@cf/qwen/", "@cf/deepseek-ai/", "@cf/baai/"]);
+function cloneJsonValue(value) {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneJsonValue(item));
+  }
+  const copy = {};
+  for (const key of Object.keys(value)) {
+    Object.defineProperty(copy, key, {
+      value: cloneJsonValue(value[key]),
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+  return copy;
+}
+function deepFreeze(value) {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      deepFreeze(item);
+    }
+    return Object.freeze(value);
+  }
+  for (const key of Object.keys(value)) {
+    deepFreeze(value[key]);
+  }
+  return Object.freeze(value);
+}
+var WORKERS_AI_REGISTRY = deepFreeze(cloneJsonValue(workers_ai_default));
+var WORKERS_AI_MODELS = WORKERS_AI_REGISTRY.models;
+var MODEL_BY_ID = /* @__PURE__ */ new Map();
+for (const model of WORKERS_AI_MODELS) {
+  MODEL_BY_ID.set(model.id.toLowerCase(), model);
+}
+
+// node_modules/@colorado-startups/character-kit/packages/worker/ai.mjs
+var DEFAULT_WORKERS_AI_AUDIO_BYTES = 10 * 1024 * 1024;
+var WORKERS_AI_RETRY_AT_UTC = `${WORKERS_AI_REGISTRY.freeTier.resetUtc}Z`;
+
 // node_modules/@colorado-startups/character-kit/packages/worker/gates.mjs
 var DEFAULT_MAX_BODY_BYTES = 512 * 1024;
 var encoder = new TextEncoder();
@@ -19,12 +201,12 @@ var DEFAULT_CSP = [
 ].join("; ");
 
 // node_modules/@colorado-startups/character-kit/packages/worker/mcp.mjs
-var SUPPORTED_PROTOCOL_VERSIONS = [
+var SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
   "2025-11-25",
   "2025-06-18",
   "2025-03-26",
   "2024-11-05"
-];
+]);
 var LATEST_PROTOCOL_VERSION = "2026-07-28";
 var DEFAULT_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
 var LEGACY_PROTOCOL_VERSION = "2025-06-18";
@@ -33,299 +215,520 @@ var DUAL_SPEC_PROTOCOL_VERSIONS = Object.freeze([
   ...SUPPORTED_PROTOCOL_VERSIONS
 ]);
 
-// node_modules/@colorado-startups/character-kit/packages/worker/server-card.mjs
-var SERVER_CARD_CORS_HEADERS = Object.freeze([
-  Object.freeze(["access-control-allow-origin", "*"]),
-  Object.freeze(["access-control-allow-methods", "GET, HEAD, OPTIONS"]),
-  Object.freeze(["access-control-allow-headers", "Accept, Content-Type, If-None-Match"]),
-  Object.freeze(["access-control-expose-headers", "ETag"])
-]);
-
 // node_modules/@colorado-startups/character-kit/registry/ai-clients.json
-var ai_clients_default = {
+var ai_clients_default = { clients: [{ id: "hermes", aliases: ["hermes-agent", "hermes-desktop"], name: "Hermes Desktop", configPath: "~/.hermes/config.yaml", configFormat: "yaml", remoteConfigKind: "hermesYaml", docUrl: "https://hermes-agent.org/docs", tier: "oss-team", oss: true }, { id: "goose", aliases: [], name: "Goose", configPath: "~/.config/goose/config.yaml", configFormat: "yaml", remoteConfigKind: "gooseYaml", docUrl: "https://block.github.io/goose/docs/getting-started/using-extensions", tier: "oss-team", oss: true }, { id: "openclaw", aliases: ["openclaw-desktop"], name: "OpenClaw Desktop", configPath: "~/.openclaw/openclaw.json", configFormat: "json", remoteConfigKind: "openclawMcp", docUrl: "https://openclaw.ai/docs/mcp", tier: "oss-team", oss: true }, { id: "openhands", aliases: ["agent-canvas"], name: "OpenHands Desktop (Agent Canvas)", configPath: "Settings > MCP Servers", configFormat: "portal", remoteConfigKind: "mcpServers", docUrl: "https://docs.openhands.dev", tier: "oss-team", oss: true }, { id: "opencode", aliases: [], name: "OpenCode", configPath: "~/.config/opencode/opencode.json", configFormat: "json", remoteConfigKind: "opencodeMcp", docUrl: "https://opencode.ai/docs/mcp-servers", tier: "oss-team", oss: true }, { id: "jan", aliases: ["jan-desktop"], name: "Jan Desktop", configPath: "~/jan/settings/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://jan.ai/docs", tier: "oss-local", oss: true }, { id: "anythingllm", aliases: ["anythingllm-desktop"], name: "AnythingLLM", configPath: "~/.config/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json", configFormat: "json", remoteConfigKind: "anythingllmMcp", docUrl: "https://docs.anythingllm.com/mcp-compatibility/overview", tier: "oss-local", oss: true }, { id: "ollama", aliases: ["ollmcp"], name: "Ollama", configPath: "~/.ollama/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://ollama.com", tier: "oss-local", oss: true }, { id: "claude", aliases: ["claude-desktop", "claude-code", "cowork"], name: "Claude Desktop / Cowork / Code", configPath: "claude_desktop_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://support.claude.com", tier: "everyday", oss: false }, { id: "antigravity", aliases: ["gemini", "agy"], name: "Antigravity / Gemini", configPath: "~/.gemini/config/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://antigravity.google/docs", tier: "everyday", oss: false }, { id: "openai", aliases: ["chatgpt", "codex"], name: "OpenAI ChatGPT / Codex CLI", configPath: "~/.codex/config.toml", configFormat: "toml", remoteConfigKind: "tomlMcpServers", docUrl: "https://developers.openai.com/codex/mcp", tier: "everyday", oss: false }, { id: "m365-copilot", aliases: ["copilot"], name: "Microsoft 365 Copilot", configPath: "Teams Developer Portal", configFormat: "portal", remoteConfigKind: "mcpServers", docUrl: "https://learn.microsoft.com/microsoft-365-copilot/extensibility/", tier: "everyday", oss: false }, { id: "grok", aliases: ["grok-build"], name: "xAI Grok Build", configPath: "~/.grok/config.toml", configFormat: "toml", remoteConfigKind: "tomlMcpServers", docUrl: "https://docs.x.ai", tier: "everyday", oss: false }, { id: "zed", aliases: [], name: "Zed", configPath: "~/.config/zed/settings.json", configFormat: "json", remoteConfigKind: "zedContextServers", docUrl: "https://zed.dev/docs/assistant/model-context-protocol", tier: "ide", oss: true }, { id: "devin", aliases: [], name: "Devin Desktop", configPath: "~/.config/devin/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://docs.devin.ai", tier: "ide", oss: false }, { id: "github-copilot", aliases: ["vscode", "copilot-vscode"], name: "GitHub Copilot", configPath: ".vscode/mcp.json", configFormat: "json", remoteConfigKind: "vscodeServers", docUrl: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers", tier: "ide", oss: false }, { id: "cursor", aliases: [], name: "Cursor", configPath: "~/.cursor/mcp.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://docs.cursor.com/context/model-context-protocol", tier: "ide", oss: false }, { id: "windsurf", aliases: [], name: "Windsurf", configPath: "~/.codeium/windsurf/mcp_config.json", configFormat: "json", remoteConfigKind: "windsurfServerUrl", docUrl: "https://docs.windsurf.com/windsurf/mcp", tier: "ide", oss: false }, { id: "lmstudio", aliases: [], name: "LM Studio", configPath: "~/.lmstudio/mcp.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://lmstudio.ai/docs/app/plugins/mcp", tier: "ide", oss: false }] };
+
+// node_modules/@colorado-startups/character-kit/registry/oss-stack.json
+var oss_stack_default = {
   schemaVersion: "1.0.0",
-  checkedAt: "2026-12-14",
-  clients: [
+  checkedAt: "2026-12-16",
+  defaultModelIds: [
+    "blender-3d",
+    "blender-mcp",
+    "blender-rigify",
+    "gltf-transform",
+    "meshoptimizer",
+    "ktx2-basis",
+    "comfyui-flux2-klein-4b",
+    "material-maker",
+    "comfyui-mochi-1",
+    "threejs-webgl",
+    "pixijs-2d",
+    "godot-mcp",
+    "kokoro-webaudio"
+  ],
+  domains: [
     {
-      id: "devin",
-      aliases: [],
-      name: "Devin Desktop",
-      configPath: "~/.config/devin/mcp_config.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://docs.devin.ai",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: "devin mcp add -s user {slug} {url}",
-      stdioCliTemplate: "devin mcp add -s user {slug} -- npx -y {pkg}",
-      deeplinkTemplate: null,
-      remoteConfigKind: "mcpServers",
-      stepsTemplate: [
-        "Copy and run devin mcp add in your terminal.",
-        "Register {name} under user scope for Devin Desktop.",
-        "Approve sign-in in the {name} app window when prompted."
+      id: "game-design",
+      name: "Game Design & Physics",
+      description: "Open-source game engines, MCP authoring bridges, and rigid-body physics.",
+      tools: [
+        {
+          id: "godot-mcp",
+          name: "Godot MCP",
+          domain: "game-design",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://docs.godotengine.org",
+          checkedAt: "2026-12-16",
+          summary: "Godot Engine with MCP scene authoring bridge for 2D and 3D games."
+        },
+        {
+          id: "bevy",
+          name: "Bevy Engine",
+          domain: "game-design",
+          license: "MIT OR Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://bevyengine.org/learn/",
+          checkedAt: "2026-12-16",
+          summary: "Data-driven Rust ECS game engine with native and WebGPU rendering."
+        },
+        {
+          id: "rapier-physics",
+          name: "Rapier Physics",
+          domain: "game-design",
+          license: "Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://rapier.rs/docs/",
+          checkedAt: "2026-12-16",
+          summary: "Deterministic 2D and 3D physics engine for Rust and WebAssembly."
+        }
       ]
     },
     {
-      id: "claude",
-      aliases: ["claude-desktop", "claude-code", "cowork"],
-      name: "Claude Desktop / Cowork / Code",
-      configPath: "claude_desktop_config.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://support.claude.com",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: "claude mcp add --transport http {slug} {url}",
-      stdioCliTemplate: "claude mcp add {slug} -- npx -y {pkg}",
-      deeplinkTemplate: null,
-      remoteConfigKind: "mcpServers",
-      stepsTemplate: [
-        "Open Customize, Connectors, and Add custom connector.",
-        "Paste your {name} MCP URL and keep OAuth with DCR enabled.",
-        "Click Connect and approve sign-in in the {name} app window."
+      id: "character-3d",
+      name: "3D Character & Geometry",
+      description: "Open-source 3D modeling, generative mesh synthesis, and glTF optimization.",
+      tools: [
+        {
+          id: "blender-3d",
+          name: "Blender 3D",
+          domain: "character-3d",
+          license: "GPL-3.0-or-later",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://docs.blender.org",
+          checkedAt: "2026-12-16",
+          summary: "Headless and GUI 3D character sculpting, modeling, and glTF export."
+        },
+        {
+          id: "blender-mcp",
+          name: "Blender MCP (mcp-for-blender)",
+          domain: "character-3d",
+          license: "GPL-3.0-or-later",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://github.com/ahujasid/blender-mcp",
+          checkedAt: "2026-12-16",
+          summary: "Model Context Protocol bridge for headless and live Blender 3D scene authoring."
+        },
+        {
+          id: "shap-e-mit",
+          name: "Shap-E",
+          domain: "character-3d",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          deprecated: true,
+          docUrl: "https://github.com/openai/shap-e",
+          checkedAt: "2026-12-16",
+          summary: "MIT-licensed implicit neural 3D asset generator retained for backwards compatibility."
+        },
+        {
+          id: "gltf-transform",
+          name: "glTF Transform",
+          domain: "character-3d",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://gltf-transform.dev",
+          checkedAt: "2026-12-16",
+          summary: "CLI and SDK for glTF 2.0 inspection, pruning, quantization, and packing."
+        },
+        {
+          id: "meshoptimizer",
+          name: "meshoptimizer",
+          domain: "character-3d",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://meshoptimizer.org",
+          checkedAt: "2026-12-16",
+          summary: "Vertex cache, overdraw, and meshlet compression for fast GPU uploads."
+        },
+        {
+          id: "ktx2-basis",
+          name: "Basis Universal KTX2",
+          domain: "character-3d",
+          license: "Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://github.com/BinomialLLC/basis_universal",
+          checkedAt: "2026-12-16",
+          summary: "GPU-compressed KTX2 supercompressed texture transcoder and encoder."
+        }
       ]
     },
     {
-      id: "antigravity",
-      aliases: ["gemini", "agy"],
-      name: "Antigravity / Gemini",
-      configPath: "~/.gemini/config/mcp_config.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://antigravity.google/docs",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: "agy mcp add --type http {slug} {url}",
-      stdioCliTemplate: "agy mcp add {slug} -- npx -y {pkg}",
-      deeplinkTemplate: null,
-      remoteConfigKind: "mcpServers",
-      stepsTemplate: [
-        "Run agy mcp add or open Connected Apps.",
-        "Paste your {name} MCP URL and continue OAuth sign-in.",
-        "Approve sign-in in the {name} app window when connected."
+      id: "rigging-animation",
+      name: "Rigging & Animation",
+      description: "Open-source skeletal rigging, IK/FK controls, and keyframe export.",
+      tools: [
+        {
+          id: "blender-rigify",
+          name: "Blender Rigify",
+          domain: "rigging-animation",
+          license: "GPL-3.0-or-later",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://docs.blender.org/manual/en/latest/addons/rigging/rigify/index.html",
+          checkedAt: "2026-12-16",
+          summary: "Built-in Blender humanoid, quadruped, and facial armature generator."
+        }
       ]
     },
     {
-      id: "zed",
-      aliases: [],
-      name: "Zed",
-      configPath: "~/.config/zed/settings.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://zed.dev/docs/assistant/model-context-protocol",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: null,
-      stdioCliTemplate: null,
-      deeplinkTemplate: null,
-      remoteConfigKind: "zedContextServers",
-      stepsTemplate: [
-        "Open ~/.config/zed/settings.json in Zed.",
-        "Paste context_servers.{slug} with your {name} MCP URL.",
-        "Open Agent Panel and approve sign-in when prompted."
+      id: "images-pbr",
+      name: "Images & PBR Materials",
+      description: "Permissive image generation and procedural PBR texture authoring.",
+      tools: [
+        {
+          id: "comfyui-flux2-klein-4b",
+          name: "ComfyUI FLUX.2 [klein] 4B",
+          domain: "images-pbr",
+          license: "Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+          checkedAt: "2026-12-16",
+          summary: "Apache-2.0 compact FLUX.2 [klein] 4B image generation pipeline running inside ComfyUI."
+        },
+        {
+          id: "comfyui-flux-schnell",
+          name: "ComfyUI FLUX.1 [schnell]",
+          domain: "images-pbr",
+          license: "Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          deprecated: true,
+          docUrl: "https://docs.comfy.org",
+          checkedAt: "2026-12-16",
+          summary: "Apache-2.0 FLUX.1 [schnell] pipeline retained for backwards compatibility."
+        },
+        {
+          id: "material-maker",
+          name: "Material Maker",
+          domain: "images-pbr",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://www.materialmaker.org",
+          checkedAt: "2026-12-16",
+          summary: "Procedural node-based PBR albedo, normal, roughness, and metallic baker."
+        }
       ]
     },
     {
-      id: "opencode",
-      aliases: [],
-      name: "OpenCode",
-      configPath: "~/.config/opencode/opencode.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://opencode.ai/docs/mcp-servers",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: "opencode mcp add --global --url {url} {slug}",
-      stdioCliTemplate: "opencode mcp add --global {slug} -- npx -y {pkg}",
-      deeplinkTemplate: null,
-      remoteConfigKind: "opencodeMcp",
-      stepsTemplate: [
-        "Run opencode mcp add or edit mcp.{slug} in opencode.json.",
-        "Keep type remote for OAuth connections.",
-        "Approve OAuth sign-in in the {name} app window."
+      id: "videos-cutscenes",
+      name: "Videos & Cutscenes",
+      description: "Permissive video synthesis and hardware-accelerated transcoding.",
+      tools: [
+        {
+          id: "comfyui-mochi-1",
+          name: "ComfyUI Mochi 1",
+          domain: "videos-cutscenes",
+          license: "Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://github.com/genmoai/mochi",
+          checkedAt: "2026-12-16",
+          summary: "Apache-2.0 open video generation workflow orchestrated via ComfyUI."
+        },
+        {
+          id: "ffmpeg-webcodecs",
+          name: "FFmpeg & WebCodecs",
+          domain: "videos-cutscenes",
+          license: "LGPL-2.1-or-later",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://ffmpeg.org/documentation.html",
+          checkedAt: "2026-12-16",
+          summary: "Cross-platform cutscene encoding, muxing, and browser WebCodecs playback."
+        }
       ]
     },
     {
-      id: "goose",
-      aliases: [],
-      name: "Goose",
-      configPath: "~/.config/goose/config.yaml",
-      configFormat: "yaml",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://block.github.io/goose/docs/getting-started/using-extensions",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: null,
-      stdioCliTemplate: null,
-      deeplinkTemplate: "goose://extension?url={encodedUrl}&type=streamable_http&id={slug}&name={encodedName}",
-      remoteConfigKind: "gooseYaml",
-      stepsTemplate: [
-        "Click Launch in Goose or copy the YAML snippet into ~/.config/goose/config.yaml.",
-        "Confirm type streamable_http with uri set to your {name} MCP URL.",
-        "Approve sign-in in the {name} app window when Goose connects."
+      id: "web-3d-interactivity",
+      name: "Web 3D & Interactivity",
+      description: "Browser WebGL and WebGPU 3D engines for interactive character scenes.",
+      tools: [
+        {
+          id: "threejs-webgl",
+          name: "Three.js",
+          domain: "web-3d-interactivity",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://threejs.org/docs/",
+          checkedAt: "2026-12-16",
+          summary: "Lightweight MIT WebGL and WebGPU 3D scene graph and glTF renderer."
+        },
+        {
+          id: "babylonjs-webgpu",
+          name: "Babylon.js",
+          domain: "web-3d-interactivity",
+          license: "Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://doc.babylonjs.com",
+          checkedAt: "2026-12-16",
+          summary: "Apache-2.0 WebGPU and WebGL2 real-time engine with PBR and physics."
+        },
+        {
+          id: "playcanvas-engine",
+          name: "PlayCanvas Engine",
+          domain: "web-3d-interactivity",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://developer.playcanvas.com",
+          checkedAt: "2026-12-16",
+          summary: "MIT WebGL2 and WebGPU runtime with glTF animation and spatial audio."
+        }
       ]
     },
     {
-      id: "ollama",
-      aliases: ["ollmcp"],
-      name: "Ollama",
-      configPath: "~/.ollama/mcp_config.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://ollama.com",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: "ollmcp mcp add --transport http {slug} {url}",
-      stdioCliTemplate: "ollmcp mcp add {slug} -- npx -y {pkg}",
-      deeplinkTemplate: null,
-      remoteConfigKind: "mcpServers",
-      stepsTemplate: [
-        "Run ollmcp mcp add or pair via your configured MCP host.",
-        "Use your {name} MCP URL or stdio package command.",
-        "Approve sign-in in the {name} app window when connected."
+      id: "vector-2d-ui",
+      name: "Vector, 2D & UI Motion",
+      description: "GPU-accelerated 2D sprites, vector graphics, and interactive state machines.",
+      tools: [
+        {
+          id: "pixijs-2d",
+          name: "PixiJS",
+          domain: "vector-2d-ui",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://pixijs.com/guides",
+          checkedAt: "2026-12-16",
+          summary: "MIT 2D WebGL and WebGPU renderer for sprites, HUDs, and particles."
+        },
+        {
+          id: "rive-oss-runtime",
+          name: "Rive Open-Source Runtime",
+          domain: "vector-2d-ui",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://rive.app/docs/runtimes/getting-started",
+          checkedAt: "2026-12-16",
+          summary: "MIT-licensed player runtimes for interactive vector state machines."
+        },
+        {
+          id: "thorvg-lottie",
+          name: "ThorVG Lottie",
+          domain: "vector-2d-ui",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://www.thorvg.org",
+          checkedAt: "2026-12-16",
+          summary: "MIT vector graphics and Lottie animation engine in C++ and Wasm."
+        }
       ]
     },
     {
-      id: "m365-copilot",
-      aliases: ["copilot"],
-      name: "Microsoft 365 Copilot",
-      configPath: "Teams Developer Portal",
-      configFormat: "portal",
-      transports: ["streamable-http"],
-      storeSafe: true,
-      docUrl: "https://learn.microsoft.com/microsoft-365-copilot/extensibility/",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: null,
-      stdioCliTemplate: null,
-      deeplinkTemplate: null,
-      remoteConfigKind: "mcpServers",
-      stepsTemplate: [
-        "Register OAuth in Teams Developer Portal using your {name} metadata.",
-        "Build and upload the Microsoft 365 Copilot agent ZIP package.",
-        "Approve sign-in in the {name} app window."
-      ]
-    },
-    {
-      id: "openai",
-      aliases: ["chatgpt", "codex"],
-      name: "OpenAI ChatGPT / Codex CLI",
-      configPath: "~/.codex/config.toml",
-      configFormat: "toml",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://developers.openai.com/codex/mcp",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: "codex mcp add {slug} --url {url}",
-      stdioCliTemplate: "codex mcp add {slug} -- npx -y {pkg}",
-      deeplinkTemplate: null,
-      remoteConfigKind: "tomlMcpServers",
-      stepsTemplate: [
-        "Run codex mcp add or add an MCP connector in ChatGPT Settings.",
-        "Point the connector to your {name} /mcp address.",
-        "Approve OAuth sign-in in the {name} app window."
-      ]
-    },
-    {
-      id: "grok",
-      aliases: ["grok-build"],
-      name: "xAI Grok Build",
-      configPath: "~/.grok/config.toml",
-      configFormat: "toml",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://docs.x.ai",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: "grok mcp add --transport http {slug} {url}",
-      stdioCliTemplate: "grok mcp add {slug} -- npx -y {pkg}",
-      deeplinkTemplate: null,
-      remoteConfigKind: "tomlMcpServers",
-      stepsTemplate: [
-        "Run grok mcp add --transport http {slug} <url> or edit ~/.grok/config.toml.",
-        "Keep [mcp_servers.{slug}] pointed at your {name} /mcp URL.",
-        "Approve sign-in in the {name} app window when Grok connects."
-      ]
-    },
-    {
-      id: "github-copilot",
-      aliases: ["vscode", "copilot-vscode"],
-      name: "GitHub Copilot",
-      configPath: ".vscode/mcp.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: null,
-      stdioCliTemplate: null,
-      deeplinkTemplate: null,
-      remoteConfigKind: "vscodeServers",
-      stepsTemplate: [
-        "Open .vscode/mcp.json or your VS Code MCP settings.",
-        "Add servers.{slug} with type http and your {name} MCP URL.",
-        "Start the server and approve sign-in when prompted."
-      ]
-    },
-    {
-      id: "cursor",
-      aliases: [],
-      name: "Cursor",
-      configPath: "~/.cursor/mcp.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://docs.cursor.com/context/model-context-protocol",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: null,
-      stdioCliTemplate: null,
-      deeplinkTemplate: null,
-      remoteConfigKind: "mcpServers",
-      stepsTemplate: [
-        "Open Cursor Settings, MCP, and edit ~/.cursor/mcp.json.",
-        "Paste mcpServers.{slug} with your {name} /mcp URL.",
-        "Approve sign-in in the {name} app window when Cursor connects."
-      ]
-    },
-    {
-      id: "windsurf",
-      aliases: [],
-      name: "Windsurf",
-      configPath: "~/.codeium/windsurf/mcp_config.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://docs.windsurf.com/windsurf/mcp",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: null,
-      stdioCliTemplate: null,
-      deeplinkTemplate: null,
-      remoteConfigKind: "windsurfServerUrl",
-      stepsTemplate: [
-        "Open ~/.codeium/windsurf/mcp_config.json in Windsurf.",
-        "Paste mcpServers.{slug} with serverUrl set to your {name} URL.",
-        "Approve sign-in on first connection."
-      ]
-    },
-    {
-      id: "lmstudio",
-      aliases: ["anythingllm"],
-      name: "LM Studio / AnythingLLM",
-      configPath: "~/.lmstudio/mcp.json",
-      configFormat: "json",
-      transports: ["streamable-http", "stdio"],
-      storeSafe: true,
-      docUrl: "https://lmstudio.ai/docs/app/plugins/mcp",
-      checkedAt: "2026-12-14",
-      remoteCliTemplate: null,
-      stdioCliTemplate: null,
-      deeplinkTemplate: null,
-      remoteConfigKind: "mcpServers",
-      stepsTemplate: [
-        "Open ~/.lmstudio/mcp.json or AnythingLLM MCP settings.",
-        "Paste mcpServers.{slug} with your {name} URL or stdio command.",
-        "Approve sign-in when your local host connects."
+      id: "audio-voice-sfx",
+      name: "Audio, Voice & SFX",
+      description: "Permissive speech synthesis and browser Web Audio SFX pipelines.",
+      tools: [
+        {
+          id: "kokoro-webaudio",
+          name: "Kokoro WebAudio",
+          domain: "audio-voice-sfx",
+          license: "Apache-2.0",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://github.com/hexgrad/kokoro",
+          checkedAt: "2026-12-16",
+          summary: "Apache-2.0 compact neural TTS paired with Web Audio spatial mixing."
+        },
+        {
+          id: "chatterbox-tts",
+          name: "Chatterbox TTS",
+          domain: "audio-voice-sfx",
+          license: "MIT",
+          costUsd: 0,
+          commercialUse: true,
+          docUrl: "https://github.com/resemble-ai/chatterbox",
+          checkedAt: "2026-12-16",
+          summary: "MIT expressive neural voice synthesis model with emotion control."
+        }
       ]
     }
+  ],
+  communityCappedOptional: [
+    {
+      id: "ltx-video",
+      name: "LTX-Video",
+      domain: "videos-cutscenes",
+      license: "LTX-Video Community License",
+      revenueCapUsd: 1e7,
+      revenueCapLabel: "<$10M",
+      costUsd: 0,
+      commercialUse: true,
+      enabledByDefault: false,
+      docUrl: "https://github.com/Lightricks/LTX-Video",
+      checkedAt: "2026-12-16",
+      summary: "Optional video model under <$10M annual revenue cap; disabled by default."
+    },
+    {
+      id: "ltx-2",
+      name: "LTX-2",
+      domain: "videos-cutscenes",
+      license: "LTX-2 Community License",
+      revenueCapUsd: 1e7,
+      revenueCapLabel: "<$10M",
+      costUsd: 0,
+      commercialUse: true,
+      enabledByDefault: false,
+      deprecated: true,
+      docUrl: "https://github.com/Lightricks/LTX-2",
+      checkedAt: "2026-12-16",
+      summary: "Optional audio-video model under <$10M annual revenue cap; disabled by default and superseded by LTX-2.5."
+    },
+    {
+      id: "ltx-2.5",
+      name: "LTX-2.5",
+      domain: "videos-cutscenes",
+      license: "LTX-2.x Community License",
+      revenueCapUsd: 1e7,
+      revenueCapLabel: "<$10M",
+      costUsd: 0,
+      commercialUse: true,
+      enabledByDefault: false,
+      docUrl: "https://huggingface.co/Lightricks/LTX-2.5",
+      checkedAt: "2026-12-16",
+      summary: "Optional audio-video model under <$10M annual revenue cap; disabled by default."
+    },
+    {
+      id: "fish-audio-drama-3",
+      name: "Fish Audio Drama 3",
+      domain: "audio-voice-sfx",
+      license: "Fish Audio Community License v1.0",
+      revenueCapUsd: 5e5,
+      revenueCapLabel: "<$500K",
+      costUsd: 0,
+      commercialUse: true,
+      enabledByDefault: false,
+      docUrl: "https://huggingface.co/fishaudio/drama-3",
+      checkedAt: "2026-12-16",
+      summary: "Optional expressive voice dialogue model under <$500K annual revenue cap; disabled by default."
+    },
+    {
+      id: "stable-audio-open",
+      name: "Stable Audio Open",
+      domain: "audio-voice-sfx",
+      license: "Stability AI Community License",
+      revenueCapUsd: 1e6,
+      revenueCapLabel: "<$1M",
+      costUsd: 0,
+      commercialUse: true,
+      enabledByDefault: false,
+      docUrl: "https://huggingface.co/stabilityai/stable-audio-open-1.0",
+      checkedAt: "2026-12-16",
+      summary: "Optional stereo SFX and music model under <$1M annual revenue cap; disabled by default."
+    }
+  ],
+  optionalPaidAdapters: {
+    meshy3d: {
+      id: "meshy3d",
+      name: "Meshy 3D",
+      domain: "character-3d",
+      enabledByDefault: false,
+      ossDefaultIds: ["blender-3d", "blender-mcp", "gltf-transform"],
+      docUrl: "https://docs.meshy.ai",
+      checkedAt: "2026-12-16",
+      summary: "Optional paid 3D adapter; disabled by default in favor of $0 OSS Blender 3D, Blender MCP, and glTF Transform."
+    },
+    riveEditor: {
+      id: "riveEditor",
+      name: "Rive Editor",
+      domain: "vector-2d-ui",
+      enabledByDefault: false,
+      ossDefaultIds: ["rive-oss-runtime", "pixijs-2d", "thorvg-lottie"],
+      docUrl: "https://rive.app/docs",
+      checkedAt: "2026-12-16",
+      summary: "Optional paid Rive Editor adapter; disabled by default in favor of $0 MIT Rive OSS Runtime, PixiJS, and ThorVG."
+    },
+    elevenLabs: {
+      id: "elevenLabs",
+      name: "ElevenLabs",
+      domain: "audio-voice-sfx",
+      enabledByDefault: false,
+      ossDefaultIds: ["kokoro-webaudio", "chatterbox-tts"],
+      docUrl: "https://elevenlabs.io/docs",
+      checkedAt: "2026-12-16",
+      summary: "Optional paid voice adapter; disabled by default in favor of $0 OSS Kokoro WebAudio and Chatterbox TTS."
+    },
+    suno: {
+      id: "suno",
+      name: "Suno",
+      domain: "audio-voice-sfx",
+      enabledByDefault: false,
+      ossDefaultIds: ["kokoro-webaudio"],
+      docUrl: "https://suno.com",
+      checkedAt: "2026-12-16",
+      summary: "Optional paid music adapter; disabled by default, falling back to $0 Web Audio SFX and voice synthesis via Kokoro WebAudio (no OSS music generator in default catalog)."
+    },
+    briaFibo2: {
+      id: "briaFibo2",
+      name: "Bria Fibo 2.0",
+      domain: "images-pbr",
+      enabledByDefault: false,
+      ossDefaultIds: ["comfyui-flux2-klein-4b", "material-maker"],
+      revenueCapUsd: 2e6,
+      freeCallsPerMonth: 2e3,
+      cardRequired: true,
+      overageUsdPerCall: 0.04,
+      fineTuningIncluded: false,
+      attributionRequired: true,
+      docUrl: "https://platform.bria.ai/licensing/pricing?model=fibo-2",
+      checkedAt: "2026-12-16",
+      summary: "Optional paid image adapter (2,000 free calls/month with card, $0.04/call overage, <$2M cap, attribution required); disabled by default in favor of $0 OSS FLUX.2 [klein] 4B and Material Maker."
+    }
+  },
+  excludedModelTokens: [
+    "trellis",
+    "unirig",
+    "omnigen2",
+    "hunyuan3d",
+    "hunyuan",
+    "triposf",
+    "triposr",
+    "tripo3d",
+    "kling",
+    "hailuo",
+    "vidu",
+    "wan2",
+    "wan",
+    "cogvideo",
+    "seedance",
+    "cosyvoice",
+    "step-audio",
+    "deepseek",
+    "qwen",
+    "kimi",
+    "moonshot",
+    "zhipu",
+    "zhipuai",
+    "bigmodel",
+    "glm",
+    "minimax",
+    "minimaxi",
+    "ernie",
+    "doubao",
+    "trae",
+    "baidu",
+    "alibaba",
+    "aliyun",
+    "alibabacloud",
+    "aliyuncs",
+    "tencent",
+    "bytedance",
+    "volces",
+    "baichuan",
+    "sensetime",
+    "lingyiwanwu",
+    "flux-1-dev",
+    "flux-dev",
+    "piper1-gpl",
+    "ming-image",
+    "inclusionai",
+    "baai"
   ]
 };
 
@@ -338,6 +741,7 @@ var PRC_BLOCKED_DOMAINS = Object.freeze([
   "moonshot.ai",
   "moonshot.cn",
   "zhipuai.cn",
+  "zhipuai.com",
   "bigmodel.cn",
   "baichuan-ai.com",
   "minimax.chat",
@@ -349,10 +753,16 @@ var PRC_BLOCKED_DOMAINS = Object.freeze([
   "volces.com",
   "bytedance.com",
   "baidu.com",
+  "bcebos.com",
   "tencent.com",
+  "qcloud.com",
+  "huaweicloud.com",
   "sensetime.com",
-  "lingyiwanwu.com"
+  "lingyiwanwu.com",
+  "gitee.com"
 ]);
+var CLIENT_TIERS = Object.freeze(["oss-team", "oss-local", "everyday", "ide"]);
+var VALID_TIERS = new Set(CLIENT_TIERS);
 function buildLookup(clients) {
   const byId = /* @__PURE__ */ new Map();
   const aliasToId = /* @__PURE__ */ new Map();
@@ -368,24 +778,116 @@ function buildLookup(clients) {
   return { byId, aliasToId };
 }
 var DEFAULT_LOOKUP = buildLookup(AI_CLIENTS);
-function resolveClientId(idOrAlias) {
-  const clean = String(idOrAlias || "").trim().toLowerCase();
-  if (!clean) return null;
-  return DEFAULT_LOOKUP.aliasToId.get(clean) || null;
+function cloneJsonValue2(value) {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneJsonValue2(item));
+  }
+  const copy = {};
+  for (const key of Object.keys(value)) {
+    Object.defineProperty(copy, key, {
+      value: cloneJsonValue2(value[key]),
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+  return copy;
 }
-function getClient(idOrAlias) {
-  const canonical = resolveClientId(idOrAlias);
-  return canonical ? DEFAULT_LOOKUP.byId.get(canonical) || null : null;
+function deepFreeze2(value) {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      deepFreeze2(item);
+    }
+    return Object.freeze(value);
+  }
+  for (const key of Object.keys(value)) {
+    deepFreeze2(value[key]);
+  }
+  return Object.freeze(value);
 }
+var OSS_CREATIVE_STACK = deepFreeze2(cloneJsonValue2(oss_stack_default));
+var OSS_STACK_DOMAINS = OSS_CREATIVE_STACK.domains;
+var DEFAULT_OSS_MODEL_IDS = OSS_CREATIVE_STACK.defaultModelIds;
+var OPTIONAL_PAID_ADAPTERS = OSS_CREATIVE_STACK.optionalPaidAdapters;
+var EXCLUDED_OSS_MODEL_TOKENS = OSS_CREATIVE_STACK.excludedModelTokens;
+var EMPTY_OSS_TOOLS = Object.freeze([]);
+var REQUIRED_PAID_ADAPTER_IDS = Object.freeze(["meshy3d", "riveEditor", "elevenLabs", "suno", "briaFibo2"]);
+function buildOssStackIndex(stack) {
+  const domainById = /* @__PURE__ */ new Map();
+  const domainToolById = /* @__PURE__ */ new Map();
+  const allToolById = /* @__PURE__ */ new Map();
+  for (const domain of stack.domains) {
+    domainById.set(domain.id, domain);
+    for (const tool of domain.tools) {
+      domainToolById.set(tool.id, tool);
+      allToolById.set(tool.id, tool);
+    }
+  }
+  for (const optionalTool of stack.communityCappedOptional) {
+    allToolById.set(optionalTool.id, optionalTool);
+  }
+  return { domainById, domainToolById, allToolById };
+}
+var OSS_STACK_INDEX = buildOssStackIndex(OSS_CREATIVE_STACK);
+
+// node_modules/@colorado-startups/character-kit/packages/worker/server-card.mjs
+var SERVER_CARD_CORS_HEADERS = Object.freeze([
+  Object.freeze(["access-control-allow-origin", "*"]),
+  Object.freeze(["access-control-allow-methods", "GET, HEAD, OPTIONS"]),
+  Object.freeze(["access-control-allow-headers", "Accept, Content-Type, If-None-Match"]),
+  Object.freeze(["access-control-expose-headers", "ETag"])
+]);
 
 // packages/core/clients.ts
+var PRC_BLOCKED_DOMAINS2 = Object.freeze([
+  "deepseek.com",
+  "moonshot.ai",
+  "moonshot.cn",
+  "zhipuai.cn",
+  "zhipuai.com",
+  "bigmodel.cn",
+  "baichuan-ai.com",
+  "minimaxi.com",
+  "minimax.chat",
+  "dashscope.aliyuncs.com",
+  "aliyuncs.com",
+  "alibabacloud.com",
+  "qianfan.baidubce.com",
+  "baidubce.com",
+  "baidu.com",
+  "hunyuan.tencent.com",
+  "volces.com",
+  "doubao.com",
+  "trae.ai",
+  "sensetime.com",
+  "lingyiwanwu.com",
+  "01.ai",
+  "qwen.ai"
+]);
+var AI_CLIENTS2 = ai_clients_default.clients;
+function getClient(rawId) {
+  const key = rawId.trim().toLowerCase();
+  if (!key) return null;
+  for (const entry of AI_CLIENTS2) {
+    if (entry.id.toLowerCase() === key || entry.aliases.some((a) => a.toLowerCase() === key)) {
+      return entry;
+    }
+  }
+  return null;
+}
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
 }
 function isBlockedPrcDomain(hostname) {
   const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  return PRC_BLOCKED_DOMAINS2.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 function buildClientDescriptors() {
   const descriptors = [];
@@ -393,15 +895,23 @@ function buildClientDescriptors() {
   const kitIdMap = /* @__PURE__ */ new Map();
   const localAliasMap = /* @__PURE__ */ new Map();
   const cursorEntry = getClient("cursor");
-  const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true, docOrigin) => {
+  const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true, docOrigin, oss) => {
     descriptors.push({
-      client: { id, label, category, mcpConfigPath, format, ...supportsLoopback ? { supportsLoopback: true } : {} },
+      client: {
+        id,
+        label,
+        category,
+        mcpConfigPath,
+        format,
+        ...oss !== void 0 ? { oss } : {},
+        ...supportsLoopback ? { supportsLoopback: true } : {}
+      },
       kind,
       ...docOrigin ? { docOrigin } : {}
     });
   };
-  for (const entry of AI_CLIENTS) {
-    if (entry.id.startsWith("oll") || entry.id === "cursor" || entry.remoteConfigKind === "windsurfServerUrl") continue;
+  for (const entry of AI_CLIENTS2) {
+    if (entry.id.startsWith("oll") || entry.id === "cursor" || entry.remoteConfigKind === "windsurfServerUrl" || entry.remoteConfigKind === "hermesYaml" || entry.remoteConfigKind === "openclawMcp" || entry.configPath.startsWith("~/jan/") || entry.configFormat === "portal" && entry.tier === "oss-team") continue;
     try {
       if (isBlockedPrcDomain(new URL(entry.docUrl).hostname)) continue;
     } catch {
@@ -411,7 +921,7 @@ function buildClientDescriptors() {
     if (entry.configFormat === "portal") {
       const id = "m365";
       kitIdMap.set(entry.id, id);
-      push(id, entry.name, "enterprise", `mcp-configs/${id}/declarative-agent.json`, "json", "portal", false);
+      push(id, entry.name, "enterprise", `mcp-configs/${id}/declarative-agent.json`, "json", "portal", false, void 0, entry.oss);
     } else if (entry.id === "grok") {
       kitIdMap.set(entry.id, entry.id);
       if (cursorEntry) localAliasMap.set(cursorEntry.id, entry.id);
@@ -421,7 +931,10 @@ function buildClientDescriptors() {
         "ide",
         (cursorEntry?.configPath ?? ".cursor/mcp.json").replace(/^~\//, ""),
         "json",
-        cursorEntry?.remoteConfigKind ?? "mcpServers"
+        cursorEntry?.remoteConfigKind ?? "mcpServers",
+        true,
+        void 0,
+        entry.oss
       );
       const tomlAlias = entry.aliases[0];
       if (tomlAlias) {
@@ -432,6 +945,7 @@ function buildClientDescriptors() {
             category: "desktop",
             mcpConfigPath: entry.configPath.replace(/^~\//, ""),
             format: "toml",
+            oss: entry.oss,
             supportsLoopback: true
           },
           kind: entry.remoteConfigKind
@@ -440,34 +954,34 @@ function buildClientDescriptors() {
     } else if (entry.configFormat === "toml" && entry.aliases.length > 0) {
       const id = entry.aliases[0];
       kitIdMap.set(entry.id, id);
-      push(id, entry.name, "cloud", entry.configPath.replace(/^~\//, ""), "toml", entry.remoteConfigKind, false);
+      push(id, entry.name, "cloud", entry.configPath.replace(/^~\//, ""), "toml", entry.remoteConfigKind, false, void 0, entry.oss);
     } else if (entry.remoteConfigKind === "vscodeServers") {
       const id = entry.aliases[0] ?? entry.id;
       kitIdMap.set(entry.id, id);
       const shortAlias = entry.id.split("-")[1];
       if (shortAlias) localAliasMap.set(shortAlias, id);
-      push(id, entry.name, "ide", entry.configPath, "json", entry.remoteConfigKind);
+      push(id, entry.name, "ide", entry.configPath, "json", entry.remoteConfigKind, true, void 0, entry.oss);
     } else if (entry.remoteConfigKind === "zedContextServers") {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "ide", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind);
+      push(entry.id, entry.name, "ide", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind, true, void 0, entry.oss);
     } else if (entry.remoteConfigKind === "opencodeMcp") {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind, true, new URL(entry.docUrl).origin);
+      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind, true, new URL(entry.docUrl).origin, entry.oss);
     } else if (entry.remoteConfigKind === "gooseYaml") {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "yaml", entry.remoteConfigKind);
+      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "yaml", entry.remoteConfigKind, true, void 0, entry.oss);
     } else if (entry.configPath.includes(".gemini")) {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", "windsurfServerUrl");
+      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", "windsurfServerUrl", true, void 0, entry.oss);
     } else {
       kitIdMap.set(entry.id, entry.id);
       const mcpConfigPath = !entry.configPath.startsWith("~") && !entry.configPath.startsWith(".") ? ".mcp.json" : entry.configPath.startsWith("~/.config/") ? entry.configPath.replace(/^~\/\.config\//, ".") : `mcp-configs/${entry.id}/${base}`;
       const primaryLabel = entry.aliases.length === 1 ? entry.name.split("/")[0].trim() : entry.name;
-      push(entry.id, primaryLabel, "desktop", mcpConfigPath, "json", entry.remoteConfigKind);
+      push(entry.id, primaryLabel, "desktop", mcpConfigPath, "json", entry.remoteConfigKind, true, void 0, entry.oss);
       if (entry.aliases.length === 1 && entry.remoteConfigKind === "mcpServers") {
         const aliasId = entry.aliases[0];
         const aliasLabel = entry.name.split("/")[1]?.trim() ?? aliasId;
-        push(aliasId, aliasLabel, "desktop", `mcp-configs/${aliasId}/${aliasId}_mcp_servers.json`, "json", entry.remoteConfigKind);
+        push(aliasId, aliasLabel, "desktop", `mcp-configs/${aliasId}/${aliasId}_mcp_servers.json`, "json", entry.remoteConfigKind, true, void 0, entry.oss);
       }
     }
   }

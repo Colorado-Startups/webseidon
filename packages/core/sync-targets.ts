@@ -6,12 +6,38 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import esbuild from 'esbuild';
+import esbuild, { type Plugin } from 'esbuild';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const CORE_HEADER = '// GENERATED FROM packages/core/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
 const MCP_HEADER = '// GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
 const AUTH_HEADER = '// GENERATED FROM packages/starter-auth/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
+
+/** Projects character-kit ai-clients.json to only the fields Webseidon reads at runtime so startup JS gzip stays <= 15,360 B. */
+export const slimAiClientsPlugin: Plugin = {
+  name: 'slim-ai-clients-json',
+  setup(build) {
+    build.onLoad({ filter: /registry[/\\]ai-clients\.json$/ }, (args) => {
+      const raw = JSON.parse(readFileSync(args.path, 'utf8')) as {
+        clients: Array<Record<string, unknown>>;
+      };
+      const projected = {
+        clients: raw.clients.map((c) => ({
+          id: c.id,
+          aliases: c.aliases,
+          name: c.name,
+          configPath: c.configPath,
+          configFormat: c.configFormat,
+          remoteConfigKind: c.remoteConfigKind,
+          docUrl: c.docUrl,
+          tier: c.tier,
+          oss: c.oss,
+        })),
+      };
+      return { contents: JSON.stringify(projected), loader: 'json' };
+    });
+  },
+};
 
 export async function buildBundle(entryRel: string, header: string, minify: boolean): Promise<string> {
   const result = await esbuild.build({
@@ -23,6 +49,7 @@ export async function buildBundle(entryRel: string, header: string, minify: bool
     target: 'es2022',
     write: false,
     legalComments: 'none',
+    plugins: [slimAiClientsPlugin],
   });
   return header + result.outputFiles[0].text;
 }

@@ -509,86 +509,30 @@ export function createProviderOnboardingIpc(opts: {
 const UNTESTED_EXPORT_LABEL =
   'Untested config export: run a live /mcp tool call inside this client to verify pairing.';
 
-const CLIENT_SUBSCRIPTION_METADATA: Readonly<
-  Record<
-    string,
-    {
-      requirement: ClientDisclosure['subscriptionRequirement'];
-      label: string;
-      directoryPolicyNote?: string;
-    }
-  >
-> = Object.freeze({
-  chatgpt: {
-    requirement: 'separate-paid-or-account',
-    label: 'Requires your own separate OpenAI / ChatGPT account or subscription (not included with Webseidon).',
-    directoryPolicyNote: ONBOARDING_BOUNDARIES.openAiDirectoryRefusal,
-  },
-  claude: {
-    requirement: 'separate-paid-or-account',
-    label: 'Requires your own separate Anthropic / Claude account or subscription (not included with Webseidon).',
-  },
-  vscode: {
-    requirement: 'separate-paid-or-account',
-    label: 'Requires your own separate GitHub Copilot or VS Code model account/subscription.',
-  },
-  grok: {
-    requirement: 'separate-paid-or-account',
-    label: 'Requires your own separate xAI / Grok or Cursor account/subscription.',
-  },
-  devin: {
-    requirement: 'separate-paid-or-account',
-    label: 'Requires your own separate Devin account or subscription.',
-  },
-  antigravity: {
-    requirement: 'separate-paid-or-account',
-    label: 'Requires your own separate Antigravity / Google AI account or subscription.',
-  },
-  m365: {
-    requirement: 'separate-paid-or-account',
-    label: 'Requires your own separate Microsoft 365 Copilot license or organization subscription.',
-  },
-  opencode: {
-    requirement: 'own-model-or-local',
-    label: 'Open-source client; connect your own separate model provider account or local model.',
-  },
-  goose: {
-    requirement: 'own-model-or-local',
-    label: 'Open-source client; connect your own separate model provider account or local model.',
-  },
-  zed: {
-    requirement: 'own-model-or-local',
-    label: 'Requires your own separate model provider account or local model configured in Zed.',
-  },
-  lmstudio: {
-    requirement: 'own-model-or-local',
-    label: 'Runs local models on your own hardware; any remote provider plan is separate.',
-  },
-  anythingllm: {
-    requirement: 'own-model-or-local',
-    label: 'Requires your own local model or separate model provider account.',
-  },
-  generic: {
-    requirement: 'own-model-or-local',
-    label: 'Requires a compatible Streamable HTTP MCP client and your own model provider or local model.',
-  },
-});
-
 export const CLIENT_DISCLOSURES: ReadonlyArray<ClientDisclosure> = Object.freeze(
   DESKTOP_CLIENTS.map((client) => {
-    const meta = CLIENT_SUBSCRIPTION_METADATA[client.id] ?? {
-      requirement: 'own-model-or-local' as const,
-      label: 'Requires your own separate provider account, subscription, or local model.',
-    };
+    const isOssOrLocal =
+      client.oss === true
+      || client.category === 'generic'
+      || (client.category === 'desktop' && client.mcpConfigPath.endsWith('/mcp.json'));
+    const requirement: ClientDisclosure['subscriptionRequirement'] = isOssOrLocal
+      ? 'own-model-or-local'
+      : 'separate-paid-or-account';
+    const label = isOssOrLocal
+      ? client.category === 'generic'
+        ? 'Requires a compatible Streamable HTTP MCP client and your own model provider or local model.'
+        : 'Open-source or local client; connect your own separate model provider account or local model.'
+      : `Requires your own separate ${client.label} account or subscription (not included with Webseidon).`;
+    const isOpenAiToml = client.category === 'cloud' && client.format === 'toml';
     return Object.freeze({
       clientId: client.id,
       label: client.label,
       verificationStatus: 'untested-export' as const,
       verificationLabel: UNTESTED_EXPORT_LABEL,
-      subscriptionRequirement: meta.requirement,
-      subscriptionLabel: meta.label,
+      subscriptionRequirement: requirement,
+      subscriptionLabel: label,
       directMcpRequired: true as const,
-      ...(meta.directoryPolicyNote ? { directoryPolicyNote: meta.directoryPolicyNote } : {}),
+      ...(isOpenAiToml ? { directoryPolicyNote: ONBOARDING_BOUNDARIES.openAiDirectoryRefusal } : {}),
     });
   }),
 );

@@ -4,6 +4,7 @@
  * so the module runs identically in strict Node tests, browsers, and Tauri webviews.
  */
 import {
+  PLUGIN_PREFIX,
   WIZARD_STEPS,
   createCharacterKitIpc,
   createWizardState,
@@ -14,7 +15,7 @@ import {
 } from '@colorado-startups/character-kit/app';
 import { DESKTOP_CLIENTS, resolveClientId } from './clients.ts';
 
-export { WIZARD_STEPS };
+export { PLUGIN_PREFIX, WIZARD_STEPS };
 export type { CharacterKitIpc, WizardState };
 
 export type ProviderId = 'github' | 'cloudflare';
@@ -27,6 +28,7 @@ export type ProviderAuthStatus =
   | 'cancelled'
   | 'denied'
   | 'expired'
+  | 'revoked'
   | 'error';
 
 export type ProviderAuthOutcome = 'denied' | 'cancelled' | 'expired' | 'error';
@@ -168,6 +170,7 @@ const VALID_STATUSES: ReadonlySet<ProviderAuthStatus> = new Set([
   'cancelled',
   'denied',
   'expired',
+  'revoked',
   'error',
 ]);
 
@@ -358,6 +361,23 @@ export function expireProviderAuth(
   });
 }
 
+export function revokeProviderAuth(
+  state: OnboardingState,
+  provider: ProviderId,
+  reason?: string,
+): OnboardingState {
+  const guide = PROVIDER_ONBOARDING[provider];
+  const detail = reason?.trim();
+  return patchProvider(state, provider, {
+    ...state[provider],
+    status: 'revoked',
+    note: detail || `${guide.label} disconnected and native credentials cleared from OS keychain.`,
+    verificationUri: null,
+    userCode: null,
+    summary: null,
+  });
+}
+
 export function failProviderAuth(
   state: OnboardingState,
   provider: ProviderId,
@@ -398,7 +418,12 @@ export function classifyProviderAuthError(
       message: `${guide.label} consent was denied on the provider screen. No permissions or billing changed; retry is optional.`,
     };
   }
-  if (kind === 'cancelled' || lower.includes('cancelled') || lower.includes('canceled')) {
+  if (
+    kind === 'cancelled' ||
+    lower.includes('cancelled') ||
+    lower.includes('canceled') ||
+    lower.includes('replaced or disconnected')
+  ) {
     return {
       outcome: 'cancelled',
       message: `${guide.label} authorization cancelled. No credentials were stored; you can retry anytime.`,
@@ -409,11 +434,17 @@ export function classifyProviderAuthError(
     lower.includes('expired_token') ||
     lower.includes('timed out') ||
     lower.includes('timeout') ||
-    lower.includes('expired')
+    lower.includes('expired') ||
+    lower.includes('401') ||
+    lower.includes('revoked') ||
+    lower.includes('not connected') ||
+    lower.includes('connect cloudflare first') ||
+    lower.includes('connect github first') ||
+    lower.includes('session expired')
   ) {
     return {
       outcome: 'expired',
-      message: `${guide.label} authorization expired before approval. Start again when you are ready.`,
+      message: `${guide.label} authorization expired or was revoked. Start again when you are ready.`,
     };
   }
 
@@ -471,7 +502,7 @@ export function createProviderOnboardingIpc(opts: {
 }): CharacterKitIpc {
   return createCharacterKitIpc({
     invoke: opts.invoke,
-    prefix: opts.prefix ?? '',
+    prefix: opts.prefix ?? PLUGIN_PREFIX,
   });
 }
 

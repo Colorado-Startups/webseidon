@@ -786,6 +786,9 @@ function buildClientDescriptors() {
       );
       const tomlAlias = entry.aliases.find((a) => a === "grok-build");
       if (tomlAlias) {
+        for (const a of entry.aliases) {
+          if (a === "grok-cli" || a === "grok-desktop") localAliasMap.set(a, tomlAlias);
+        }
         extraDescriptors.set(tomlAlias, {
           client: {
             id: tomlAlias,
@@ -812,9 +815,12 @@ function buildClientDescriptors() {
     } else if (entry.remoteConfigKind === "zedContextServers") {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "ide", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind, true, void 0, entry.oss);
+    } else if (entry.remoteConfigKind === "vibeTomlArray") {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, "desktop", entry.configPath.replace(/^~\//, ""), "toml", entry.remoteConfigKind, true, void 0, entry.oss);
     } else if (entry.remoteConfigKind === "opencodeMcp") {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind, true, new URL(entry.docUrl).origin, entry.oss);
+      push(entry.id, entry.name, "desktop", base, "json", entry.remoteConfigKind, true, entry.id === "opencode" ? new URL(entry.docUrl).origin : void 0, entry.oss);
     } else if (entry.remoteConfigKind === "gooseYaml") {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "yaml", entry.remoteConfigKind, true, void 0, entry.oss);
@@ -823,7 +829,7 @@ function buildClientDescriptors() {
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind, true, void 0, entry.oss);
     } else if (entry.configPath.includes(".gemini")) {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", "windsurfServerUrl", true, void 0, entry.oss);
+      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind, true, void 0, entry.oss);
     } else {
       kitIdMap.set(entry.id, entry.id);
       const mcpConfigPath = !entry.configPath.startsWith("~") && !entry.configPath.startsWith(".") ? ".mcp.json" : entry.configPath.startsWith("~/.config/") ? entry.configPath.replace(/^~\/\.config\//, ".") : `mcp-configs/${entry.id}/${base}`;
@@ -847,7 +853,7 @@ function lookupClientId(rawClient) {
   if (!key || key === "windsurf") return null;
   if (DESCRIPTOR_BY_ID.has(key) || REGISTRY_STATE.extraDescriptors.has(key)) return key;
   const localMapped = REGISTRY_STATE.localAliasMap.get(key);
-  if (localMapped && DESCRIPTOR_BY_ID.has(localMapped)) return localMapped;
+  if (localMapped && (DESCRIPTOR_BY_ID.has(localMapped) || REGISTRY_STATE.extraDescriptors.has(localMapped))) return localMapped;
   const kitEntry = getClient(key);
   const mapped = kitEntry ? REGISTRY_STATE.kitIdMap.get(kitEntry.id) : void 0;
   return mapped && DESCRIPTOR_BY_ID.has(mapped) ? mapped : null;

@@ -438,6 +438,23 @@ test('buildMcpSnippet supports connected AI apps, ZIP bundle packages SKILL.md, 
   const antigravity = buildMcpSnippet('https://demo.workers.dev', 'antigravity');
   assert.equal((antigravity.config as { mcpServers: { webseidon: { serverUrl: string } } }).mcpServers.webseidon.serverUrl, 'https://demo.workers.dev/mcp');
 
+  const gemini = buildMcpSnippet('https://demo.workers.dev', 'gemini');
+  assert.equal((gemini.config as { mcpServers: { webseidon: { httpUrl: string } } }).mcpServers.webseidon.httpUrl, 'https://demo.workers.dev/mcp');
+
+  const vibe = buildMcpSnippet('https://demo.workers.dev', 'vibe');
+  assert.equal(vibe.format, 'toml');
+  assert.match(vibe.configText, /^\[\[mcp_servers\]\]/);
+  assert.match(vibe.configText, /transport = "streamable-http"/);
+
+  const cline = buildMcpSnippet('https://demo.workers.dev', 'cline');
+  assert.equal((cline.config as { mcpServers: { webseidon: { type: string } } }).mcpServers.webseidon.type, 'streamableHttp');
+
+  const kilo = buildMcpSnippet('https://demo.workers.dev', 'kilo');
+  assert.equal('$schema' in kilo.config, false);
+
+  assert.equal(buildMcpSnippet('https://demo.workers.dev', 'grok-cli').configPath, '.grok/config.toml');
+  assert.equal(buildMcpSnippet('https://demo.workers.dev', 'grok-desktop').configPath, '.grok/config.toml');
+
   const anythingllm = buildMcpSnippet('https://demo.workers.dev', 'anythingllm');
   assert.equal(anythingllm.configPath, 'mcp-configs/anythingllm/anythingllm_mcp_servers.json');
   assert.equal((anythingllm.config as { mcpServers: { webseidon: { type: string } } }).mcpServers.webseidon.type, 'streamable');

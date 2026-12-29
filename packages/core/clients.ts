@@ -114,6 +114,9 @@ function buildClientDescriptors(): {
       );
       const tomlAlias = entry.aliases.find((a) => a === 'grok-build');
       if (tomlAlias) {
+        for (const a of entry.aliases) {
+          if (a === 'grok-cli' || a === 'grok-desktop') localAliasMap.set(a, tomlAlias);
+        }
         extraDescriptors.set(tomlAlias, {
           client: {
             id: tomlAlias,
@@ -140,9 +143,12 @@ function buildClientDescriptors(): {
     } else if (entry.remoteConfigKind === 'zedContextServers') {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, 'ide', `mcp-configs/${entry.id}/${base}`, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
+    } else if (entry.remoteConfigKind === 'vibeTomlArray') {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, 'desktop', entry.configPath.replace(/^~\//, ''), 'toml', entry.remoteConfigKind, true, undefined, entry.oss);
     } else if (entry.remoteConfigKind === 'opencodeMcp') {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, 'desktop', base, 'json', entry.remoteConfigKind, true, new URL(entry.docUrl).origin, entry.oss);
+      push(entry.id, entry.name, 'desktop', base, 'json', entry.remoteConfigKind, true, entry.id === 'opencode' ? new URL(entry.docUrl).origin : undefined, entry.oss);
     } else if (entry.remoteConfigKind === 'gooseYaml') {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'yaml', entry.remoteConfigKind, true, undefined, entry.oss);
@@ -151,7 +157,7 @@ function buildClientDescriptors(): {
       push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
     } else if (entry.configPath.includes('.gemini')) {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'json', 'windsurfServerUrl', true, undefined, entry.oss);
+      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
     } else {
       kitIdMap.set(entry.id, entry.id);
       const mcpConfigPath = !entry.configPath.startsWith('~') && !entry.configPath.startsWith('.')
@@ -184,7 +190,7 @@ export function lookupClientId(rawClient?: string): string | null {
   if (!key || key === 'windsurf') return null;
   if (DESCRIPTOR_BY_ID.has(key) || REGISTRY_STATE.extraDescriptors.has(key)) return key;
   const localMapped = REGISTRY_STATE.localAliasMap.get(key);
-  if (localMapped && DESCRIPTOR_BY_ID.has(localMapped)) return localMapped;
+  if (localMapped && (DESCRIPTOR_BY_ID.has(localMapped) || REGISTRY_STATE.extraDescriptors.has(localMapped))) return localMapped;
   const kitEntry: AiClientEntry | null = getClient(key);
   const mapped = kitEntry ? REGISTRY_STATE.kitIdMap.get(kitEntry.id) : undefined;
   return mapped && DESCRIPTOR_BY_ID.has(mapped) ? mapped : null;
@@ -249,10 +255,16 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
   if (kind === 'tomlMcpServers') {
     config = { mcp_servers: { webseidon: { url: endpoint, transport: 'streamable_http' } } };
     configText = ['[mcp_servers.webseidon]', `url = "${endpoint}"`, 'transport = "streamable_http"'].join('\n');
+  } else if (kind === 'vibeTomlArray') {
+    config = { mcp_servers: [{ name: 'webseidon', transport: 'streamable-http', url: endpoint }] };
+    configText = ['[[mcp_servers]]', 'name = "webseidon"', 'transport = "streamable-http"', `url = "${endpoint}"`].join('\n');
   } else if (kind === 'vscodeServers') {
     config = { servers: { webseidon: { type: 'http', url: endpoint } } };
   } else if (kind === 'opencodeMcp') {
-    config = { $schema: `${docOrigin ?? ''}/config.json`, mcp: { webseidon: { type: 'remote', url: endpoint, enabled: true } } };
+    config = {
+      ...(docOrigin ? { $schema: `${docOrigin}/config.json` } : {}),
+      mcp: { webseidon: { type: 'remote', url: endpoint, enabled: true } },
+    };
   } else if (kind === 'zedContextServers') {
     config = { context_servers: { webseidon: { url: endpoint } } };
   } else if (kind === 'gooseYaml') {
@@ -266,6 +278,10 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
       '    enabled: true',
       '    timeout: 300',
     ].join('\n');
+  } else if (kind === 'geminiHttpUrl') {
+    config = { mcpServers: { webseidon: { httpUrl: endpoint } } };
+  } else if (kind === 'clineStreamableHttp') {
+    config = { mcpServers: { webseidon: { type: 'streamableHttp', url: endpoint } } };
   } else if (kind === 'windsurfServerUrl') {
     config = { mcpServers: { webseidon: { serverUrl: endpoint } } };
   } else if (client.mcpConfigPath.endsWith('_mcp_servers.json')) {

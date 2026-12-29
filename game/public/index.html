@@ -69,6 +69,18 @@
         </label>
       </div>
 
+      <div id="clientDisclosure" class="disclosure-box" aria-live="polite">
+        <p class="muted">Generated client configs are untested exports; run a live /mcp tool call in your client to verify pairing. Separate provider accounts or subscriptions are not included with Webseidon.</p>
+      </div>
+
+      <section id="providerOnboarding" class="wing-card onboarding-card" aria-labelledby="onboardingHeading">
+        <div class="panel-head">
+          <h3 id="onboardingHeading">Consent-Safe Provider Onboarding</h3>
+          <span class="pill">Provider-Owned Auth · $0 Free Defaults</span>
+        </div>
+        <p class="muted">Create or authorize accounts directly on GitHub (<a class="provider-link" target="_blank" rel="noopener noreferrer" href="https://github.com/signup">github.com/signup</a>) and Cloudflare (<a class="provider-link" target="_blank" rel="noopener noreferrer" href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a>). Webseidon never collects passwords, bypasses identity/recovery/terms, or bills automatically.</p>
+      </section>
+
       <div class="quests" id="voyageList" aria-label="5-Node Setup Voyage toggles"></div>
       <div class="adventure-grid" id="adventureList" aria-label="8 Post-Setup Adventures"></div>
       <div class="quests" id="questList" aria-label="Sea-Monster Boss Audits"></div>
@@ -77,7 +89,7 @@
         <div class="panel-head">
           <h3>Live /mcp &amp; .webseidon/harbor.json</h3>
           <div class="controls">
-            <button type="button" id="zipBtn" class="btn active">Download 13-Client MCP ZIP</button>
+            <button type="button" id="zipBtn" class="btn active">Download 13-Client MCP ZIP (Untested Exports)</button>
             <button type="button" id="downloadBtn" class="btn">Save harbor.json</button>
             <button type="button" id="copyBtn" class="btn">Copy JSON</button>
           </div>

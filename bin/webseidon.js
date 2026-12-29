@@ -1010,6 +1010,205 @@ function parseHarborSnapshot(jsonText) {
   return evaluateHarbor(parsed);
 }
 
+// node_modules/@colorado-startups/character-kit/packages/app/ipc.mjs
+var COMMAND_NAMES = Object.freeze([
+  "secret_has",
+  "secret_set",
+  "secret_delete",
+  "secret_clear_all",
+  "secret_get",
+  "approve_ready",
+  "approve_answer",
+  "cf_connect",
+  "cf_disconnect",
+  "cf_accounts",
+  "cf_deploy",
+  "cf_set_secrets",
+  "cf_remove",
+  "gh_device_start",
+  "gh_device_poll",
+  "gh_disconnect",
+  "gh_orgs",
+  "gh_create_repo",
+  "oauth_loopback_start",
+  "oauth_loopback_wait",
+  "http_request",
+  "fetch_public_https",
+  "save_download",
+  "state_load",
+  "state_save"
+]);
+
+// node_modules/@colorado-startups/character-kit/packages/app/wizard.mjs
+var WIZARD_STEPS = Object.freeze([
+  "connect-ai",
+  "github",
+  "cloudflare",
+  "pairing",
+  "play"
+]);
+
+// node_modules/@colorado-startups/character-kit/packages/app/persist.mjs
+var PROTOTYPE_FORBIDDEN_KEYS = Object.freeze(["__proto__", "constructor", "prototype"]);
+var SENSITIVE_FIELD_KEYS = Object.freeze([
+  "token",
+  "access_token",
+  "accessToken",
+  "refresh_token",
+  "refreshToken",
+  "client_secret",
+  "clientSecret",
+  "cf_api_token",
+  "cfApiToken",
+  "api_token",
+  "apiToken",
+  "secret_key",
+  "secretKey",
+  "device_code",
+  "deviceCode"
+]);
+var FORBIDDEN_KEY_SET = /* @__PURE__ */ new Set([...PROTOTYPE_FORBIDDEN_KEYS, ...SENSITIVE_FIELD_KEYS]);
+var SENSITIVE_KEY_SET = new Set(SENSITIVE_FIELD_KEYS);
+
+// packages/core/onboarding.ts
+var ONBOARDING_BOUNDARIES = Object.freeze({
+  noPasswords: "Webseidon never asks for, reads, or stores GitHub or Cloudflare passwords.",
+  providerOwnedIdentity: "Account creation, email verification, 2FA/passkeys, recovery codes, and provider terms stay directly on github.com and dash.cloudflare.com.",
+  noAutomaticBilling: "Webseidon never adds payment cards, enables paid plans, buys directory listings, or charges for AI subscriptions automatically.",
+  noCloudSyncPromise: "Harbor state stays local or in your exported .webseidon/harbor.json file; no optional cloud sync is promised or enabled.",
+  openAiDirectoryRefusal: "Identity/Persona-based OpenAI directory submission is declined by owner policy; direct Streamable HTTP /mcp pairing remains required.",
+  noRuntimeNode: "Desktop onboarding uses native OS browser and keychain plumbing via Character Kit without requiring runtime Node.js."
+});
+var PROVIDER_ONBOARDING = Object.freeze({
+  github: Object.freeze({
+    id: "github",
+    label: "GitHub",
+    signupUrl: "https://github.com/signup",
+    authorizeUrl: "https://github.com/login/device",
+    allowedHosts: Object.freeze(["github.com"]),
+    authMethod: "GitHub App Device Flow (fine-grained, zero client secret)",
+    primaryActionLabel: "Start GitHub Device Flow",
+    billingSummary: "GitHub Free supports public and private repositories at $0. Optional paid GitHub plans stay in GitHub billing; Webseidon never bills or subscribes automatically.",
+    newAccountSteps: Object.freeze([
+      "Open github.com/signup in your browser and create your GitHub account directly.",
+      "Complete email verification, 2FA or passkey setup, recovery codes, and GitHub terms on GitHub.",
+      "Return here and start GitHub Device Flow to authorize only the repositories you choose."
+    ]),
+    existingAccountSteps: Object.freeze([
+      "Start GitHub Device Flow in Webseidon to generate a one-time public device code.",
+      "Open github.com/login/device in your browser and review the fine-grained permissions on GitHub.",
+      "Approve or deny on GitHub, or click Cancel here anytime before completing authorization."
+    ]),
+    consentGuarantees: Object.freeze([
+      "No passwords collected or stored.",
+      "No identity, 2FA, recovery, or terms bypass.",
+      "No automatic billing or paid plan activation.",
+      "Authorized tokens remain in native code and OS keychain only."
+    ])
+  }),
+  cloudflare: Object.freeze({
+    id: "cloudflare",
+    label: "Cloudflare",
+    signupUrl: "https://dash.cloudflare.com/sign-up",
+    authorizeUrl: "https://dash.cloudflare.com/oauth2/auth",
+    allowedHosts: Object.freeze(["dash.cloudflare.com"]),
+    authMethod: "Cloudflare OAuth 2.0 PKCE S256 (loopback 127.0.0.1, zero client secret)",
+    primaryActionLabel: "Connect Cloudflare ($0 PKCE)",
+    billingSummary: "Cloudflare Workers Free ($0, no credit card required for static assets and scoped /mcp) is managed in Cloudflare. Paid Workers plans, domains, or add-ons are never enabled or billed automatically.",
+    newAccountSteps: Object.freeze([
+      "Open dash.cloudflare.com/sign-up in your browser and create your Cloudflare account directly.",
+      "Complete email verification, 2FA or recovery setup, and Cloudflare terms on Cloudflare.",
+      "Return here and connect via OAuth 2.0 PKCE S256 to review access on Cloudflare."
+    ]),
+    existingAccountSteps: Object.freeze([
+      "Click Connect Cloudflare in Webseidon to launch the provider-owned PKCE sign-in page.",
+      "Sign in directly on dash.cloudflare.com and review the workers-scripts.admin permission.",
+      "Approve or deny on Cloudflare, or click Cancel here before the sign-in finishes."
+    ]),
+    consentGuarantees: Object.freeze([
+      "No passwords collected or stored.",
+      "No identity, 2FA, recovery, or terms bypass.",
+      "No automatic paid bindings, domains, or billing.",
+      "Authorized tokens remain in native code and OS keychain only."
+    ])
+  })
+});
+var UNTESTED_EXPORT_LABEL = "Untested config export: run a live /mcp tool call inside this client to verify pairing.";
+var CLIENT_SUBSCRIPTION_METADATA = Object.freeze({
+  chatgpt: {
+    requirement: "separate-paid-or-account",
+    label: "Requires your own separate OpenAI / ChatGPT account or subscription (not included with Webseidon).",
+    directoryPolicyNote: ONBOARDING_BOUNDARIES.openAiDirectoryRefusal
+  },
+  claude: {
+    requirement: "separate-paid-or-account",
+    label: "Requires your own separate Anthropic / Claude account or subscription (not included with Webseidon)."
+  },
+  vscode: {
+    requirement: "separate-paid-or-account",
+    label: "Requires your own separate GitHub Copilot or VS Code model account/subscription."
+  },
+  grok: {
+    requirement: "separate-paid-or-account",
+    label: "Requires your own separate xAI / Grok or Cursor account/subscription."
+  },
+  devin: {
+    requirement: "separate-paid-or-account",
+    label: "Requires your own separate Devin account or subscription."
+  },
+  antigravity: {
+    requirement: "separate-paid-or-account",
+    label: "Requires your own separate Antigravity / Google AI account or subscription."
+  },
+  m365: {
+    requirement: "separate-paid-or-account",
+    label: "Requires your own separate Microsoft 365 Copilot license or organization subscription."
+  },
+  opencode: {
+    requirement: "own-model-or-local",
+    label: "Open-source client; connect your own separate model provider account or local model."
+  },
+  goose: {
+    requirement: "own-model-or-local",
+    label: "Open-source client; connect your own separate model provider account or local model."
+  },
+  zed: {
+    requirement: "own-model-or-local",
+    label: "Requires your own separate model provider account or local model configured in Zed."
+  },
+  lmstudio: {
+    requirement: "own-model-or-local",
+    label: "Runs local models on your own hardware; any remote provider plan is separate."
+  },
+  anythingllm: {
+    requirement: "own-model-or-local",
+    label: "Requires your own local model or separate model provider account."
+  },
+  generic: {
+    requirement: "own-model-or-local",
+    label: "Requires a compatible Streamable HTTP MCP client and your own model provider or local model."
+  }
+});
+var CLIENT_DISCLOSURES = Object.freeze(
+  DESKTOP_CLIENTS.map((client) => {
+    const meta = CLIENT_SUBSCRIPTION_METADATA[client.id] ?? {
+      requirement: "own-model-or-local",
+      label: "Requires your own separate provider account, subscription, or local model."
+    };
+    return Object.freeze({
+      clientId: client.id,
+      label: client.label,
+      verificationStatus: "untested-export",
+      verificationLabel: UNTESTED_EXPORT_LABEL,
+      subscriptionRequirement: meta.requirement,
+      subscriptionLabel: meta.label,
+      directMcpRequired: true,
+      ...meta.directoryPolicyNote ? { directoryPolicyNote: meta.directoryPolicyNote } : {}
+    });
+  })
+);
+var DISCLOSURE_BY_ID = new Map(CLIENT_DISCLOSURES.map((d) => [d.clientId, d]));
+
 // packages/core/zip.ts
 var CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -1077,13 +1276,20 @@ function createStoredZip(files) {
   return out;
 }
 function mcpMergeGuide(endpoint) {
-  const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\``);
+  const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\` (untested export)`);
   return [
-    `# AI App Setup Guide`,
+    `# Untested MCP Config Exports (${DESKTOP_CLIENTS.length} Surfaces)`,
     "",
     `Remote endpoint: ${endpoint}`,
     "",
-    "Requests go only to your connected AI app and Worker; blocked domains use isBlockedPrcDomain().",
+    "Generated config files are untested exports; run an actual `/mcp` tool call in your client to verify pairing.",
+    "",
+    "## Provider Subscriptions & Policy",
+    "",
+    "- Cloud and commercial AI clients require your own separate account or subscription with that provider; Webseidon never bills or subscribes automatically.",
+    "- Direct Streamable HTTP `/mcp` pairing remains required; identity/Persona-based OpenAI directory submission is declined by owner policy.",
+    "- GitHub and Cloudflare account creation, 2FA/recovery, terms, and any billing stay provider-owned (`https://github.com/signup` and `https://dash.cloudflare.com/sign-up`).",
+    "- Requests go only to your connected AI app and Worker; blocked domains use isBlockedPrcDomain().",
     "",
     "Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:",
     "",

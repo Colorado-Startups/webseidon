@@ -1,6 +1,19 @@
 import {
   exportHarborSnapshot,
 } from '../public/quests.js';
+import {
+  beginProviderAuth,
+  cancelProviderAuth,
+  classifyProviderAuthError,
+  completeProviderAuth,
+  createProviderOnboardingIpc,
+  denyProviderAuth,
+  expireProviderAuth,
+  failProviderAuth,
+  mountOnboardingUi,
+  type OnboardingUiController,
+  type ProviderId,
+} from '../public/onboarding.js';
 
 export const DEFAULT_STUDIO_URL = 'https://webseidon-game.coloradostartups.workers.dev';
 
@@ -56,11 +69,30 @@ export async function initDesktopBridge(opts: {
   tauri: TauriCore;
   state: DesktopState;
   refresh: () => void;
+  onboarding?: OnboardingUiController | null;
 }): Promise<DesktopBridgeHandle> {
   const { tauri, state, refresh } = opts;
+  const onboarding = opts.onboarding ?? mountOnboardingUi({ initialClient: state.client });
+  const kitIpc = createProviderOnboardingIpc({
+    invoke: (cmd, args) => tauri.invoke(cmd, args),
+    prefix: '',
+  });
   let cfConnected = false;
+  let cfRunGen = 0;
   let ghConnected = false;
+  let ghPollGen = 0;
   let attachedOrLiveUrl: string | null = null;
+
+  const applyAuthError = (provider: ProviderId, err: unknown): string => {
+    const classified = classifyProviderAuthError(provider, err);
+    onboarding?.applyTransition((cur) => {
+      if (classified.outcome === 'denied') return denyProviderAuth(cur, provider, classified.message);
+      if (classified.outcome === 'cancelled') return cancelProviderAuth(cur, provider, classified.message);
+      if (classified.outcome === 'expired') return expireProviderAuth(cur, provider, classified.message);
+      return failProviderAuth(cur, provider, classified.message);
+    });
+    return classified.message;
+  };
 
   const doc = globalThis.document;
   const setStatus = (msg: string) => {
@@ -226,28 +258,47 @@ export async function initDesktopBridge(opts: {
     };
   }
 
-  const cfBtn = doc.getElementById('connectCfBtn') as HTMLButtonElement | null;
-  if (cfBtn) {
-    cfBtn.onclick = async () => {
-      try {
-        await tauri.invoke('cf_connect');
-        cfConnected = true;
-        state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-cloudflare'])];
-        const accts = await tauri.invoke<CfAccount[]>('cf_accounts');
-        const sel = doc.getElementById('accountSelect') as HTMLSelectElement | null;
-        const lbl = doc.getElementById('accountLabel');
-        if (sel && lbl && accts.length) {
-          sel.replaceChildren(...accts.map((a) => new Option(a.name, a.id)));
-          lbl.hidden = false;
-        }
-        refresh();
-        await persist();
-        setStatus(`Cloudflare PKCE connected (${accts.length} account(s)).`);
-      } catch (e) {
-        setStatus(formatErr(e));
+  const connectCloudflare = async (): Promise<void> => {
+    const runGen = ++cfRunGen;
+    onboarding?.applyTransition((cur) => beginProviderAuth(cur, 'cloudflare'));
+    try {
+      await kitIpc.cfConnect();
+      if (runGen !== cfRunGen) return;
+      const accts = await kitIpc.cfAccounts() as unknown as CfAccount[];
+      if (runGen !== cfRunGen) return;
+      cfConnected = true;
+      state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-cloudflare'])];
+      const sel = doc.getElementById('accountSelect') as HTMLSelectElement | null;
+      const lbl = doc.getElementById('accountLabel');
+      if (sel && lbl && accts.length) {
+        sel.replaceChildren(...accts.map((a) => new Option(a.name, a.id)));
+        lbl.hidden = false;
       }
-    };
-  }
+      onboarding?.applyTransition((cur) => completeProviderAuth(cur, 'cloudflare', `${accts.length} account(s)`));
+      refresh();
+      await persist();
+      if (runGen !== cfRunGen) return;
+      setStatus(`Cloudflare PKCE connected (${accts.length} account(s)).`);
+    } catch (e) {
+      if (runGen !== cfRunGen) return;
+      setStatus(applyAuthError('cloudflare', e));
+    }
+  };
+
+  const cancelCloudflare = async (): Promise<void> => {
+    cfRunGen += 1;
+    try {
+      await kitIpc.cfDisconnect();
+    } catch {
+      // Best-effort disconnect; still surface clean cancelled state.
+    }
+    cfConnected = false;
+    onboarding?.applyTransition((cur) => cancelProviderAuth(cur, 'cloudflare'));
+    setStatus('Cloudflare sign-in cancelled. No credentials were stored.');
+  };
+
+  const cfBtn = doc.getElementById('connectCfBtn') as HTMLButtonElement | null;
+  if (cfBtn) cfBtn.onclick = () => { void connectCloudflare(); };
 
   const publishBtn = doc.getElementById('publishBtn') as HTMLButtonElement | null;
   if (publishBtn) {
@@ -255,7 +306,7 @@ export async function initDesktopBridge(opts: {
       if (!cfConnected) return setStatus('Connect Cloudflare ($0 PKCE) first.');
       try {
         const snap = exportHarborSnapshot(state);
-        const accts = await tauri.invoke<CfAccount[]>('cf_accounts');
+        const accts = await kitIpc.cfAccounts() as unknown as CfAccount[];
         if (!accts.length) return setStatus('No Cloudflare account accessible.');
         const sel = doc.getElementById('accountSelect') as HTMLSelectElement | null;
         const chosen = accts.find((a) => a.id === sel?.value) ?? accts[0];
@@ -281,61 +332,96 @@ export async function initDesktopBridge(opts: {
     };
   }
 
-  const ghBtn = doc.getElementById('connectGhBtn') as HTMLButtonElement | null;
-  if (ghBtn) {
-    ghBtn.onclick = async () => {
-      try {
-        const start = await tauri.invoke<{ device_code: string; user_code: string; verification_uri: string; expires_in?: number; interval?: number }>('gh_device_start');
-        setStatus(`Open ${start.verification_uri} and enter ${start.user_code}. Waiting for authorization...`);
-        const deadline = Date.now() + Math.min(start.expires_in || 600, 600) * 1000;
-        let waitMs = Math.max(start.interval || 5, 5) * 1000;
-        while (Date.now() < deadline) {
-          await new Promise((r) => setTimeout(r, waitMs));
-          const poll = await tauri.invoke<{ status: string; interval?: number }>('gh_device_poll', { deviceCode: start.device_code });
-          if (poll?.status === 'complete') {
-            ghConnected = true;
-            state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-github'])];
-            const repoEl = doc.getElementById('createRepoBtn') as HTMLButtonElement | null;
-            if (repoEl) repoEl.disabled = false;
-            let orgs: OrgEntry[] = [];
-            let orgErr: string | null = null;
-            try {
-              orgs = await tauri.invoke<OrgEntry[]>('gh_orgs');
-            } catch (e) {
-              orgErr = formatErr(e);
-            }
-            const orgSel = doc.getElementById('orgSelect') as HTMLSelectElement | null;
-            const orgLbl = doc.getElementById('orgLabel');
-            if (orgSel && orgLbl) {
-              const saved = state.githubOwner || '';
-              const hasSaved = Boolean(saved && orgs.some((o) => o.login === saved));
-              orgSel.replaceChildren(
-                ...(saved && !hasSaved ? [new Option(`Unavailable saved org: ${saved} (choose owner)`, '__unavailable__')] : []),
-                new Option('Personal Account', ''),
-                ...orgs.map((o) => new Option(`Org / Enterprise: ${o.login}`, o.login)),
-              );
-              orgSel.value = hasSaved ? saved : (saved ? '__unavailable__' : '');
-              orgSel.onchange = () => {
-                if (orgSel.value === '__unavailable__') return;
-                state.githubOwner = orgSel.value;
-                state.githubMode = orgSel.value ? 'organization' : 'personal';
-                refresh();
-              };
-              orgLbl.hidden = false;
-            }
-            refresh();
-            await persist();
-            setStatus(orgErr ? `GitHub connected, org lookup failed (${orgErr}).` : `GitHub connected (${orgs.length} orgs).`);
-            return;
+  const connectGithub = async (): Promise<void> => {
+    const runGen = ++ghPollGen;
+    try {
+      const start = await kitIpc.ghDeviceStart() as unknown as {
+        device_code: string;
+        user_code: string;
+        verification_uri: string;
+        expires_in?: number;
+        interval?: number;
+      };
+      if (runGen !== ghPollGen) return;
+      onboarding?.applyTransition((cur) =>
+        beginProviderAuth(cur, 'github', {
+          verificationUri: start.verification_uri,
+          userCode: start.user_code,
+        }),
+      );
+      setStatus(`Open ${start.verification_uri} and enter ${start.user_code}. Waiting for authorization...`);
+      const deadline = Date.now() + Math.min(start.expires_in || 600, 600) * 1000;
+      let waitMs = Math.max(start.interval || 5, 5) * 1000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, waitMs));
+        if (runGen !== ghPollGen) return;
+        const poll = await kitIpc.call<{ status: string; interval?: number }>('gh_device_poll', { deviceCode: start.device_code });
+        if (runGen !== ghPollGen) return;
+        if (poll?.status === 'complete') {
+          ghConnected = true;
+          state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-github'])];
+          const repoEl = doc.getElementById('createRepoBtn') as HTMLButtonElement | null;
+          if (repoEl) repoEl.disabled = false;
+          let orgs: OrgEntry[] = [];
+          let orgErr: string | null = null;
+          try {
+            orgs = await kitIpc.ghOrgs() as unknown as OrgEntry[];
+          } catch (e) {
+            orgErr = formatErr(e);
           }
-          if (poll?.interval) waitMs = Math.max(poll.interval, 5) * 1000;
+          if (runGen !== ghPollGen) return;
+          const orgSel = doc.getElementById('orgSelect') as HTMLSelectElement | null;
+          const orgLbl = doc.getElementById('orgLabel');
+          if (orgSel && orgLbl) {
+            const saved = state.githubOwner || '';
+            const hasSaved = Boolean(saved && orgs.some((o) => o.login === saved));
+            orgSel.replaceChildren(
+              ...(saved && !hasSaved ? [new Option(`Unavailable saved org: ${saved} (choose owner)`, '__unavailable__')] : []),
+              new Option('Personal Account', ''),
+              ...orgs.map((o) => new Option(`Org / Enterprise: ${o.login}`, o.login)),
+            );
+            orgSel.value = hasSaved ? saved : (saved ? '__unavailable__' : '');
+            orgSel.onchange = () => {
+              if (orgSel.value === '__unavailable__') return;
+              state.githubOwner = orgSel.value;
+              state.githubMode = orgSel.value ? 'organization' : 'personal';
+              refresh();
+            };
+            orgLbl.hidden = false;
+          }
+          onboarding?.applyTransition((cur) => completeProviderAuth(cur, 'github', `${orgs.length} org(s)`));
+          refresh();
+          await persist();
+          setStatus(orgErr ? `GitHub connected, org lookup failed (${orgErr}).` : `GitHub connected (${orgs.length} orgs).`);
+          return;
         }
-        setStatus('GitHub Device Flow timed out before approval.');
-      } catch (e) {
-        setStatus(formatErr(e));
+        if (poll?.interval) waitMs = Math.max(poll.interval, 5) * 1000;
       }
-    };
-  }
+      if (runGen === ghPollGen) {
+        onboarding?.applyTransition((cur) => expireProviderAuth(cur, 'github'));
+        setStatus('GitHub Device Flow timed out before approval.');
+      }
+    } catch (e) {
+      if (runGen !== ghPollGen) return;
+      setStatus(applyAuthError('github', e));
+    }
+  };
+
+  const cancelGithub = (): void => {
+    ghPollGen += 1;
+    onboarding?.applyTransition((cur) => cancelProviderAuth(cur, 'github'));
+    setStatus('GitHub sign-in cancelled. No credentials were stored.');
+  };
+
+  const ghBtn = doc.getElementById('connectGhBtn') as HTMLButtonElement | null;
+  if (ghBtn) ghBtn.onclick = () => { void connectGithub(); };
+
+  onboarding?.bindDesktopHandlers({
+    connectGithub,
+    cancelGithub,
+    connectCloudflare,
+    cancelCloudflare,
+  });
 
   const repoBtn = doc.getElementById('createRepoBtn') as HTMLButtonElement | null;
   if (repoBtn) {
@@ -404,7 +490,7 @@ export async function initDesktopBridge(opts: {
     persist,
     saveFile: async (name: string, bytes: Uint8Array) => {
       try {
-        const path = await tauri.invoke<string>('save_download', { name, bytes: Array.from(bytes) });
+        const path = await kitIpc.saveDownload(name, bytes);
         setStatus(`Saved ${name} to ${path}`);
         return path;
       } catch (e) {

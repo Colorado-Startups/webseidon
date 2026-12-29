@@ -87,8 +87,13 @@ test('desktop bridge resolves tauri://localhost to live Studio endpoint and enfo
   assert.throws(() => normalizeAttachUrl('http://insecure.workers.dev'), /https:/);
 
   const bridgeJs = readFileSync(join(ROOT, 'game/public/desktop-bridge.js'), 'utf8');
-  for (const cmd of ['harbor_state_load', 'harbor_state_save', 'cf_connect', 'cf_accounts', 'cf_deploy_site', 'gh_device_start', 'gh_device_poll', 'gh_orgs', 'gh_create_and_seed_repo', 'audit_fetch_https', 'save_download']) {
-    assert.ok(bridgeJs.includes(cmd), `desktop-bridge.js missing Tauri command ${cmd}`);
+  const onboardingJs = readFileSync(join(ROOT, 'game/public/onboarding.js'), 'utf8');
+  const combinedBridge = `${bridgeJs}\n${onboardingJs}`;
+  for (const cmd of ['harbor_state_load', 'harbor_state_save', 'cf_connect', 'cf_disconnect', 'cf_accounts', 'cf_deploy_site', 'gh_device_start', 'gh_device_poll', 'gh_orgs', 'gh_create_and_seed_repo', 'audit_fetch_https', 'save_download']) {
+    assert.ok(combinedBridge.includes(cmd), `desktop bridge + Character Kit IPC missing Tauri command ${cmd}`);
+  }
+  for (const method of ['cfConnect', 'cfDisconnect', 'cfAccounts', 'ghDeviceStart', 'ghOrgs', 'saveDownload']) {
+    assert.ok(bridgeJs.includes(method), `desktop-bridge.js must delegate ${method} via Character Kit IPC`);
   }
   assert.ok(bridgeJs.includes('/llms.txt'), 'desktop-bridge.js live audit must probe /llms.txt directly');
   assert.ok(bridgeJs.includes('status<200||') || bridgeJs.includes('status < 200'), 'desktop-bridge.js live audit must reject non-2xx responses');

@@ -17,7 +17,7 @@ const externalStudioPlugin: Plugin = {
   name: 'external-studio-modules',
   setup(build) {
     build.onResolve(
-      { filter: /^(?:\.\.\/public\/)?\.?\/?(harbor-model\.mjs|quests\.js|glb-viewer\.js|studio-zip\.js|desktop-bridge\.js)$/ },
+      { filter: /^(?:\.\.\/public\/)?\.?\/?(harbor-model\.mjs|quests\.js|glb-viewer\.js|studio-zip\.js|desktop-bridge\.js|onboarding\.js)$/ },
       (args) => {
         const clean = args.path.replace(/^\.\.\/public\//, './').replace(/^\.\//, '');
         return { path: `./${clean}`, external: true };
@@ -31,6 +31,7 @@ const ENTRIES = [
   { inFile: 'app.entry.ts', outFile: 'app.js', minify: true },
   { inFile: 'approve.entry.ts', outFile: 'approve.js', minify: true },
   { inFile: 'desktop-bridge.entry.ts', outFile: 'desktop-bridge.js', minify: true },
+  { inFile: 'onboarding.entry.ts', outFile: 'onboarding.js', minify: true },
   { inFile: 'studio-zip.entry.ts', outFile: 'studio-zip.js', minify: true },
 ] as const;
 

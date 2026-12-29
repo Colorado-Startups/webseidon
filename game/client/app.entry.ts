@@ -473,6 +473,8 @@ if (typeof document !== 'undefined') {
 
   refresh();
 
+  void import('../public/onboarding.js').then((m) => m.mountOnboardingUi({ initialClient: state.client })).catch(() => {});
+
   const tauriCore = (globalThis as { __TAURI__?: { core?: { invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> } } }).__TAURI__?.core;
   if (tauriCore) {
     void import('../public/desktop-bridge.js')

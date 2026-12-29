@@ -64,8 +64,8 @@ export const BOSS_AUDITS: readonly BossAudit[] = [
     monster: 'Siren of Secrets',
     xp: 180,
     hpMax: 100,
-    summary: 'Zero secrets in git, zero inline scripts, strict SHA-256 CSP, cookie-free GPC headers.',
-    weakSpotPrompt: 'Audit my repo for secret patterns, inline scripts, and generate strict public/_headers CSP.',
+    summary: 'Zero secrets in git, strict CSP, HSTS preload, X25519MLKEM768 PQ TLS, and ML-DSA-65 PQ token signing.',
+    weakSpotPrompt: 'Audit secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, webcrypto_modern_algorithms, and ML-DSA-65 token signing.',
   },
   {
     id: 'hydra-bloat',
@@ -148,6 +148,12 @@ export interface TelemetryReport {
   readonly hasCspHeaders?: boolean;
   readonly scopedWorker?: boolean;
   readonly measuredAtIso?: string;
+}
+
+export interface VerifiedHarborInput {
+  readonly verifiedBossIds?: readonly string[];
+  readonly pqEdgeAudit?: unknown;
+  readonly evidenceAudit?: unknown;
 }
 
 export interface HarborStateInput {
@@ -334,7 +340,7 @@ export function computeTier(xp: number): {
   return { current, nextTier, xpToNext: nextTier ? Math.max(0, nextTier.minXp - xp) : 0 };
 }
 
-function autoClearedFromTelemetry(t: TelemetryReport): Set<string> {
+function advisoryFromTelemetry(t: TelemetryReport): Set<string> {
   const out = new Set<string>();
   if (t.hasCspHeaders) out.add('siren-secrets');
   if (t.initialJsGzipBytes !== undefined && t.initialJsGzipBytes <= 15_360) out.add('hydra-bloat');
@@ -346,47 +352,56 @@ function autoClearedFromTelemetry(t: TelemetryReport): Set<string> {
   return out;
 }
 
-export function evaluateHarbor(raw: unknown = {}) {
+export function evaluateHarbor(raw: unknown = {}, verified?: VerifiedHarborInput) {
   const state = normalizeState(raw);
   const nodeSet = new Set(state.completedNodes);
-  const telemetryCleared = autoClearedFromTelemetry(state.telemetry);
-  const bossSet = new Set([...state.clearedBosses, ...telemetryCleared]);
+  const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
+  const manualSet = new Set(state.clearedBosses);
+  const advisorySet = advisoryFromTelemetry(state.telemetry);
+  const verifiedSet = new Set(uniqueValid(verified?.verifiedBossIds, bossIds));
 
   const voyagePct = Math.round((state.completedNodes.length / VOYAGE_NODES.length) * 100);
-  const bossXp = BOSS_AUDITS.reduce((sum, b) => sum + (bossSet.has(b.id) ? b.xp : 0), 0);
+  const bossXp = BOSS_AUDITS.reduce((sum, b) => sum + (verifiedSet.has(b.id) ? b.xp : 0), 0);
   const maxXp = BOSS_AUDITS.reduce((sum, b) => sum + b.xp, 0);
   const advEval = evaluateAdventures(state.completedAdventureSteps);
   const xp = bossXp;
   const totalScoreXp = bossXp + advEval.adventureXp;
-  const hullShields = bossSet.size;
+  const hullShields = verifiedSet.size;
   const tierInfo = computeTier(xp);
 
   const nextNode = VOYAGE_NODES.find((n) => !nodeSet.has(n.id)) ?? null;
-  const nextBoss = BOSS_AUDITS.find((b) => !bossSet.has(b.id)) ?? null;
+  const nextBoss = BOSS_AUDITS.find((b) => !verifiedSet.has(b.id)) ?? null;
   const mcp: McpSnippet = buildMcpSnippet(state.workersUrl, state.client);
 
   const bosses = BOSS_AUDITS.map((b) => {
-    const cleared = bossSet.has(b.id);
+    const isVerified = verifiedSet.has(b.id);
+    const claimed = manualSet.has(b.id);
+    const advisoryMatch = advisorySet.has(b.id);
+    const verificationStatus = isVerified ? 'verified' : claimed || advisoryMatch ? 'unverified' : 'guarding';
     return {
       ...b,
-      cleared,
-      hpRemaining: cleared ? 0 : b.hpMax,
-      telemetryAutoCleared: telemetryCleared.has(b.id),
+      cleared: isVerified,
+      verified: isVerified,
+      claimed,
+      advisoryMatch,
+      verificationStatus,
+      hpRemaining: isVerified ? 0 : b.hpMax,
+      telemetryAutoCleared: false,
     };
   });
 
   const deck = HARBOR_DECK.map((card) => ({
     ...card,
-    unlocked: bossSet.has(card.bossId),
-    rank: bossSet.has(card.bossId) ? (xp >= 1400 ? 3 : xp >= 800 ? 2 : 1) : 0,
+    unlocked: verifiedSet.has(card.bossId),
+    rank: verifiedSet.has(card.bossId) ? (xp >= 1400 ? 3 : xp >= 800 ? 2 : 1) : 0,
   }));
 
   const clocks = [
     { id: 'clock-cadence', label: 'Shipping Cadence', filled: Math.min(4, state.weeklyStreak), segments: 4 },
-    { id: 'clock-js', label: 'JS Budget <= 15 KB', filled: bossSet.has('hydra-bloat') ? 4 : 1, segments: 4 },
-    { id: 'clock-secrets', label: 'Clean Secrets & CSP', filled: bossSet.has('siren-secrets') ? 4 : 1, segments: 4 },
-    { id: 'clock-edge', label: '$0 Edge Route Lock', filled: bossSet.has('kraken-drift') ? 4 : 1, segments: 4 },
-    { id: 'clock-aeo', label: 'AEO & Lighthouse 95+', filled: bossSet.has('leviathan-lag') && bossSet.has('phantom-fog') ? 4 : bossSet.has('leviathan-lag') || bossSet.has('phantom-fog') ? 2 : 1, segments: 4 },
+    { id: 'clock-js', label: 'JS Budget <= 15 KB', filled: verifiedSet.has('hydra-bloat') ? 4 : 1, segments: 4 },
+    { id: 'clock-secrets', label: 'Clean Secrets & PQ Edge', filled: verifiedSet.has('siren-secrets') ? 4 : 1, segments: 4 },
+    { id: 'clock-edge', label: '$0 Edge Route Lock', filled: verifiedSet.has('kraken-drift') ? 4 : 1, segments: 4 },
+    { id: 'clock-aeo', label: 'AEO & Lighthouse 95+', filled: verifiedSet.has('leviathan-lag') && verifiedSet.has('phantom-fog') ? 4 : verifiedSet.has('leviathan-lag') || verifiedSet.has('phantom-fog') ? 2 : 1, segments: 4 },
   ];
 
   return {
@@ -401,7 +416,12 @@ export function evaluateHarbor(raw: unknown = {}) {
     adventures: advEval.adventures,
     bosses,
     hullShields,
+    verifiedShields: verifiedSet.size,
+    claimedShields: manualSet.size,
+    advisoryTelemetryMatches: [...advisorySet],
     maxShields: BOSS_AUDITS.length,
+    ...(verified?.pqEdgeAudit !== undefined ? { pqEdgeAudit: verified.pqEdgeAudit } : {}),
+    ...(verified?.evidenceAudit !== undefined ? { evidenceAudit: verified.evidenceAudit } : {}),
     tier: tierInfo.current,
     nextTier: tierInfo.nextTier,
     xpToNext: tierInfo.xpToNext,

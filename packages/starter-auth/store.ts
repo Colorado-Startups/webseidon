@@ -428,6 +428,23 @@ export async function requestMagicLink(
   };
 }
 
+function isMissingTableError(err: unknown): boolean {
+  return err instanceof Error && /no such table/i.test(err.message);
+}
+
+export async function hasConfirmedTotp(db: D1LikeDatabase, memberId: string): Promise<boolean> {
+  try {
+    const row = await db
+      .prepare('SELECT 1 AS hit FROM member_totp_factors WHERE member_id = ? AND verified_at IS NOT NULL')
+      .bind(memberId)
+      .first<{ hit: number }>();
+    return row !== null;
+  } catch (err) {
+    if (isMissingTableError(err)) return false;
+    throw err;
+  }
+}
+
 export async function authenticateWithPassword(
   db: D1LikeDatabase,
   email: string,
@@ -435,7 +452,8 @@ export async function authenticateWithPassword(
   pepper: string,
   options?: { now?: Date | undefined; sessionTtlSeconds?: number | undefined },
 ): Promise<
-  | { ok: true; member: SafeMember; sessionToken: string; sessionExpiresAt: string }
+  | { ok: true; mfaRequired: false; member: SafeMember; sessionToken: string; sessionExpiresAt: string }
+  | { ok: true; mfaRequired: true; memberId: string; passwordHash: string }
   | { ok: false; code: 'invalid_credentials' }
 > {
   const normalized = normalizeEmail(email);
@@ -457,6 +475,11 @@ export async function authenticateWithPassword(
     return { ok: false, code: 'invalid_credentials' };
   }
 
+  const totpEnabled = await hasConfirmedTotp(db, member.id);
+  if (totpEnabled) {
+    return { ok: true, mfaRequired: true, memberId: member.id, passwordHash: member.password_hash };
+  }
+
   const now = options?.now ?? new Date();
   const nowIso = now.toISOString();
   const sessionToken = generateOpaqueToken(32);
@@ -465,15 +488,37 @@ export async function authenticateWithPassword(
     now.getTime() + (options?.sessionTtlSeconds ?? SESSION_TTL_SECONDS) * 1000,
   ).toISOString();
 
-  const insert = await db
-    .prepare(
-      `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
-       SELECT ?, id, ?, ?, ? FROM community_members
-       WHERE id = ? AND password_hash = ? AND email_verified_at IS NOT NULL`,
-    )
-    .bind(tokenHash, nowIso, sessionExpiresAt, nowIso, member.id, member.password_hash)
-    .run();
-  if ((insert.meta.changes ?? 0) === 0) {
+  let insertChanges = 0;
+  try {
+    const insert = await db
+      .prepare(
+        `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
+         SELECT ?, id, ?, ?, ? FROM community_members
+         WHERE id = ? AND password_hash = ? AND email_verified_at IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM member_totp_factors
+             WHERE member_id = community_members.id AND verified_at IS NOT NULL
+           )`,
+      )
+      .bind(tokenHash, nowIso, sessionExpiresAt, nowIso, member.id, member.password_hash)
+      .run();
+    insertChanges = insert.meta.changes ?? 0;
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+    const fallbackInsert = await db
+      .prepare(
+        `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
+         SELECT ?, id, ?, ?, ? FROM community_members
+         WHERE id = ? AND password_hash = ? AND email_verified_at IS NOT NULL`,
+      )
+      .bind(tokenHash, nowIso, sessionExpiresAt, nowIso, member.id, member.password_hash)
+      .run();
+    insertChanges = fallbackInsert.meta.changes ?? 0;
+  }
+  if (insertChanges === 0) {
+    if (await hasConfirmedTotp(db, member.id)) {
+      return { ok: true, mfaRequired: true, memberId: member.id, passwordHash: member.password_hash };
+    }
     return { ok: false, code: 'invalid_credentials' };
   }
 
@@ -484,6 +529,7 @@ export async function authenticateWithPassword(
 
   return {
     ok: true,
+    mfaRequired: false,
     member: toSafeMember({ ...member, last_login_at: nowIso, updated_at: nowIso }),
     sessionToken,
     sessionExpiresAt,
@@ -1057,6 +1103,42 @@ export async function exportMemberData(
       isEmailSuppressed(db, member.email),
     ]);
 
+  let passkeys: Record<string, unknown>[] = [];
+  let totpEnabled = false;
+  let recoveryCodesRemaining = 0;
+  try {
+    const pkRows = await db
+      .prepare(
+        `SELECT credential_id, cose_alg, nickname, aaguid, backup_eligible, backup_state, created_at, last_used_at
+         FROM member_passkeys WHERE member_id = ? ORDER BY created_at ASC`,
+      )
+      .bind(member.id)
+      .all<Record<string, unknown>>();
+    passkeys = (pkRows.results ?? []).map((row) => ({
+      credential_id: row.credential_id,
+      cose_alg: row.cose_alg,
+      post_quantum: row.cose_alg === -48 || row.cose_alg === -49 || row.cose_alg === -50,
+      nickname: row.nickname ?? null,
+      aaguid: row.aaguid ?? null,
+      backup_eligible: row.backup_eligible === 1,
+      backup_state: row.backup_state === 1,
+      created_at: row.created_at,
+      last_used_at: row.last_used_at ?? null,
+    }));
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+  }
+  try {
+    totpEnabled = await hasConfirmedTotp(db, member.id);
+    const rcRow = await db
+      .prepare('SELECT COUNT(*) AS cnt FROM member_recovery_codes WHERE member_id = ? AND consumed_at IS NULL')
+      .bind(member.id)
+      .first<{ cnt: number }>();
+    recoveryCodesRemaining = Number(rcRow?.cnt ?? 0);
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+  }
+
   return {
     exported_at: now.toISOString(),
     member: toSafeMember(member),
@@ -1067,6 +1149,11 @@ export async function exportMemberData(
     sessions: sessions.results ?? [],
     auth_tokens: authTokens.results ?? [],
     oauth_identities: oauthIdentities.results ?? [],
+    passkeys,
+    security: {
+      totp_enabled: totpEnabled,
+      recovery_codes_remaining: recoveryCodesRemaining,
+    },
   };
 }
 

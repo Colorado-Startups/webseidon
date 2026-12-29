@@ -254,11 +254,12 @@ function updateBossCards(ev: ReturnType<typeof evaluateHarbor>): void {
   const host = el<HTMLElement>('questList');
   if (!host) return;
   for (const b of ev.bosses) {
-    host.querySelector<HTMLElement>(`[data-boss-card="${b.id}"]`)?.classList.toggle('active', b.cleared);
+    host.querySelector<HTMLElement>(`[data-boss-card="${b.id}"]`)?.classList.toggle('active', b.verified);
     const btn = host.querySelector<HTMLButtonElement>(`[data-q="${b.id}"]`);
     if (btn) {
-      btn.setAttribute('aria-pressed', String(b.cleared));
-      btn.textContent = `${b.cleared ? '[Shield Lit]' : '[Boss Guarding]'} ${b.monster} (${b.shield})`;
+      btn.setAttribute('aria-pressed', String(b.claimed || b.verified));
+      const label = b.verified ? '[Shield Verified]' : b.claimed ? '[Checklist Marked]' : '[Boss Guarding]';
+      btn.textContent = `${label} ${b.monster} (${b.shield})`;
     }
     const badge = host.querySelector<HTMLElement>(`[data-boss-badge="${b.id}"]`);
     if (badge) badge.textContent = `HP ${b.hpRemaining}/${b.hpMax} · +${b.xp} XP`;

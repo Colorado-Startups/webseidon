@@ -516,6 +516,145 @@ function strictHttpsRootOrigin(raw) {
   }
 }
 
+// packages/core/harbor-model.ts
+var DEFAULT_HARBOR_STATE = Object.freeze({
+  schemaVersion: 2,
+  siteClass: "startup",
+  siteName: "my-startup-site",
+  workersUrl: "https://my-startup-site.workers.dev",
+  githubMode: "personal",
+  githubOwner: "",
+  cloudflareMode: "personal",
+  client: "claude",
+  expressMode: false,
+  completedNodes: ["node-ai"],
+  clearedBosses: [],
+  completedAdventureSteps: [],
+  telemetry: {},
+  weeklyStreak: 1,
+  graceWeeksUsed: 0,
+  lastShippedIso: null
+});
+
+// packages/core/pq-edge-audit.ts
+var DEFAULT_MAX_EVIDENCE_AGE_MS = 864e5;
+var SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+function safeOrigin(raw) {
+  if (typeof raw !== "string") return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+function isValidHstsPreload(header) {
+  if (typeof header !== "string" || !header.trim()) return false;
+  let maxAge = -1;
+  let hasSub = false;
+  let hasPreload = false;
+  for (const part of header.split(";")) {
+    const token = part.trim().toLowerCase();
+    if (!token) continue;
+    if (token === "includesubdomains") hasSub = true;
+    else if (token === "preload") hasPreload = true;
+    else if (token.startsWith("max-age=")) {
+      const raw = token.slice(8).trim();
+      if (/^\d+$/.test(raw)) maxAge = Number(raw);
+    }
+  }
+  return maxAge >= 31536e3 && hasSub && hasPreload;
+}
+function isStrictCspHeader(header) {
+  if (typeof header !== "string" || !header.trim()) return false;
+  const dirs = /* @__PURE__ */ new Map();
+  for (const part of header.split(";")) {
+    const tokens = part.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (tokens.length < 2) continue;
+    dirs.set(tokens[0], tokens.slice(1));
+  }
+  const def = dirs.get("default-src");
+  const scr = dirs.get("script-src");
+  const obj = dirs.get("object-src");
+  const base = dirs.get("base-uri");
+  const frame = dirs.get("frame-ancestors");
+  if (!def || !def.includes("'self'") || def.includes("*")) return false;
+  if (!scr || scr.includes("'unsafe-inline'") || scr.includes("'unsafe-eval'") || scr.includes("*")) return false;
+  return obj?.length === 1 && obj[0] === "'none'" && base?.length === 1 && base[0] === "'none'" && frame?.length === 1 && frame[0] === "'none'";
+}
+function evaluatePqEdgeAudit(pqEdge, verified = false) {
+  const checks = {
+    pqTls: pqEdge?.tlsKeyExchangeGroup === "X25519MLKEM768",
+    hstsPreload: isValidHstsPreload(pqEdge?.strictTransportSecurity),
+    strictCsp: isStrictCspHeader(pqEdge?.contentSecurityPolicy),
+    pqTokenSigning: pqEdge?.pqTokenAlgorithm === "ML-DSA-65" && pqEdge?.pqTokenVerified === true && pqEdge?.webcryptoModernAlgorithms === true
+  };
+  const failedChecks = Object.keys(checks).filter((k) => !checks[k]);
+  const passed = failedChecks.length === 0;
+  return { passed, verified: verified && passed, checks, failedChecks };
+}
+function verifyMeasuredEvidence(state, evidenceList, options) {
+  const nowMs = options?.nowMs ?? Date.now();
+  const maxAgeMs = options?.maxEvidenceAgeMs ?? DEFAULT_MAX_EVIDENCE_AGE_MS;
+  const siteOrigin = safeOrigin(state.workersUrl);
+  const verifiedSet = /* @__PURE__ */ new Set();
+  const rejections = [];
+  let acceptedCount = 0;
+  let latestPqAudit = evaluatePqEdgeAudit(void 0, false);
+  for (const entry of evidenceList) {
+    if (!entry || entry.source !== "independent-probe") {
+      rejections.push({ reason: "invalid_source", detail: "Evidence must come from independent-probe." });
+      continue;
+    }
+    const entryOrigin = safeOrigin(entry.origin);
+    if (!siteOrigin || !entryOrigin || entryOrigin !== siteOrigin) {
+      rejections.push({ reason: "origin_mismatch", detail: "Evidence origin does not match site origin." });
+      continue;
+    }
+    const ts = typeof entry.measuredAtIso === "string" ? Date.parse(entry.measuredAtIso) : Number.NaN;
+    if (!Number.isFinite(ts) || nowMs - ts > maxAgeMs) {
+      rejections.push({ reason: "stale_timestamp", detail: "Evidence timestamp is missing or stale." });
+      continue;
+    }
+    if (ts > nowMs + 6e4) {
+      rejections.push({ reason: "future_timestamp", detail: "Evidence timestamp is in the future." });
+      continue;
+    }
+    if (entry.artifactDigest !== void 0 && !SHA256_HEX_RE.test(entry.artifactDigest)) {
+      rejections.push({ reason: "invalid_artifact", detail: "Artifact digest must be 64-char hex SHA-256." });
+      continue;
+    }
+    if (options?.expectedArtifactDigest && entry.artifactDigest?.toLowerCase() !== options.expectedArtifactDigest.toLowerCase()) {
+      rejections.push({ reason: "artifact_mismatch", detail: "Artifact digest does not match expected value." });
+      continue;
+    }
+    if (options?.expectedArtifactTarget && entry.artifactTarget !== options.expectedArtifactTarget) {
+      rejections.push({ reason: "artifact_mismatch", detail: "Artifact target does not match expected value." });
+      continue;
+    }
+    acceptedCount += 1;
+    if (entry.pqEdge) {
+      latestPqAudit = evaluatePqEdgeAudit(entry.pqEdge, true);
+      if (latestPqAudit.passed) verifiedSet.add("siren-secrets");
+    }
+    if (entry.telemetry) {
+      const t = entry.telemetry;
+      if (typeof t.initialJsGzipBytes === "number" && Number.isFinite(t.initialJsGzipBytes) && t.initialJsGzipBytes >= 0 && t.initialJsGzipBytes <= 15360) {
+        verifiedSet.add("hydra-bloat");
+      }
+      if (t.scopedWorker === true) verifiedSet.add("kraken-drift");
+      if (typeof t.lighthouseScore === "number" && Number.isFinite(t.lighthouseScore) && t.lighthouseScore >= 95 && (t.cls === void 0 || typeof t.cls === "number" && Number.isFinite(t.cls) && t.cls <= 0.1)) {
+        verifiedSet.add("leviathan-lag");
+      }
+      if (t.hasLlmsTxt === true && t.hasServerJson === true) verifiedSet.add("phantom-fog");
+    }
+  }
+  return {
+    verifiedBossIds: [...verifiedSet],
+    pqEdgeAudit: latestPqAudit,
+    evidenceAudit: { acceptedCount, rejectedCount: rejections.length, rejections }
+  };
+}
+
 // packages/mcp-worker/preview.ts
 function shortHash4(text) {
   let h = 2166136261;
@@ -623,7 +762,9 @@ function ingestBossTelemetryPayload(raw) {
   if (!input) {
     throw new Error("Telemetry payload must be a JSON object");
   }
-  const warnings = [];
+  const warnings = [
+    "Caller-supplied telemetry is advisory only and cannot award verified boss shields without independent origin, timestamp, and artifact evidence."
+  ];
   const lhr = asObject(input.lighthouseResult) ?? asObject(input.lhr) ?? (asObject(input.categories) ? input : null);
   const categories = lhr ? asObject(lhr.categories) : null;
   const audits = lhr ? asObject(lhr.audits) : null;
@@ -652,11 +793,51 @@ function ingestBossTelemetryPayload(raw) {
 // packages/mcp-worker/handler.ts
 var SECURITY_HEADERS = {
   "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=()"
 };
+function readRuntimePqTlsGroup(request) {
+  const cf = request?.cf;
+  return typeof cf?.tlsClientKeyExchangeGroup === "string" ? cf.tlsClientKeyExchangeGroup : void 0;
+}
+function pqTlsStatusHeader(request) {
+  const group = readRuntimePqTlsGroup(request);
+  if (!group) return "unavailable:none";
+  if (group === "X25519MLKEM768") return `pq:${group}`;
+  if (group === "UNK") return "unknown:UNK";
+  return `classical:${group}`;
+}
+async function probePqTokenSigning() {
+  const ctor = globalThis.SubtleCrypto;
+  if (typeof ctor?.supports === "function") {
+    try {
+      if (!ctor.supports("sign", "ML-DSA-65") || !ctor.supports("verify", "ML-DSA-65") || !ctor.supports("encapsulateBits", "ML-KEM-768")) {
+        return { webcryptoModernAlgorithms: false, pqTokenAlgorithm: "none", pqTokenVerified: false };
+      }
+    } catch {
+      return { webcryptoModernAlgorithms: false, pqTokenAlgorithm: "none", pqTokenVerified: false };
+    }
+  }
+  try {
+    const pair = await crypto.subtle.generateKey("ML-DSA-65", false, [
+      "sign",
+      "verify"
+    ]);
+    const msg = new TextEncoder().encode("webseidon-pq-edge-self-check");
+    const sig = await crypto.subtle.sign("ML-DSA-65", pair.privateKey, msg);
+    const verified = await crypto.subtle.verify("ML-DSA-65", pair.publicKey, sig, msg);
+    return {
+      webcryptoModernAlgorithms: true,
+      pqTokenAlgorithm: verified ? "ML-DSA-65" : "none",
+      pqTokenVerified: verified
+    };
+  } catch {
+    return { webcryptoModernAlgorithms: false, pqTokenAlgorithm: "none", pqTokenVerified: false };
+  }
+}
 var HARBOR_STATE_PROPERTIES = {
   siteClass: { type: "string", description: "portfolio | startup | docs | waitlist" },
   siteName: { type: "string" },
@@ -742,10 +923,17 @@ var MCP_TOOLS = [
     }
   },
   {
+    name: "audit_pq_edge",
+    title: "Audit Post-Quantum Edge Gate",
+    description: "Verify runtime X25519MLKEM768 TLS, HSTS preload, strict CSP, webcrypto_modern_algorithms, and ML-DSA-65 token signing without trusting caller telemetry.",
+    annotations: readOnlyAnnotations("Audit Post-Quantum Edge Gate"),
+    inputSchema: { type: "object", properties: HARBOR_STATE_PROPERTIES }
+  },
+  {
     name: "ingest_boss_telemetry",
-    title: "Ingest Boss Audit Telemetry",
-    description: "Ingest Lighthouse LHR or Cloudflare Web Analytics summary JSON into Boss Audit HP evaluation.",
-    annotations: readOnlyAnnotations("Ingest Boss Audit Telemetry"),
+    title: "Ingest Boss Audit Telemetry (Advisory)",
+    description: "Normalize Lighthouse LHR or Cloudflare Web Analytics JSON as advisory metrics. Never awards verified Boss shields from caller-supplied telemetry.",
+    annotations: readOnlyAnnotations("Ingest Boss Audit Telemetry (Advisory)"),
     inputSchema: {
       type: "object",
       properties: {
@@ -763,9 +951,10 @@ var MCP_TOOLS = [
     }
   }
 ];
-function withSecurityHeaders(response) {
+function withSecurityHeaders(response, request) {
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+  if (request) headers.set("x-pq-tls-status", pqTlsStatusHeader(request));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 function jsonResponse2(data, status = 200, extraHeaders = {}) {
@@ -825,7 +1014,7 @@ function buildLlmsTxt(harbor, origin, full) {
 }
 var HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ?? LEGACY_PROTOCOL_VERSION;
 var PUBLIC_SITE_KEYS = ["siteName", "workersUrl", "siteClass"];
-var STATE_TOOLS = /* @__PURE__ */ new Set(["audit_harbor", "get_voyage_status", "suggest_next_node", "list_adventures", "export_blueprint", "ingest_boss_telemetry"]);
+var STATE_TOOLS = /* @__PURE__ */ new Set(["audit_harbor", "audit_pq_edge", "get_voyage_status", "suggest_next_node", "list_adventures", "export_blueprint", "ingest_boss_telemetry"]);
 var SITE_IDENTITY_ERROR = "Changing siteName or workersUrl requires workersUrl to be an explicit HTTPS root origin without credentials, path, query or fragment.";
 function freezeSiteDefaults(siteDefaults) {
   if (!isPlainObject(siteDefaults)) return Object.freeze({});
@@ -836,7 +1025,7 @@ function freezeSiteDefaults(siteDefaults) {
   return Object.freeze(picked);
 }
 function createMcpWorker(harbor, siteDefaults) {
-  const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor, exportHarborSnapshot } = harbor;
+  const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor: evaluateHarbor2, exportHarborSnapshot } = harbor;
   const defaults = freezeSiteDefaults(siteDefaults);
   const defaultSiteName = harbor.DEFAULT_HARBOR_STATE.siteName;
   const effectiveSiteName = (raw) => typeof raw === "string" && raw.trim() ? sanitizeSiteSlug(raw, defaultSiteName) : defaultSiteName;
@@ -903,7 +1092,7 @@ function createMcpWorker(harbor, siteDefaults) {
     }
     return null;
   }
-  function handleMcp(rpc, headerVersion, hasSupportedHeader) {
+  async function handleMcp(rpc, headerVersion, hasSupportedHeader, request) {
     const id = isPlainObject(rpc) ? rpc.id ?? null : null;
     const defaultHeaders = { "mcp-protocol-version": headerVersion };
     if (!isPlainObject(rpc) || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
@@ -955,16 +1144,42 @@ function createMcpWorker(harbor, siteDefaults) {
       if (identityErr) {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: identityErr } }, 400, mcpHeaders);
       }
-      const stateArgs = withSiteDefaults(rawArgs);
+      const sanitizedArgs = { ...rawArgs };
+      delete sanitizedArgs.verifiedEvidence;
+      delete sanitizedArgs.pqEdge;
+      const stateArgs = withSiteDefaults(sanitizedArgs);
       let payload;
       let isError = false;
       if (name === "audit_harbor") {
-        payload = evaluateHarbor(stateArgs);
+        payload = evaluateHarbor2(stateArgs);
+      } else if (name === "audit_pq_edge") {
+        const pqProbe = await probePqTokenSigning();
+        const origin = request ? new URL(request.url).origin : "";
+        const evidence = {
+          source: "independent-probe",
+          origin,
+          measuredAtIso: (/* @__PURE__ */ new Date()).toISOString(),
+          pqEdge: {
+            tlsKeyExchangeGroup: readRuntimePqTlsGroup(request),
+            strictTransportSecurity: SECURITY_HEADERS["strict-transport-security"],
+            contentSecurityPolicy: SECURITY_HEADERS["content-security-policy"],
+            ...pqProbe
+          }
+        };
+        const verified = verifyMeasuredEvidence(harbor.normalizeState(stateArgs), [evidence]);
+        const ev = evaluateHarbor2(stateArgs, verified);
+        payload = {
+          pqEdgeAudit: verified.pqEdgeAudit,
+          evidenceAudit: verified.evidenceAudit,
+          verifiedShields: ev.verifiedShields,
+          hullShields: ev.hullShields,
+          bosses: ev.bosses
+        };
       } else if (name === "get_voyage_status") {
-        const ev = evaluateHarbor(stateArgs);
+        const ev = evaluateHarbor2(stateArgs);
         payload = { voyagePct: ev.voyagePct, nodes: VOYAGE_NODES, completedNodes: ev.state.completedNodes, expressMode: ev.state.expressMode };
       } else if (name === "suggest_next_node") {
-        const ev = evaluateHarbor(stateArgs);
+        const ev = evaluateHarbor2(stateArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
         payload = {
           recommendation: buildRecommendation(ev),
@@ -974,10 +1189,10 @@ function createMcpWorker(harbor, siteDefaults) {
           tier: ev.tier
         };
       } else if (name === "list_adventures") {
-        const ev = evaluateHarbor(stateArgs);
+        const ev = evaluateHarbor2(stateArgs);
         payload = { completedAdventures: ev.completedAdventures, totalAdventures: ev.totalAdventures, adventureXp: ev.adventureXp, adventures: ev.adventures };
       } else if (name === "export_blueprint") {
-        payload = { snapshot: exportHarborSnapshot(stateArgs), mcp: evaluateHarbor(stateArgs).mcp };
+        payload = { snapshot: exportHarborSnapshot(stateArgs), mcp: evaluateHarbor2(stateArgs).mcp };
       } else if (name === "get_preview_url") {
         try {
           payload = buildWorkersPreviewUrl(rawArgs);
@@ -988,9 +1203,19 @@ function createMcpWorker(harbor, siteDefaults) {
       } else if (name === "ingest_boss_telemetry") {
         try {
           const ingested = ingestBossTelemetryPayload(rawArgs);
-          const baseState = withSiteDefaults(isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {});
-          const ev = evaluateHarbor({ ...baseState, telemetry: ingested.normalized });
-          payload = { source: ingested.source, warnings: ingested.warnings, telemetry: ingested.normalized, evaluation: ev };
+          const rawHarbor = isPlainObject(rawArgs.harborState) ? { ...rawArgs.harborState } : {};
+          delete rawHarbor.verifiedEvidence;
+          delete rawHarbor.pqEdge;
+          const baseState = withSiteDefaults(rawHarbor);
+          const ev = evaluateHarbor2({ ...baseState, telemetry: ingested.normalized });
+          payload = {
+            source: ingested.source,
+            verified: false,
+            advisoryMatches: ev.advisoryTelemetryMatches,
+            warnings: ingested.warnings,
+            telemetry: ingested.normalized,
+            evaluation: ev
+          };
         } catch (err) {
           return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: err instanceof Error ? err.message : "Invalid telemetry" } }, 400, mcpHeaders);
         }
@@ -1014,94 +1239,102 @@ function createMcpWorker(harbor, siteDefaults) {
   }
   return {
     async fetch(request, env = {}) {
-      const url = new URL(request.url);
-      if (url.pathname === "/.well-known/openai-apps-challenge" && request.method === "GET") {
-        const challenge = typeof env.OPENAI_APPS_CHALLENGE === "string" ? env.OPENAI_APPS_CHALLENGE.trim() : "";
-        if (challenge !== "") {
-          return withSecurityHeaders(
-            new Response(challenge, {
-              status: 200,
-              headers: { "content-type": "text/plain; charset=utf-8" }
-            })
-          );
-        }
-      }
-      if (url.pathname === "/api/health" && request.method === "GET") {
-        return jsonResponse2({
-          ok: true,
-          character: "Webseidon",
-          version: "2.0.0",
-          voyageNodes: VOYAGE_NODES.length,
-          adventures: harbor.ADVENTURES.length,
-          bossAudits: BOSS_AUDITS.length,
-          clients: harbor.DESKTOP_CLIENTS.length
-        });
-      }
-      if (url.pathname === "/api/blueprint" && request.method === "POST") {
-        let body;
-        try {
-          body = await request.json();
-        } catch {
-          return jsonResponse2({ error: "Invalid JSON body" }, 400);
-        }
-        if (!isPlainObject(body)) {
-          return jsonResponse2({ error: "JSON body must be an object" }, 400);
-        }
-        const identityErr = siteIdentityError(body);
-        if (identityErr) {
-          return jsonResponse2({ error: identityErr }, 400);
-        }
-        return jsonResponse2(evaluateHarbor(withSiteDefaults(body)));
-      }
-      if (url.pathname === "/api/mcp" && request.method === "GET") {
-        return jsonResponse2({
-          protocol: "mcp-streamable-http",
-          endpoint: "/mcp",
-          server: "webseidon-mcp",
-          registryName: "io.github.Colorado-Startups/webseidon",
-          tools: MCP_TOOLS.map((t) => t.name)
-        });
-      }
-      if (url.pathname === "/llms.txt" && request.method === "GET") {
-        return textResponse(buildLlmsTxt(harbor, url.origin, false));
-      }
-      if (url.pathname === "/llms-full.txt" && request.method === "GET") {
-        return textResponse(buildLlmsTxt(harbor, url.origin, true));
-      }
-      if (url.pathname === "/mcp") {
-        const rawHeaderVersion = request.headers.get("mcp-protocol-version");
-        const hasExplicitHeader = rawHeaderVersion !== null && rawHeaderVersion.trim() !== "";
-        const isSupportedHeader = hasExplicitHeader && SUPPORTED_PROTOCOL_VERSIONS.includes(rawHeaderVersion.trim());
-        const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : HEADERLESS_FALLBACK_VERSION;
-        const mcpHeaders = { "mcp-protocol-version": protocolVersion };
-        if (request.method === "OPTIONS") {
-          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: "POST, OPTIONS", ...mcpHeaders } }));
-        }
-        if (request.method === "POST") {
-          let rpc;
-          try {
-            rpc = await request.json();
-          } catch {
-            return jsonResponse2({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, mcpHeaders);
-          }
-          const isInit = isPlainObject(rpc) && rpc.method === "initialize";
-          if (hasExplicitHeader && !isSupportedHeader && !isInit) {
-            return jsonResponse2(
-              { jsonrpc: "2.0", id: isPlainObject(rpc) ? rpc.id ?? null : null, error: { code: -32600, message: `Unsupported Mcp-Protocol-Version: ${rawHeaderVersion}` } },
-              400,
-              mcpHeaders
-            );
-          }
-          return handleMcp(rpc, protocolVersion, isSupportedHeader);
-        }
-        return jsonResponse2({ error: "Method not allowed; use POST /mcp or GET /api/mcp" }, 405, { allow: "POST, OPTIONS", ...mcpHeaders });
-      }
-      if (env.ASSETS?.fetch) {
-        return withSecurityHeaders(await env.ASSETS.fetch(request));
-      }
-      return jsonResponse2({ error: "Not found" }, 404);
+      const response = await handleFetch(request, env);
+      return withSecurityHeaders(response, request);
     }
   };
+  async function handleFetch(request, env = {}) {
+    const url = new URL(request.url);
+    if (url.pathname === "/.well-known/openai-apps-challenge" && request.method === "GET") {
+      const challenge = typeof env.OPENAI_APPS_CHALLENGE === "string" ? env.OPENAI_APPS_CHALLENGE.trim() : "";
+      if (challenge !== "") {
+        return withSecurityHeaders(
+          new Response(challenge, {
+            status: 200,
+            headers: { "content-type": "text/plain; charset=utf-8" }
+          }),
+          request
+        );
+      }
+    }
+    if (url.pathname === "/api/health" && request.method === "GET") {
+      return jsonResponse2({
+        ok: true,
+        character: "Webseidon",
+        version: "2.0.0",
+        voyageNodes: VOYAGE_NODES.length,
+        adventures: harbor.ADVENTURES.length,
+        bossAudits: BOSS_AUDITS.length,
+        clients: harbor.DESKTOP_CLIENTS.length
+      });
+    }
+    if (url.pathname === "/api/blueprint" && request.method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse2({ error: "Invalid JSON body" }, 400);
+      }
+      if (!isPlainObject(body)) {
+        return jsonResponse2({ error: "JSON body must be an object" }, 400);
+      }
+      const identityErr = siteIdentityError(body);
+      if (identityErr) {
+        return jsonResponse2({ error: identityErr }, 400);
+      }
+      const safeBody = { ...body };
+      delete safeBody.verifiedEvidence;
+      delete safeBody.pqEdge;
+      return jsonResponse2(evaluateHarbor2(withSiteDefaults(safeBody)));
+    }
+    if (url.pathname === "/api/mcp" && request.method === "GET") {
+      return jsonResponse2({
+        protocol: "mcp-streamable-http",
+        endpoint: "/mcp",
+        server: "webseidon-mcp",
+        registryName: "io.github.Colorado-Startups/webseidon",
+        tools: MCP_TOOLS.map((t) => t.name)
+      });
+    }
+    if (url.pathname === "/llms.txt" && request.method === "GET") {
+      return textResponse(buildLlmsTxt(harbor, url.origin, false));
+    }
+    if (url.pathname === "/llms-full.txt" && request.method === "GET") {
+      return textResponse(buildLlmsTxt(harbor, url.origin, true));
+    }
+    if (url.pathname === "/mcp") {
+      const rawHeaderVersion = request.headers.get("mcp-protocol-version");
+      const hasExplicitHeader = rawHeaderVersion !== null && rawHeaderVersion.trim() !== "";
+      const isSupportedHeader = hasExplicitHeader && SUPPORTED_PROTOCOL_VERSIONS.includes(rawHeaderVersion.trim());
+      const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : HEADERLESS_FALLBACK_VERSION;
+      const mcpHeaders = { "mcp-protocol-version": protocolVersion };
+      if (request.method === "OPTIONS") {
+        return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: "POST, OPTIONS", ...mcpHeaders } }), request);
+      }
+      if (request.method === "POST") {
+        let rpc;
+        try {
+          rpc = await request.json();
+        } catch {
+          return jsonResponse2({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, mcpHeaders);
+        }
+        const isInit = isPlainObject(rpc) && rpc.method === "initialize";
+        if (hasExplicitHeader && !isSupportedHeader && !isInit) {
+          return jsonResponse2(
+            { jsonrpc: "2.0", id: isPlainObject(rpc) ? rpc.id ?? null : null, error: { code: -32600, message: `Unsupported Mcp-Protocol-Version: ${rawHeaderVersion}` } },
+            400,
+            mcpHeaders
+          );
+        }
+        return await handleMcp(rpc, protocolVersion, isSupportedHeader, request);
+      }
+      return jsonResponse2({ error: "Method not allowed; use POST /mcp or GET /api/mcp" }, 405, { allow: "POST, OPTIONS", ...mcpHeaders });
+    }
+    if (env.ASSETS?.fetch) {
+      return withSecurityHeaders(await env.ASSETS.fetch(request), request);
+    }
+    return jsonResponse2({ error: "Not found" }, 404);
+  }
 }
 export {
   DEFAULT_PROTOCOL_VERSION,

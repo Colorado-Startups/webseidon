@@ -4,8 +4,14 @@
 import { hasLoggedInCookie } from './account-slot';
 import { sanitizeReturnPath } from './account-tabs';
 import { mountTurnstileIfConfigured } from './turnstile';
+import {
+  isWebAuthnSupported,
+  parseRequestOptions,
+  serializeAuthenticationCredential,
+  signalUnknownCredentialSafe,
+} from './webauthn-client';
 
-type LoginMode = 'password' | 'magic' | 'signup' | 'reset';
+type LoginMode = 'password' | 'magic' | 'signup' | 'reset' | 'mfa';
 
 function setStatus(el: Element | null, kind: 'ok' | 'error', text: string): void {
   if (!(el instanceof HTMLElement)) return;
@@ -25,6 +31,16 @@ function errorCopy(code: string | undefined): string {
   switch (code) {
     case 'invalid_credentials':
       return 'Invalid email or password, or your email is not verified yet.';
+    case 'invalid_code':
+      return 'That code did not match. Try again or use a recovery code.';
+    case 'invalid_challenge':
+      return 'Your passkey sign-in request expired. Please try again.';
+    case 'SIGN_COUNT_REPLAY':
+      return 'This passkey could not be verified. Use another sign-in method.';
+    case 'POST_QUANTUM_REQUIRED':
+      return 'A post-quantum passkey is required for this site.';
+    case 'unauthorized':
+      return 'Your verification window expired. Sign in again.';
     case 'verification':
       return 'Bot verification failed. Please complete the check and try again.';
     case 'rate-limit':
@@ -131,6 +147,92 @@ export function initLoginPage(): void {
     });
   };
 
+  const passkeyWrap = root.querySelector('[data-passkey-login-wrap]');
+  const passkeyBtn = root.querySelector('[data-passkey-login-btn]');
+  const passkeyStatus = root.querySelector('[data-passkey-login-status]');
+  if (passkeyWrap instanceof HTMLElement && !isWebAuthnSupported()) {
+    passkeyWrap.hidden = true;
+  } else if (passkeyBtn instanceof HTMLButtonElement) {
+    passkeyBtn.addEventListener('click', async () => {
+      clearStatus(passkeyStatus);
+      passkeyBtn.disabled = true;
+      try {
+        const optRes = await fetch('/api/auth/passkey/authenticate/options', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const optData = (await optRes.json().catch(() => ({}))) as {
+          options?: Record<string, unknown>;
+          error?: string;
+        };
+        if (!optRes.ok || !optData.options) {
+          setStatus(passkeyStatus, 'error', errorCopy(optData.error));
+          return;
+        }
+        const challenge = typeof optData.options.challenge === 'string' ? optData.options.challenge : '';
+        const optRpId = typeof optData.options.rpId === 'string' ? optData.options.rpId : null;
+        const publicKey = parseRequestOptions(optData.options);
+        let cred: Credential | null = null;
+        try {
+          cred = await navigator.credentials.get({ publicKey });
+        } catch (err) {
+          const name = err instanceof Error ? err.name : '';
+          if (name === 'NotAllowedError' || name === 'AbortError') return;
+          setStatus(passkeyStatus, 'error', 'Could not read a passkey from this device.');
+          return;
+        }
+        if (!cred || typeof (cred as PublicKeyCredential).response === 'undefined') {
+          setStatus(passkeyStatus, 'error', 'No passkey response was returned.');
+          return;
+        }
+        const encoded = serializeAuthenticationCredential(cred as PublicKeyCredential);
+        const verifyRes = await fetch('/api/auth/passkey/authenticate/verify', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ challenge, response: encoded }),
+        });
+        if (!verifyRes.ok) {
+          if (verifyRes.status === 404) {
+            await signalUnknownCredentialSafe(optRpId, encoded.id);
+          }
+          const err = (await verifyRes.json().catch(() => ({}))) as { error?: string };
+          setStatus(passkeyStatus, 'error', errorCopy(err.error));
+          return;
+        }
+        window.location.assign(nextPath);
+      } catch {
+        setStatus(passkeyStatus, 'error', 'Network error. Please try again.');
+      } finally {
+        passkeyBtn.disabled = false;
+      }
+    });
+  }
+
+  const mfaTotpForm = root.querySelector('[data-form="mfa-totp"]');
+  const mfaRecoveryForm = root.querySelector('[data-form="mfa-recovery"]');
+  const mfaSubtitle = root.querySelector('[data-mfa-subtitle]');
+  let pendingMfaToken = '';
+  const setMfaSubmode = (method: 'totp' | 'recovery') => {
+    const useRecovery = method === 'recovery';
+    if (mfaTotpForm instanceof HTMLFormElement) mfaTotpForm.hidden = useRecovery;
+    if (mfaRecoveryForm instanceof HTMLFormElement) mfaRecoveryForm.hidden = !useRecovery;
+    if (mfaSubtitle instanceof HTMLElement) {
+      mfaSubtitle.textContent = useRecovery
+        ? 'Enter one of your single-use recovery codes to finish signing in.'
+        : 'Enter the 6-digit code from your authenticator app to finish signing in.';
+    }
+    const input = useRecovery
+      ? mfaRecoveryForm?.querySelector('input[name="recovery_code"]')
+      : mfaTotpForm?.querySelector('input[name="code"]');
+    if (input instanceof HTMLInputElement) input.focus();
+  };
+  for (const sw of root.querySelectorAll('[data-mfa-switch]')) {
+    sw.addEventListener('click', () => {
+      setMfaSubmode((sw as HTMLElement).dataset.mfaSwitch === 'recovery' ? 'recovery' : 'totp');
+    });
+  }
+
   wireForm('password', async (form, status) => {
     const data = new FormData(form);
     const res = await fetch('/api/auth/login', {
@@ -142,11 +244,60 @@ export function initLoginPage(): void {
         password: String(data.get('password') ?? ''),
       }),
     });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      mode?: string;
+      mfa_required?: boolean;
+      mfa_token?: string;
+    };
+    if (!res.ok) {
+      setStatus(status, 'error', errorCopy(body.error));
+      return;
+    }
+    if (body.mode === 'mfa_required' || body.mfa_required === true) {
+      pendingMfaToken = typeof body.mfa_token === 'string' ? body.mfa_token : '';
+      selectMode('mfa', true);
+      setMfaSubmode('totp');
+      return;
+    }
+    window.location.assign(nextPath);
+  });
+
+  wireForm('mfa-totp', async (form, status) => {
+    const data = new FormData(form);
+    const res = await fetch('/api/auth/totp/verify', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(pendingMfaToken ? { 'x-mfa-token': pendingMfaToken } : {}),
+      },
+      body: JSON.stringify({ code: String(data.get('code') ?? '').trim() }),
+    });
     if (!res.ok) {
       const err = (await res.json().catch(() => ({}))) as { error?: string };
       setStatus(status, 'error', errorCopy(err.error));
       return;
     }
+    pendingMfaToken = '';
+    window.location.assign(nextPath);
+  });
+
+  wireForm('mfa-recovery', async (form, status) => {
+    const data = new FormData(form);
+    const res = await fetch('/api/auth/totp/verify', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(pendingMfaToken ? { 'x-mfa-token': pendingMfaToken } : {}),
+      },
+      body: JSON.stringify({ recovery_code: String(data.get('recovery_code') ?? '').trim() }),
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      setStatus(status, 'error', errorCopy(err.error));
+      return;
+    }
+    pendingMfaToken = '';
     window.location.assign(nextPath);
   });
 

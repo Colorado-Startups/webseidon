@@ -48,7 +48,9 @@ export function ingestBossTelemetryPayload(raw: unknown): IngestedTelemetryResul
     throw new Error('Telemetry payload must be a JSON object');
   }
 
-  const warnings: string[] = [];
+  const warnings: string[] = [
+    'Caller-supplied telemetry is advisory only and cannot award verified boss shields without independent origin, timestamp, and artifact evidence.',
+  ];
   const lhr = asObject(input.lighthouseResult) ?? asObject(input.lhr) ?? (asObject(input.categories) ? input : null);
   const categories = lhr ? asObject(lhr.categories) : null;
   const audits = lhr ? asObject(lhr.audits) : null;

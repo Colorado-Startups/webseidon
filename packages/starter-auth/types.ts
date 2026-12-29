@@ -190,6 +190,10 @@ export interface StarterAuthEnv {
   AUTH_RATE_LIMIT?: RateLimitBinding | undefined;
   TURNSTILE_SECRET_KEY?: string | undefined;
   TURNSTILE_SITE_KEY?: string | undefined;
+  PQ_KEM_PRIVATE_SEED?: string | undefined;
+  PQ_KEM_KEY_ID?: string | undefined;
+  PQ_SIGNING_PRIVATE_SEED?: string | undefined;
+  PQ_SIGNING_KEY_ID?: string | undefined;
   ASSETS?: { fetch: (req: Request) => Promise<Response> } | undefined;
   OPENAI_APPS_CHALLENGE?: string | undefined;
 }
@@ -207,6 +211,10 @@ export interface StarterAuthOptions {
   siteOrigin?: string | undefined;
   /** Site display name used in outbound email subjects and bodies. */
   siteName?: string | undefined;
+  /** Optional WebAuthn Relying Party ID override (defaults to request/site hostname). */
+  rpId?: string | undefined;
+  /** Require post-quantum ML-DSA passkeys only (defaults to false for EdDSA/ES256 fallback). */
+  requirePostQuantumPasskeys?: boolean | undefined;
   /** Host-only cookie names. Defaults to { session: "cs_session", loggedInHint: "cs_logged_in" }. */
   sessionCookieName?: string | undefined;
   loggedInCookieName?: string | undefined;

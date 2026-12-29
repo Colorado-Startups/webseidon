@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS member_totp_factors (
   encrypted_secret TEXT NOT NULL,
   algorithm TEXT NOT NULL DEFAULT 'SHA-1' CHECK (algorithm IN ('SHA-1', 'SHA-256', 'SHA-512')),
   digits INTEGER NOT NULL DEFAULT 6 CHECK (digits IN (6, 8)),
-  period INTEGER NOT NULL DEFAULT 30,
+  period INTEGER NOT NULL DEFAULT 30 CHECK (period > 0),
   verified_at TEXT,
   last_used_step INTEGER,
   created_at TEXT NOT NULL,

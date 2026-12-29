@@ -64,8 +64,8 @@ export const BOSS_AUDITS: readonly BossAudit[] = [
     monster: 'Siren of Secrets',
     xp: 180,
     hpMax: 100,
-    summary: 'Zero secrets in git, strict CSP, HSTS preload, X25519MLKEM768 PQ TLS, and ML-DSA-65 PQ token signing.',
-    weakSpotPrompt: 'Audit secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, webcrypto_modern_algorithms, and ML-DSA-65 token signing.',
+    summary: 'Zero secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, ML-DSA-65 signing.',
+    weakSpotPrompt: 'Audit secrets, CSP, HSTS preload, X25519MLKEM768 TLS, and ML-DSA-65 signing.',
   },
   {
     id: 'hydra-bloat',
@@ -234,24 +234,23 @@ function uniqueValid(list: unknown, validSet: Set<string>, legacyMap?: Record<st
 
 function clampTelemetry(raw: unknown): TelemetryReport {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const src = raw as Record<string, unknown>;
-  const num = (v: unknown, min: number, max: number): number | undefined => {
-    if (typeof v !== 'number' && (typeof v !== 'string' || v.trim() === '')) return undefined;
+  const s = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const setN = (k: string, max: number) => {
+    const v = s[k];
+    if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return;
     const n = Number(v);
-    return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+    if (Number.isFinite(n) && n >= 0 && n <= max) out[k] = n;
   };
-  const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
-  return {
-    ...(num(src.lighthouseScore, 0, 100) !== undefined ? { lighthouseScore: num(src.lighthouseScore, 0, 100) } : {}),
-    ...(num(src.cls, 0, 10) !== undefined ? { cls: num(src.cls, 0, 10) } : {}),
-    ...(num(src.initialJsGzipBytes, 0, 5_000_000) !== undefined ? { initialJsGzipBytes: num(src.initialJsGzipBytes, 0, 5_000_000) } : {}),
-    ...(num(src.pageViewsMonthly, 0, 100_000_000) !== undefined ? { pageViewsMonthly: num(src.pageViewsMonthly, 0, 100_000_000) } : {}),
-    ...(bool(src.hasLlmsTxt) !== undefined ? { hasLlmsTxt: bool(src.hasLlmsTxt) } : {}),
-    ...(bool(src.hasServerJson) !== undefined ? { hasServerJson: bool(src.hasServerJson) } : {}),
-    ...(bool(src.hasCspHeaders) !== undefined ? { hasCspHeaders: bool(src.hasCspHeaders) } : {}),
-    ...(bool(src.scopedWorker) !== undefined ? { scopedWorker: bool(src.scopedWorker) } : {}),
-    ...(typeof src.measuredAtIso === 'string' && src.measuredAtIso ? { measuredAtIso: src.measuredAtIso.slice(0, 64) } : {}),
-  };
+  setN('lighthouseScore', 100);
+  setN('cls', 10);
+  setN('initialJsGzipBytes', 5_000_000);
+  setN('pageViewsMonthly', 100_000_000);
+  for (const k of ['hasLlmsTxt', 'hasServerJson', 'hasCspHeaders', 'scopedWorker']) {
+    if (typeof s[k] === 'boolean') out[k] = s[k];
+  }
+  if (typeof s.measuredAtIso === 'string' && s.measuredAtIso) out.measuredAtIso = s.measuredAtIso.slice(0, 64);
+  return out;
 }
 
 export function normalizeState(raw: unknown = {}): NormalizedHarborState {

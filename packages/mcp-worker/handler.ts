@@ -36,7 +36,24 @@ function pqTlsStatusHeader(request?: Request): string {
   return `classical:${group}`;
 }
 
-async function probePqTokenSigning(): Promise<{
+let cachedPqProbe: Promise<{
+  webcryptoModernAlgorithms: boolean;
+  pqTokenAlgorithm: string;
+  pqTokenVerified: boolean;
+}> | null = null;
+
+function probePqTokenSigning(): Promise<{
+  webcryptoModernAlgorithms: boolean;
+  pqTokenAlgorithm: string;
+  pqTokenVerified: boolean;
+}> {
+  if (!cachedPqProbe) {
+    cachedPqProbe = runPqTokenSelfCheck();
+  }
+  return cachedPqProbe;
+}
+
+async function runPqTokenSelfCheck(): Promise<{
   webcryptoModernAlgorithms: boolean;
   pqTokenAlgorithm: string;
   pqTokenVerified: boolean;

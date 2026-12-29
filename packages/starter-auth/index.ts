@@ -23,10 +23,10 @@ import {
   type AuthenticationResponseJson,
   type RegistrationResponseJson,
 } from '@colorado-startups/post-quantum-encrypted-logins/webauthn';
+import { constantTimeEqual } from '@colorado-startups/post-quantum-encrypted-logins/core';
 import {
   confirmPendingMemberTotpWithRecoveryCodes,
   countRemainingRecoveryCodes,
-  disableMemberTotp,
   disableMemberTotpWithLockoutGuard,
   enrollEncryptedTotp,
   issueStepUpToken,
@@ -79,6 +79,7 @@ import {
   authenticateWithPassword,
   confirmPasswordReset,
   createAuthToken,
+  createMemberSession,
   deleteMemberPreservingSuppression,
   exportMemberData,
   getMemberPreferences,
@@ -1289,7 +1290,6 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     if (!memberRow) return jsonResponse({ error: 'invalid_credentials' }, 401);
 
     const nowIso = now.toISOString();
-    const { createMemberSession } = await import('./store.ts');
     const session = await createMemberSession(db, memberRow.id, now, sessionTtl);
     await db
       .prepare('UPDATE community_members SET last_login_at = ?, updated_at = ? WHERE id = ?')
@@ -1585,6 +1585,13 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
 
     if (sessionMember) {
+      if (
+        await isRateLimited(env.AUTH_RATE_LIMIT, `member:${sessionMember.id}:${prefix}/verify`, {
+          failClosed: rateLimitFailClosed,
+        })
+      ) {
+        return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+      }
       const check = await verifyFactorForMember(db, env, sessionMember.id, body.data, now);
       if (!check.ok) return jsonResponse({ error: check.code }, check.status);
 
@@ -1637,22 +1644,29 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
         updated_at: string;
         last_login_at: string | null;
       }>();
-    if (!pendingMember || !pendingMember.password_hash) {
+    if (!pendingMember || !pendingMember.password_hash || pendingMember.email_verified_at === null) {
       return jsonWithCookies({ error: 'unauthorized' }, 401, [
         buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies)),
       ]);
     }
+    const enc = new TextEncoder();
     const currentPwFp = (await sha256Hex(pendingMember.password_hash)).slice(0, 24);
-    if (currentPwFp !== pending!.pwFp) {
+    if (!constantTimeEqual(enc.encode(currentPwFp), enc.encode(pending!.pwFp))) {
       return jsonWithCookies({ error: 'unauthorized' }, 401, [
         buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies)),
       ]);
+    }
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${pendingMember.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
     }
 
     const check = await verifyFactorForMember(db, env, pendingMember.id, body.data, now);
     if (!check.ok) return jsonResponse({ error: check.code }, check.status);
 
-    const { createMemberSession } = await import('./store.ts');
     const nowIso = now.toISOString();
     const session = await createMemberSession(db, pendingMember.id, now, sessionTtl);
     await db
@@ -1713,9 +1727,19 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
       .first<{ verified_at: string | null }>();
     if (!factor) return jsonResponse({ error: 'not_found' }, 404);
 
-    // Pending (unverified) enrollments can be canceled without a code.
+    // Pending (unverified) enrollments can be canceled atomically without a code.
     if (factor.verified_at === null) {
-      await disableMemberTotp(db, member.id);
+      const [delFactor] = await db.batch([
+        db.prepare('DELETE FROM member_totp_factors WHERE member_id = ? AND verified_at IS NULL').bind(member.id),
+        db
+          .prepare(
+            'DELETE FROM member_recovery_codes WHERE member_id = ? AND NOT EXISTS (SELECT 1 FROM member_totp_factors WHERE member_id = ?)',
+          )
+          .bind(member.id, member.id),
+      ]);
+      if ((delFactor?.meta.changes ?? 0) === 0) {
+        return jsonResponse({ error: 'already_verified' }, 409);
+      }
       return jsonResponse({ ok: true, disabled: true }, 200);
     }
 

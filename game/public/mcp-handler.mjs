@@ -550,6 +550,7 @@ function safeOrigin(raw) {
 function isValidHstsPreload(header) {
   if (typeof header !== "string" || !header.trim()) return false;
   let maxAge = -1;
+  let hasMaxAge = false;
   let hasSub = false;
   let hasPreload = false;
   for (const part of header.split(";")) {
@@ -557,19 +558,21 @@ function isValidHstsPreload(header) {
     if (!token) continue;
     if (token === "includesubdomains") hasSub = true;
     else if (token === "preload") hasPreload = true;
-    else if (token.startsWith("max-age=")) {
+    else if (!hasMaxAge && token.startsWith("max-age=")) {
+      hasMaxAge = true;
       const raw = token.slice(8).trim();
       if (/^\d+$/.test(raw)) maxAge = Number(raw);
     }
   }
   return maxAge >= 31536e3 && hasSub && hasPreload;
 }
+var SHA_SOURCE_RE = /^'sha(256|384|512)-[a-z0-9+/=]+'$/;
 function isStrictCspHeader(header) {
   if (typeof header !== "string" || !header.trim()) return false;
   const dirs = /* @__PURE__ */ new Map();
   for (const part of header.split(";")) {
     const tokens = part.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (tokens.length < 2) continue;
+    if (tokens.length < 2 || dirs.has(tokens[0])) continue;
     dirs.set(tokens[0], tokens.slice(1));
   }
   const def = dirs.get("default-src");
@@ -577,8 +580,8 @@ function isStrictCspHeader(header) {
   const obj = dirs.get("object-src");
   const base = dirs.get("base-uri");
   const frame = dirs.get("frame-ancestors");
-  if (!def || !def.includes("'self'") || def.includes("*")) return false;
-  if (!scr || scr.includes("'unsafe-inline'") || scr.includes("'unsafe-eval'") || scr.includes("*")) return false;
+  if (!def || def.length !== 1 || def[0] !== "'self'") return false;
+  if (!scr || !scr.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s))) return false;
   return obj?.length === 1 && obj[0] === "'none'" && base?.length === 1 && base[0] === "'none'" && frame?.length === 1 && frame[0] === "'none'";
 }
 function evaluatePqEdgeAudit(pqEdge, verified = false) {
@@ -810,7 +813,14 @@ function pqTlsStatusHeader(request) {
   if (group === "UNK") return "unknown:UNK";
   return `classical:${group}`;
 }
-async function probePqTokenSigning() {
+var cachedPqProbe = null;
+function probePqTokenSigning() {
+  if (!cachedPqProbe) {
+    cachedPqProbe = runPqTokenSelfCheck();
+  }
+  return cachedPqProbe;
+}
+async function runPqTokenSelfCheck() {
   const ctor = globalThis.SubtleCrypto;
   if (typeof ctor?.supports === "function") {
     try {

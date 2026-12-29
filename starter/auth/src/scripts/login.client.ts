@@ -78,6 +78,7 @@ export function initLoginPage(): void {
   );
 
   const selectMode = (mode: LoginMode, moveFocus = false) => {
+    if (mode !== 'mfa') pendingMfaToken = '';
     for (const btn of modeBtns) {
       btn.setAttribute('aria-pressed', btn.dataset.modeBtn === mode ? 'true' : 'false');
     }

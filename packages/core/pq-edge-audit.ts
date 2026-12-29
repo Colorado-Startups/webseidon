@@ -81,6 +81,7 @@ function safeOrigin(raw: unknown): string | null {
 export function isValidHstsPreload(header: string | undefined): boolean {
   if (typeof header !== 'string' || !header.trim()) return false;
   let maxAge = -1;
+  let hasMaxAge = false;
   let hasSub = false;
   let hasPreload = false;
   for (const part of header.split(';')) {
@@ -88,7 +89,8 @@ export function isValidHstsPreload(header: string | undefined): boolean {
     if (!token) continue;
     if (token === 'includesubdomains') hasSub = true;
     else if (token === 'preload') hasPreload = true;
-    else if (token.startsWith('max-age=')) {
+    else if (!hasMaxAge && token.startsWith('max-age=')) {
+      hasMaxAge = true;
       const raw = token.slice(8).trim();
       if (/^\d+$/.test(raw)) maxAge = Number(raw);
     }
@@ -96,12 +98,14 @@ export function isValidHstsPreload(header: string | undefined): boolean {
   return maxAge >= 31_536_000 && hasSub && hasPreload;
 }
 
+const SHA_SOURCE_RE = /^'sha(256|384|512)-[a-z0-9+/=]+'$/;
+
 export function isStrictCspHeader(header: string | undefined): boolean {
   if (typeof header !== 'string' || !header.trim()) return false;
   const dirs = new Map<string, string[]>();
   for (const part of header.split(';')) {
     const tokens = part.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (tokens.length < 2) continue;
+    if (tokens.length < 2 || dirs.has(tokens[0])) continue;
     dirs.set(tokens[0], tokens.slice(1));
   }
   const def = dirs.get('default-src');
@@ -109,8 +113,8 @@ export function isStrictCspHeader(header: string | undefined): boolean {
   const obj = dirs.get('object-src');
   const base = dirs.get('base-uri');
   const frame = dirs.get('frame-ancestors');
-  if (!def || !def.includes("'self'") || def.includes('*')) return false;
-  if (!scr || scr.includes("'unsafe-inline'") || scr.includes("'unsafe-eval'") || scr.includes('*')) return false;
+  if (!def || def.length !== 1 || def[0] !== "'self'") return false;
+  if (!scr || !scr.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s))) return false;
   return (
     obj?.length === 1 &&
     obj[0] === "'none'" &&

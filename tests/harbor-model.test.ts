@@ -241,12 +241,21 @@ test('caller-supplied telemetry cannot award verified shields and invalid eviden
   assert.equal(isValidHstsPreload('max-age=300; includeSubDomains; preload'), false);
   assert.equal(isValidHstsPreload('max-age=63072000; preload'), false);
   assert.equal(isValidHstsPreload('max-age=63072000; includeSubDomains'), false);
+  assert.equal(isValidHstsPreload('max-age=300; max-age=63072000; includeSubDomains; preload'), false);
   assert.equal(
     isStrictCspHeader("default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
     true,
   );
   assert.equal(
     isStrictCspHeader("default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self' https://evil.example; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
     false,
   );
   const pqFail = evaluatePqEdgeAudit(

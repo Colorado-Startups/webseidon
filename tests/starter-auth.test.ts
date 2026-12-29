@@ -1172,3 +1172,53 @@ test('ML-KEM-768 encrypted TOTP, ML-DSA-65 v2 MFA pending login, recovery codes,
     sqlite.close();
   }
 });
+
+test('handleTotpVerify enforces per-member rate limiting across rotating client IPs', async () => {
+  const { db, sqlite } = createSqliteD1();
+  const sent: AuthEmailDispatch[] = [];
+  const kemKeys = await generateMlKem768KeyPair(true);
+  const kemSeed = await exportMlKem768PrivateSeed(kemKeys.privateKey);
+  const limiter = createMemoryRateLimiter({ limit: 3, windowMs: 60_000 });
+  const env = { DB: db, PASSWORD_PEPPER: PEPPER, PQ_KEM_PRIVATE_SEED: kemSeed, AUTH_RATE_LIMIT: limiter };
+  const worker = createStarterAuthWorker(harbor, { siteName: 'Demo', workersUrl: ORIGIN }, createMcpWorker, {
+    onSendAuthEmail: (d) => { sent.push(d); },
+    siteOrigin: ORIGIN,
+    siteName: 'Demo',
+  });
+  try {
+    await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders({ 'cf-connecting-ip': '203.0.113.1' }),
+        body: JSON.stringify({ email: 'rl@example.org', password: 'rl-member-password-123', consent_terms: true, consent_privacy: true }),
+      }),
+      env,
+    );
+    const ver = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/verify`, {
+        method: 'POST',
+        headers: sameOriginHeaders({ 'cf-connecting-ip': '203.0.113.2' }),
+        body: JSON.stringify({ token: sent[0]!.token, purpose: 'verify_email' }),
+      }),
+      env,
+    );
+    const cookie = cookiePairHeader(ver);
+
+    // Rotating CF-Connecting-IP bypasses IP bucket, so 4th attempt MUST hit member-scoped 429.
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const res = await worker.fetch(
+        new Request(`${ORIGIN}/api/auth/totp/verify`, {
+          method: 'POST',
+          headers: sameOriginHeaders({ cookie, 'cf-connecting-ip': `203.0.113.${20 + i}` }),
+          body: JSON.stringify({ code: '000000' }),
+        }),
+        env,
+      );
+      statuses.push(res.status);
+    }
+    assert.deepEqual(statuses, [401, 401, 401, 429]);
+  } finally {
+    sqlite.close();
+  }
+});

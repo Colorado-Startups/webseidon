@@ -1,1246 +1,4 @@
 // GENERATED FROM packages/starter-auth/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.
-var __defProp = Object.defineProperty;
-var __getOwnPropNames = Object.getOwnPropertyNames;
-var __esm = (fn, res, err) => function __init() {
-  if (err) throw err[0];
-  try {
-    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
-  } catch (e) {
-    throw err = [e], e;
-  }
-};
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
-
-// packages/starter-auth/password.ts
-function bytesToBase64Url2(bytes) {
-  let binary = "";
-  const chunkSize = 32768;
-  for (let i = 0; i < bytes.byteLength; i += chunkSize) {
-    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength));
-    binary += String.fromCharCode(...slice);
-  }
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-function base64UrlToBytes2(input) {
-  if (!BASE64URL_PATTERN2.test(input) || input.length % 4 === 1) return null;
-  const padded = input.replaceAll("-", "+").replaceAll("_", "/");
-  const padLen = (4 - padded.length % 4) % 4;
-  try {
-    const binary = atob(padded + "=".repeat(padLen));
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytesToBase64Url2(bytes) === input ? bytes : null;
-  } catch {
-    return null;
-  }
-}
-function constantTimeEqual2(a, b) {
-  if (a.byteLength !== b.byteLength) return false;
-  let diff = 0;
-  for (let i = 0; i < a.byteLength; i += 1) {
-    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  }
-  return diff === 0;
-}
-function isValidPassword2(raw) {
-  return typeof raw === "string" && raw.length >= MIN_PASSWORD_LENGTH2 && raw.length <= MAX_PASSWORD_LENGTH2;
-}
-async function hmacPepperPassword(password, pepper) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    textEncoder9.encode(pepper),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, textEncoder9.encode(password));
-  return new Uint8Array(sig);
-}
-async function derivePbkdf2(prehash, salt, iterations) {
-  const keyMaterial = await crypto.subtle.importKey("raw", prehash, { name: "PBKDF2" }, false, [
-    "deriveBits"
-  ]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    keyMaterial,
-    PBKDF2_HASH_BITS2
-  );
-  return new Uint8Array(bits);
-}
-async function hashPassword2(password, pepper, iterations = PBKDF2_ITERATIONS2) {
-  if (!pepper) {
-    throw new Error("PASSWORD_PEPPER is required");
-  }
-  if (!Number.isInteger(iterations) || iterations !== PBKDF2_ITERATIONS2) {
-    throw new Error(`PBKDF2 iterations must equal ${PBKDF2_ITERATIONS2}`);
-  }
-  const salt = new Uint8Array(PBKDF2_SALT_BYTES2);
-  crypto.getRandomValues(salt);
-  const prehash = await hmacPepperPassword(password, pepper);
-  const derived = await derivePbkdf2(prehash, salt, iterations);
-  return `${PASSWORD_HASH_VERSION2}$${PASSWORD_HASH_ALG2}$${iterations}$${bytesToBase64Url2(salt)}$${bytesToBase64Url2(derived)}`;
-}
-async function verifyPassword2(password, storedHash, pepper) {
-  if (!pepper || typeof password !== "string" || typeof storedHash !== "string") {
-    return false;
-  }
-  const parts = storedHash.split("$");
-  if (parts.length !== 5) return false;
-  const [version, alg, iterStr, saltB64, hashB64] = parts;
-  if (version !== PASSWORD_HASH_VERSION2 || alg !== PASSWORD_HASH_ALG2) return false;
-  if (iterStr !== String(PBKDF2_ITERATIONS2)) return false;
-  const salt = base64UrlToBytes2(saltB64);
-  const expected = base64UrlToBytes2(hashB64);
-  if (!salt || !expected) return false;
-  if (salt.byteLength !== PBKDF2_SALT_BYTES2 || expected.byteLength !== PBKDF2_HASH_BYTES2) {
-    return false;
-  }
-  const prehash = await hmacPepperPassword(password, pepper);
-  const actual = await derivePbkdf2(prehash, salt, PBKDF2_ITERATIONS2);
-  return constantTimeEqual2(actual, expected);
-}
-var PBKDF2_ITERATIONS2, PBKDF2_SALT_BYTES2, PBKDF2_HASH_BITS2, PBKDF2_HASH_BYTES2, PASSWORD_HASH_VERSION2, PASSWORD_HASH_ALG2, MIN_PASSWORD_LENGTH2, MAX_PASSWORD_LENGTH2, BASE64URL_PATTERN2, textEncoder9, DUMMY_PASSWORD_HASH2;
-var init_password = __esm({
-  "packages/starter-auth/password.ts"() {
-    "use strict";
-    PBKDF2_ITERATIONS2 = 1e5;
-    PBKDF2_SALT_BYTES2 = 16;
-    PBKDF2_HASH_BITS2 = 256;
-    PBKDF2_HASH_BYTES2 = PBKDF2_HASH_BITS2 / 8;
-    PASSWORD_HASH_VERSION2 = "v1";
-    PASSWORD_HASH_ALG2 = "pbkdf2-sha256";
-    MIN_PASSWORD_LENGTH2 = 10;
-    MAX_PASSWORD_LENGTH2 = 256;
-    BASE64URL_PATTERN2 = /^[A-Za-z0-9_-]*$/;
-    textEncoder9 = new TextEncoder();
-    DUMMY_PASSWORD_HASH2 = `${PASSWORD_HASH_VERSION2}$${PASSWORD_HASH_ALG2}$${PBKDF2_ITERATIONS2}$${"A".repeat(22)}$${"A".repeat(43)}`;
-  }
-});
-
-// packages/starter-auth/security.ts
-function singleLine2(raw) {
-  return raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-}
-function normalizeEmail2(raw) {
-  return singleLine2(raw).toLowerCase();
-}
-function isValidEmail2(email) {
-  if (email.length === 0 || email.length > 254) return false;
-  if (/[\s\u0000-\u001f\u007f]/.test(email)) return false;
-  return EMAIL_PATTERN.test(email);
-}
-function isSafeHttpUrl2(raw) {
-  if (!raw || raw.length > 300 || /[\s\u0000-\u001f\u007f]/.test(raw)) return false;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-async function sha256Hex2(text) {
-  const digest = await crypto.subtle.digest("SHA-256", textEncoder10.encode(text));
-  const bytes = new Uint8Array(digest);
-  let hex = "";
-  for (let i = 0; i < bytes.byteLength; i += 1) {
-    hex += (bytes[i] ?? 0).toString(16).padStart(2, "0");
-  }
-  return hex;
-}
-function generateOpaqueToken2(byteLength = 32) {
-  if (!Number.isInteger(byteLength) || byteLength < 16 || byteLength > 128) {
-    throw new Error("Token byteLength must be an integer between 16 and 128");
-  }
-  const bytes = new Uint8Array(byteLength);
-  crypto.getRandomValues(bytes);
-  return bytesToBase64Url2(bytes);
-}
-function hasDangerousKeys2(root) {
-  const stack = [root];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === null || typeof current !== "object") continue;
-    if (Array.isArray(current)) {
-      for (const item of current) stack.push(item);
-      continue;
-    }
-    for (const key of Object.keys(current)) {
-      if (DANGEROUS_KEYS2.has(key)) return true;
-      stack.push(current[key]);
-    }
-  }
-  return false;
-}
-async function readBodyCapped2(request, maxBytes = MAX_AUTH_JSON_BYTES2) {
-  if (!Number.isInteger(maxBytes) || maxBytes <= 0) return null;
-  const contentLengthHeader = request.headers.get("Content-Length");
-  if (contentLengthHeader !== null) {
-    const declared = Number(contentLengthHeader);
-    if (Number.isFinite(declared) && declared > maxBytes) return null;
-  }
-  if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const chunks = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {
-        });
-        return null;
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return null;
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return merged;
-}
-async function readJsonBodyCapped2(request, maxBytes = MAX_AUTH_JSON_BYTES2, options) {
-  const bytes = await readBodyCapped2(request, maxBytes);
-  if (!bytes) return { ok: false };
-  try {
-    const rawText = textDecoder5.decode(bytes);
-    if (options?.allowEmpty && rawText.trim().length === 0) {
-      return { ok: true, data: {} };
-    }
-    const data = JSON.parse(rawText);
-    if (hasDangerousKeys2(data)) return { ok: false };
-    return { ok: true, data };
-  } catch {
-    return { ok: false };
-  }
-}
-function checkSameOriginCsrf2(request) {
-  let reqOrigin;
-  try {
-    reqOrigin = new URL(request.url).origin;
-  } catch {
-    return false;
-  }
-  const secFetchSite = request.headers.get("Sec-Fetch-Site")?.trim().toLowerCase();
-  if (secFetchSite && secFetchSite !== "same-origin") {
-    return false;
-  }
-  const origin = request.headers.get("Origin")?.trim();
-  if (origin) {
-    try {
-      return new URL(origin).origin === reqOrigin;
-    } catch {
-      return false;
-    }
-  }
-  return secFetchSite === "same-origin";
-}
-function assertSafeCookieName(name) {
-  if (!COOKIE_NAME_PATTERN.test(name)) {
-    throw new Error("Invalid cookie name");
-  }
-  return name;
-}
-function buildSessionCookieHeaders2(token, options) {
-  if (!token || /[\s;\u0000-\u001f\u007f]/.test(token)) {
-    throw new Error("Invalid session cookie token");
-  }
-  const sessionName = assertSafeCookieName(options?.sessionCookieName ?? HOST_ONLY_COOKIES2.session);
-  const hintName = assertSafeCookieName(options?.loggedInCookieName ?? HOST_ONLY_COOKIES2.loggedInHint);
-  const maxAge = options?.maxAgeSeconds ?? SESSION_TTL_SECONDS2;
-  if (!Number.isInteger(maxAge) || maxAge < 0) {
-    throw new Error("maxAgeSeconds must be a non-negative integer");
-  }
-  const secureFlag = options?.secure === false ? "" : "; Secure";
-  return [
-    `${sessionName}=${token}; Path=/; HttpOnly${secureFlag}; SameSite=Lax; Max-Age=${maxAge}`,
-    `${hintName}=1; Path=/${secureFlag}; SameSite=Lax; Max-Age=${maxAge}`
-  ];
-}
-function buildClearSessionCookieHeaders2(options) {
-  const sessionName = assertSafeCookieName(options?.sessionCookieName ?? HOST_ONLY_COOKIES2.session);
-  const hintName = assertSafeCookieName(options?.loggedInCookieName ?? HOST_ONLY_COOKIES2.loggedInHint);
-  const secureFlag = options?.secure === false ? "" : "; Secure";
-  return [
-    `${sessionName}=; Path=/; HttpOnly${secureFlag}; SameSite=Lax; Max-Age=0`,
-    `${hintName}=; Path=/${secureFlag}; SameSite=Lax; Max-Age=0`
-  ];
-}
-function readCookie2(request, name) {
-  const header = request.headers.get("Cookie");
-  if (!header) return null;
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq < 0) continue;
-    const key = part.slice(0, eq).trim();
-    if (key === name) {
-      const value = part.slice(eq + 1).trim();
-      return value.length > 0 ? value : null;
-    }
-  }
-  return null;
-}
-function jsonResponse2(body, status, extra) {
-  const headers = new Headers(extra);
-  headers.set("Content-Type", "application/json; charset=utf-8");
-  for (const [k, v] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
-    headers.set(k, v);
-  }
-  return new Response(JSON.stringify(body), { status, headers });
-}
-function jsonWithCookies2(body, status, cookies, extra) {
-  const headers = new Headers(extra);
-  headers.set("Content-Type", "application/json; charset=utf-8");
-  for (const [k, v] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
-    headers.set(k, v);
-  }
-  for (const cookie of cookies) {
-    headers.append("Set-Cookie", cookie);
-  }
-  return new Response(JSON.stringify(body), { status, headers });
-}
-function buildRateLimitKey2(request, routePath) {
-  const ip = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
-  return `${ip}:${routePath}`;
-}
-async function isRateLimited2(limiter, key, options) {
-  if (!limiter) return false;
-  try {
-    const { success } = await limiter.limit({ key });
-    return !success;
-  } catch {
-    return options?.failClosed === true;
-  }
-}
-function createMemoryRateLimiter2(options) {
-  const now = options.now ?? (() => Date.now());
-  const buckets = /* @__PURE__ */ new Map();
-  return {
-    async limit({ key }) {
-      const ts = now();
-      const existing = buckets.get(key);
-      if (!existing || ts >= existing.resetAt) {
-        buckets.set(key, { count: 1, resetAt: ts + options.windowMs });
-        return { success: options.limit >= 1 };
-      }
-      if (existing.count >= options.limit) {
-        return { success: false };
-      }
-      existing.count += 1;
-      return { success: true };
-    }
-  };
-}
-async function verifyTurnstile(token, secret, ip, fetchImpl = fetch) {
-  if (!token || !secret) return false;
-  const body = new FormData();
-  body.append("secret", secret);
-  body.append("response", token);
-  if (ip) body.append("remoteip", ip);
-  try {
-    const res = await fetchImpl(TURNSTILE_SITEVERIFY, { method: "POST", body });
-    const data = await res.json();
-    return data.success === true;
-  } catch {
-    return false;
-  }
-}
-async function sendAuthEmailViaResend(dispatch, config) {
-  const apiKey = config.apiKey.trim();
-  const from = config.from.trim();
-  if (!apiKey || !from) return false;
-  const cleanOrigin = config.siteOrigin.replace(/\/+$/, "");
-  const param = dispatch.purpose === "verify_email" ? "verify" : dispatch.purpose === "magic_login" ? "magic" : "reset";
-  const link = `${cleanOrigin}/account/?${param}=${encodeURIComponent(dispatch.token)}`;
-  const siteLabel = singleLine2(config.siteName || "Account").slice(0, 80) || "Account";
-  const subject = dispatch.purpose === "verify_email" ? `Verify your email for ${siteLabel}` : dispatch.purpose === "magic_login" ? `Your one-time sign-in link for ${siteLabel}` : `Reset your password for ${siteLabel}`;
-  const greeting = dispatch.displayName ? `Hi ${singleLine2(dispatch.displayName)},` : "Hello,";
-  const actionLine = dispatch.purpose === "verify_email" ? "Confirm your email address to activate your account:" : dispatch.purpose === "magic_login" ? "Use this one-time link to sign in:" : "Use this one-time link to set a new password:";
-  const text = `${greeting}
-
-${actionLine}
-${link}
-
-This link expires at ${dispatch.expiresAt}. If you did not request it, you can ignore this email.
-`;
-  try {
-    const fetchFn = config.fetchImpl ?? fetch;
-    const res = await fetchFn(RESEND_EMAILS_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify({
-        from,
-        to: [dispatch.email],
-        subject,
-        text
-      }),
-      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS)
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-var HOST_ONLY_COOKIES2, SESSION_TTL_SECONDS2, AUTH_TOKEN_TTL_SECONDS2, MAX_AUTH_JSON_BYTES2, DEFAULT_CONSENT_VERSION2, RESEND_EMAILS_URL, RESEND_TIMEOUT_MS, TURNSTILE_SITEVERIFY, DANGEROUS_KEYS2, COOKIE_NAME_PATTERN, EMAIL_PATTERN, SECURITY_RESPONSE_HEADERS, textEncoder10, textDecoder5;
-var init_security = __esm({
-  "packages/starter-auth/security.ts"() {
-    "use strict";
-    init_password();
-    HOST_ONLY_COOKIES2 = {
-      session: "cs_session",
-      loggedInHint: "cs_logged_in"
-    };
-    SESSION_TTL_SECONDS2 = 2592e3;
-    AUTH_TOKEN_TTL_SECONDS2 = 3600;
-    MAX_AUTH_JSON_BYTES2 = 16 * 1024;
-    DEFAULT_CONSENT_VERSION2 = "2026-12-27";
-    RESEND_EMAILS_URL = "https://api.resend.com/emails";
-    RESEND_TIMEOUT_MS = 8e3;
-    TURNSTILE_SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-    DANGEROUS_KEYS2 = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
-    COOKIE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-    EMAIL_PATTERN = /^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]{2,}$/;
-    SECURITY_RESPONSE_HEADERS = {
-      "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
-      "X-Content-Type-Options": "nosniff",
-      "X-Frame-Options": "DENY",
-      "Referrer-Policy": "strict-origin-when-cross-origin",
-      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-      "Cache-Control": "no-store"
-    };
-    textEncoder10 = new TextEncoder();
-    textDecoder5 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  }
-});
-
-// packages/starter-auth/store.ts
-var store_exports = {};
-__export(store_exports, {
-  MAX_JOIN_QUESTS: () => MAX_JOIN_QUESTS2,
-  authenticateWithPassword: () => authenticateWithPassword2,
-  confirmPasswordReset: () => confirmPasswordReset2,
-  createAuthToken: () => createAuthToken2,
-  createMemberSession: () => createMemberSession2,
-  deleteMemberPreservingSuppression: () => deleteMemberPreservingSuppression2,
-  deriveSessionId: () => deriveSessionId,
-  exportMemberData: () => exportMemberData2,
-  getMemberPreferences: () => getMemberPreferences,
-  getMemberProfile: () => getMemberProfile,
-  hasConfirmedTotp: () => hasConfirmedTotp,
-  hashEmailForSuppression: () => hashEmailForSuppression2,
-  isEmailSuppressed: () => isEmailSuppressed2,
-  joinMember: () => joinMember2,
-  listMemberOAuthIdentities: () => listMemberOAuthIdentities,
-  listMemberQuests: () => listMemberQuests,
-  listMemberSessions: () => listMemberSessions,
-  readSessionMember: () => readSessionMember2,
-  recordEmailSuppression: () => recordEmailSuppression2,
-  requestMagicLink: () => requestMagicLink2,
-  requestPasswordReset: () => requestPasswordReset2,
-  revokeAllMemberSessions: () => revokeAllMemberSessions2,
-  revokeMemberSession: () => revokeMemberSession2,
-  revokeMemberSessionByDerivedId: () => revokeMemberSessionByDerivedId,
-  revokeOtherMemberSessions: () => revokeOtherMemberSessions,
-  toSafeMember: () => toSafeMember2,
-  updateMemberPreferences: () => updateMemberPreferences,
-  updateMemberProfile: () => updateMemberProfile,
-  verifyAuthTokenAndCreateSession: () => verifyAuthTokenAndCreateSession2
-});
-function toSafeMember2(row) {
-  return {
-    id: row.id,
-    email: row.email,
-    display_name: row.display_name,
-    company: row.company,
-    role: row.role,
-    region: row.region,
-    bio: row.bio,
-    website_url: row.website_url,
-    linkedin_url: row.linkedin_url,
-    email_verified: row.email_verified_at !== null,
-    email_verified_at: row.email_verified_at,
-    has_password: row.password_hash !== null,
-    created_at: row.created_at,
-    last_login_at: row.last_login_at
-  };
-}
-async function hashEmailForSuppression2(email) {
-  return await sha256Hex2(normalizeEmail2(email));
-}
-async function isEmailSuppressed2(db, email) {
-  const hash = await hashEmailForSuppression2(email);
-  const row = await db.prepare("SELECT 1 AS hit FROM email_suppressions WHERE email_sha256 = ?").bind(hash).first();
-  return row !== null;
-}
-async function recordEmailSuppression2(db, email, reason, now = /* @__PURE__ */ new Date()) {
-  const hash = await hashEmailForSuppression2(email);
-  const safeReason = singleLine2(reason).slice(0, 64) || "opt_out";
-  const res = await db.prepare("INSERT OR IGNORE INTO email_suppressions (email_sha256, reason, created_at) VALUES (?, ?, ?)").bind(hash, safeReason, now.toISOString()).run();
-  return (res.meta.changes ?? 0) > 0;
-}
-async function deriveSessionId(tokenHash) {
-  return (await sha256Hex2(`session-ui:${tokenHash}`)).slice(0, 16);
-}
-async function createMemberSession2(db, memberId, now = /* @__PURE__ */ new Date(), ttlSeconds = SESSION_TTL_SECONDS2) {
-  const token = generateOpaqueToken2(32);
-  const tokenHash = await sha256Hex2(token);
-  const nowIso = now.toISOString();
-  const expiresAt = new Date(now.getTime() + ttlSeconds * 1e3).toISOString();
-  await db.prepare(
-    "INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)"
-  ).bind(tokenHash, memberId, nowIso, expiresAt, nowIso).run();
-  return { token, tokenHash, expiresAt };
-}
-async function readSessionMember2(db, request, options) {
-  const cookieName = options?.cookieName ?? HOST_ONLY_COOKIES2.session;
-  const rawToken = readCookie2(request, cookieName);
-  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) return null;
-  const tokenHash = await sha256Hex2(rawToken);
-  const nowIso = (options?.now ?? /* @__PURE__ */ new Date()).toISOString();
-  const row = await db.prepare(
-    `SELECT m.*, s.token_hash AS token_hash, s.expires_at AS session_expires_at
-       FROM member_sessions s
-       INNER JOIN community_members m ON m.id = s.member_id
-       WHERE s.token_hash = ? AND s.expires_at > ?`
-  ).bind(tokenHash, nowIso).first();
-  return row ?? null;
-}
-async function revokeMemberSession2(db, tokenHash) {
-  const res = await db.prepare("DELETE FROM member_sessions WHERE token_hash = ?").bind(tokenHash).run();
-  return res.meta.changes ?? 0;
-}
-async function revokeAllMemberSessions2(db, memberId) {
-  const res = await db.prepare("DELETE FROM member_sessions WHERE member_id = ?").bind(memberId).run();
-  return res.meta.changes ?? 0;
-}
-async function revokeOtherMemberSessions(db, memberId, keepTokenHash) {
-  const res = await db.prepare("DELETE FROM member_sessions WHERE member_id = ? AND token_hash != ?").bind(memberId, keepTokenHash).run();
-  return res.meta.changes ?? 0;
-}
-async function listMemberSessions(db, memberId, currentTokenHash, now = /* @__PURE__ */ new Date()) {
-  const rows = await db.prepare(
-    `SELECT token_hash, created_at, expires_at, last_seen_at
-       FROM member_sessions
-       WHERE member_id = ? AND expires_at > ?
-       ORDER BY last_seen_at DESC`
-  ).bind(memberId, now.toISOString()).all();
-  return await Promise.all(
-    (rows.results ?? []).map(async (row) => ({
-      session_id: await deriveSessionId(row.token_hash),
-      is_current: row.token_hash === currentTokenHash,
-      created_at: row.created_at,
-      expires_at: row.expires_at,
-      last_seen_at: row.last_seen_at
-    }))
-  );
-}
-async function revokeMemberSessionByDerivedId(db, memberId, derivedId, currentTokenHash, now = /* @__PURE__ */ new Date()) {
-  const rows = await db.prepare("SELECT token_hash FROM member_sessions WHERE member_id = ? AND expires_at > ?").bind(memberId, now.toISOString()).all();
-  let matchedHash = null;
-  for (const row of rows.results ?? []) {
-    if (await deriveSessionId(row.token_hash) === derivedId) {
-      matchedHash = row.token_hash;
-      break;
-    }
-  }
-  if (!matchedHash) return { found: false, signedOut: false };
-  await revokeMemberSession2(db, matchedHash);
-  return { found: true, signedOut: matchedHash === currentTokenHash };
-}
-async function createAuthToken2(db, memberId, purpose, ttlSeconds = AUTH_TOKEN_TTL_SECONDS2, now = /* @__PURE__ */ new Date()) {
-  const token = generateOpaqueToken2(32);
-  const tokenHash = await sha256Hex2(token);
-  const nowIso = now.toISOString();
-  const expiresAt = new Date(now.getTime() + ttlSeconds * 1e3).toISOString();
-  await db.prepare(
-    "INSERT INTO member_auth_tokens (token_hash, member_id, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?)"
-  ).bind(tokenHash, memberId, purpose, expiresAt, nowIso).run();
-  return { token, tokenHash, expiresAt };
-}
-function sanitizeOptionalText(value, maxLen) {
-  if (!value) return null;
-  const cleaned = singleLine2(value).slice(0, maxLen);
-  return cleaned.length > 0 ? cleaned : null;
-}
-function sanitizeOptionalUrl(value) {
-  if (!value) return null;
-  const cleaned = singleLine2(value);
-  return isSafeHttpUrl2(cleaned) ? cleaned : null;
-}
-async function joinMember2(db, input, options) {
-  const email = normalizeEmail2(input.email);
-  if (!isValidEmail2(email)) {
-    throw new Error("Invalid email address");
-  }
-  const hasPassword = typeof input.password === "string" && input.password.length > 0;
-  if (hasPassword) {
-    if (!isValidPassword2(input.password)) {
-      throw new Error("Password length out of allowed range");
-    }
-    if (!options?.pepper) {
-      throw new Error("PASSWORD_PEPPER is required when joining with a password");
-    }
-  }
-  const existing = await db.prepare("SELECT id FROM community_members WHERE email = ?").bind(email).first();
-  if (existing) {
-    if (hasPassword && options?.pepper) {
-      await verifyPassword2(input.password, DUMMY_PASSWORD_HASH2, options.pepper);
-    }
-    return { created: false, neutral: true };
-  }
-  let passwordHash = null;
-  if (hasPassword && options?.pepper) {
-    passwordHash = await hashPassword2(input.password, options.pepper);
-  }
-  const now = options?.now ?? /* @__PURE__ */ new Date();
-  const nowIso = now.toISOString();
-  const suppressed = await isEmailSuppressed2(db, email);
-  const newsletterOptIn = input.newsletterOptIn === true && !suppressed;
-  const syncStatus = suppressed ? "suppressed" : "pending";
-  const displayName = sanitizeOptionalText(input.displayName, 120);
-  const company = sanitizeOptionalText(input.company, 120);
-  const role = sanitizeOptionalText(input.role, 80);
-  const region = sanitizeOptionalText(input.region, 80);
-  const websiteUrl = sanitizeOptionalUrl(input.websiteUrl);
-  const linkedinUrl = sanitizeOptionalUrl(input.linkedinUrl);
-  const consentTermsAt = input.consentTerms === true ? nowIso : null;
-  const consentPrivacyAt = input.consentPrivacy === true ? nowIso : null;
-  const consentVersion = consentTermsAt || consentPrivacyAt ? input.consentVersion ?? DEFAULT_CONSENT_VERSION2 : null;
-  const sourceChannel = input.sourceChannel ? singleLine2(input.sourceChannel).replace(SOURCE_CHANNEL_PATTERN, "_").toLowerCase().slice(0, 64) || "site_join" : "site_join";
-  const sourceDetail = sanitizeOptionalText(input.sourceDetail, 120);
-  const memberId = crypto.randomUUID();
-  const questIds = [
-    ...new Set((input.completedQuests ?? []).filter((q) => QUEST_ID_PATTERN.test(q)))
-  ].slice(0, MAX_JOIN_QUESTS2);
-  try {
-    await db.batch([
-      db.prepare(
-        `INSERT INTO community_members
-             (id, email, password_hash, display_name, company, role, region, website_url, linkedin_url,
-              consent_terms_at, consent_privacy_at, consent_version, resend_sync_status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(
-        memberId,
-        email,
-        passwordHash,
-        displayName,
-        company,
-        role,
-        region,
-        websiteUrl,
-        linkedinUrl,
-        consentTermsAt,
-        consentPrivacyAt,
-        consentVersion,
-        syncStatus,
-        nowIso,
-        nowIso
-      ),
-      db.prepare(
-        `INSERT INTO member_preferences
-             (member_id, newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, updated_at)
-           VALUES (?, ?, 0, 0, 'private', ?)`
-      ).bind(memberId, newsletterOptIn ? 1 : 0, nowIso),
-      db.prepare(
-        `INSERT OR IGNORE INTO member_sources (member_id, source_channel, source_detail, recorded_at)
-           VALUES (?, ?, ?, ?)`
-      ).bind(memberId, sourceChannel, sourceDetail, nowIso),
-      ...questIds.map(
-        (questId) => db.prepare("INSERT OR IGNORE INTO member_quests (member_id, quest_id, completed_at) VALUES (?, ?, ?)").bind(memberId, questId, nowIso)
-      )
-    ]);
-  } catch (err) {
-    if (/UNIQUE constraint/i.test(err instanceof Error ? err.message : String(err))) {
-      return { created: false, neutral: true };
-    }
-    throw err;
-  }
-  const tokenPurpose = hasPassword ? "verify_email" : "magic_login";
-  const createdToken = await createAuthToken2(
-    db,
-    memberId,
-    tokenPurpose,
-    options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2,
-    now
-  );
-  return {
-    created: true,
-    neutral: false,
-    memberId,
-    email,
-    displayName,
-    suppressed,
-    newsletterOptIn,
-    tokenPurpose,
-    token: createdToken.token,
-    tokenExpiresAt: createdToken.expiresAt
-  };
-}
-async function requestMagicLink2(db, email, options) {
-  const normalized = normalizeEmail2(email);
-  if (!isValidEmail2(normalized)) return { issued: false };
-  const member = await db.prepare("SELECT id, display_name FROM community_members WHERE email = ?").bind(normalized).first();
-  if (!member) return { issued: false };
-  const created = await createAuthToken2(
-    db,
-    member.id,
-    "magic_login",
-    options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2,
-    options?.now ?? /* @__PURE__ */ new Date()
-  );
-  return {
-    issued: true,
-    memberId: member.id,
-    email: normalized,
-    displayName: member.display_name,
-    token: created.token,
-    expiresAt: created.expiresAt
-  };
-}
-function isMissingTableError(err) {
-  return err instanceof Error && /no such table/i.test(err.message);
-}
-async function hasConfirmedTotp(db, memberId) {
-  try {
-    const row = await db.prepare("SELECT 1 AS hit FROM member_totp_factors WHERE member_id = ? AND verified_at IS NOT NULL").bind(memberId).first();
-    return row !== null;
-  } catch (err) {
-    if (isMissingTableError(err)) return false;
-    throw err;
-  }
-}
-async function authenticateWithPassword2(db, email, password, pepper, options) {
-  const normalized = normalizeEmail2(email);
-  if (!isValidEmail2(normalized) || !pepper || typeof password !== "string" || password.length === 0) {
-    return { ok: false, code: "invalid_credentials" };
-  }
-  const member = await db.prepare("SELECT * FROM community_members WHERE email = ?").bind(normalized).first();
-  if (!member || !member.password_hash || member.email_verified_at === null) {
-    await verifyPassword2(password, DUMMY_PASSWORD_HASH2, pepper);
-    return { ok: false, code: "invalid_credentials" };
-  }
-  const valid = await verifyPassword2(password, member.password_hash, pepper);
-  if (!valid) {
-    return { ok: false, code: "invalid_credentials" };
-  }
-  const totpEnabled = await hasConfirmedTotp(db, member.id);
-  if (totpEnabled) {
-    return { ok: true, mfaRequired: true, memberId: member.id, passwordHash: member.password_hash };
-  }
-  const now = options?.now ?? /* @__PURE__ */ new Date();
-  const nowIso = now.toISOString();
-  const sessionToken = generateOpaqueToken2(32);
-  const tokenHash = await sha256Hex2(sessionToken);
-  const sessionExpiresAt = new Date(
-    now.getTime() + (options?.sessionTtlSeconds ?? SESSION_TTL_SECONDS2) * 1e3
-  ).toISOString();
-  let insertChanges = 0;
-  try {
-    const insert = await db.prepare(
-      `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
-         SELECT ?, id, ?, ?, ? FROM community_members
-         WHERE id = ? AND password_hash = ? AND email_verified_at IS NOT NULL
-           AND NOT EXISTS (
-             SELECT 1 FROM member_totp_factors
-             WHERE member_id = community_members.id AND verified_at IS NOT NULL
-           )`
-    ).bind(tokenHash, nowIso, sessionExpiresAt, nowIso, member.id, member.password_hash).run();
-    insertChanges = insert.meta.changes ?? 0;
-  } catch (err) {
-    if (!isMissingTableError(err)) throw err;
-    const fallbackInsert = await db.prepare(
-      `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
-         SELECT ?, id, ?, ?, ? FROM community_members
-         WHERE id = ? AND password_hash = ? AND email_verified_at IS NOT NULL`
-    ).bind(tokenHash, nowIso, sessionExpiresAt, nowIso, member.id, member.password_hash).run();
-    insertChanges = fallbackInsert.meta.changes ?? 0;
-  }
-  if (insertChanges === 0) {
-    if (await hasConfirmedTotp(db, member.id)) {
-      return { ok: true, mfaRequired: true, memberId: member.id, passwordHash: member.password_hash };
-    }
-    return { ok: false, code: "invalid_credentials" };
-  }
-  await db.prepare("UPDATE community_members SET last_login_at = ?, updated_at = ? WHERE id = ?").bind(nowIso, nowIso, member.id).run();
-  return {
-    ok: true,
-    mfaRequired: false,
-    member: toSafeMember2({ ...member, last_login_at: nowIso, updated_at: nowIso }),
-    sessionToken,
-    sessionExpiresAt
-  };
-}
-async function verifyAuthTokenAndCreateSession2(db, rawToken, options) {
-  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
-    return { ok: false, code: "invalid_token" };
-  }
-  const now = options?.now ?? /* @__PURE__ */ new Date();
-  const nowIso = now.toISOString();
-  const tokenHash = await sha256Hex2(rawToken);
-  const sessionToken = generateOpaqueToken2(32);
-  const sessionTokenHash = await sha256Hex2(sessionToken);
-  const sessionExpiresAt = new Date(
-    now.getTime() + (options?.sessionTtlSeconds ?? SESSION_TTL_SECONDS2) * 1e3
-  ).toISOString();
-  const [p1, p2] = options?.purpose ? [options.purpose, options.purpose] : ["verify_email", "magic_login"];
-  const results = await db.batch([
-    db.prepare(
-      `DELETE FROM member_sessions
-         WHERE member_id IN (
-           SELECT t.member_id
-           FROM member_auth_tokens t
-           INNER JOIN community_members m ON m.id = t.member_id
-           WHERE t.token_hash = ?
-             AND t.purpose IN (?, ?)
-             AND t.consumed_at IS NULL
-             AND t.expires_at > ?
-             AND m.email_verified_at IS NULL
-         )`
-    ).bind(tokenHash, p1, p2, nowIso),
-    db.prepare(
-      `DELETE FROM member_oauth_identities
-         WHERE email_verified = 0
-           AND member_id IN (
-             SELECT t.member_id
-             FROM member_auth_tokens t
-             INNER JOIN community_members m ON m.id = t.member_id
-             WHERE t.token_hash = ?
-               AND t.purpose = 'magic_login'
-               AND t.purpose IN (?, ?)
-               AND t.consumed_at IS NULL
-               AND t.expires_at > ?
-               AND m.email_verified_at IS NULL
-           )`
-    ).bind(tokenHash, p1, p2, nowIso),
-    db.prepare(
-      `DELETE FROM member_auth_tokens
-         WHERE purpose = 'verify_email'
-           AND consumed_at IS NULL
-           AND token_hash != ?
-           AND member_id IN (
-             SELECT t.member_id
-             FROM member_auth_tokens t
-             INNER JOIN community_members m ON m.id = t.member_id
-             WHERE t.token_hash = ?
-               AND t.purpose = 'magic_login'
-               AND t.purpose IN (?, ?)
-               AND t.consumed_at IS NULL
-               AND t.expires_at > ?
-               AND m.email_verified_at IS NULL
-           )`
-    ).bind(tokenHash, tokenHash, p1, p2, nowIso),
-    db.prepare(
-      `UPDATE community_members
-         SET password_hash = CASE
-               WHEN email_verified_at IS NULL AND EXISTS (
-                 SELECT 1 FROM member_auth_tokens t
-                 WHERE t.token_hash = ?
-                   AND t.member_id = community_members.id
-                   AND t.purpose = 'magic_login'
-                   AND t.purpose IN (?, ?)
-                   AND t.consumed_at IS NULL
-                   AND t.expires_at > ?
-               ) THEN NULL
-               ELSE password_hash
-             END,
-             email_verified_at = COALESCE(email_verified_at, ?),
-             last_login_at = ?,
-             updated_at = ?
-         WHERE id IN (
-           SELECT member_id FROM member_auth_tokens
-           WHERE token_hash = ?
-             AND purpose IN (?, ?)
-             AND consumed_at IS NULL
-             AND expires_at > ?
-         )
-         RETURNING *`
-    ).bind(tokenHash, p1, p2, nowIso, nowIso, nowIso, nowIso, tokenHash, p1, p2, nowIso),
-    db.prepare(
-      `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
-         SELECT ?, t.member_id, ?, ?, ?
-         FROM member_auth_tokens t
-         INNER JOIN community_members m ON m.id = t.member_id
-         WHERE t.token_hash = ?
-           AND t.purpose IN (?, ?)
-           AND t.consumed_at IS NULL
-           AND t.expires_at > ?`
-    ).bind(sessionTokenHash, nowIso, sessionExpiresAt, nowIso, tokenHash, p1, p2, nowIso),
-    db.prepare(
-      `UPDATE member_auth_tokens
-         SET consumed_at = ?
-         WHERE token_hash = ?
-           AND purpose IN (?, ?)
-           AND consumed_at IS NULL
-           AND expires_at > ?
-         RETURNING member_id, purpose`
-    ).bind(nowIso, tokenHash, p1, p2, nowIso)
-  ]);
-  const member = results[3]?.results?.[0] ?? null;
-  const sessionInserted = (results[4]?.meta.changes ?? 0) > 0;
-  const consumedRow = results[5]?.results?.[0] ?? null;
-  if (!member || !sessionInserted || !consumedRow) {
-    return { ok: false, code: "invalid_token" };
-  }
-  return {
-    ok: true,
-    purpose: consumedRow.purpose,
-    member: toSafeMember2(member),
-    sessionToken,
-    sessionExpiresAt
-  };
-}
-async function requestPasswordReset2(db, email, options) {
-  const normalized = normalizeEmail2(email);
-  if (!isValidEmail2(normalized)) return { issued: false };
-  const member = await db.prepare("SELECT id, display_name FROM community_members WHERE email = ?").bind(normalized).first();
-  if (!member) return { issued: false };
-  const created = await createAuthToken2(
-    db,
-    member.id,
-    "password_reset",
-    options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2,
-    options?.now ?? /* @__PURE__ */ new Date()
-  );
-  return {
-    issued: true,
-    memberId: member.id,
-    email: normalized,
-    displayName: member.display_name,
-    token: created.token,
-    expiresAt: created.expiresAt
-  };
-}
-async function confirmPasswordReset2(db, rawToken, newPassword, pepper, options) {
-  if (!isValidPassword2(newPassword)) {
-    return { ok: false, code: "invalid_password" };
-  }
-  if (!pepper) {
-    throw new Error("PASSWORD_PEPPER is required");
-  }
-  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
-    return { ok: false, code: "invalid_token" };
-  }
-  const now = options?.now ?? /* @__PURE__ */ new Date();
-  const nowIso = now.toISOString();
-  const passwordHash = await hashPassword2(newPassword, pepper);
-  const tokenHash = await sha256Hex2(rawToken);
-  const results = await db.batch([
-    db.prepare(
-      `DELETE FROM member_oauth_identities
-         WHERE email_verified = 0
-           AND member_id IN (
-             SELECT m.id
-             FROM community_members m
-             INNER JOIN member_auth_tokens t ON t.member_id = m.id
-             WHERE t.token_hash = ?
-               AND t.purpose = 'password_reset'
-               AND t.consumed_at IS NULL
-               AND t.expires_at > ?
-               AND m.email_verified_at IS NULL
-           )`
-    ).bind(tokenHash, nowIso),
-    db.prepare(
-      `UPDATE community_members
-         SET password_hash = ?,
-             email_verified_at = COALESCE(email_verified_at, ?),
-             updated_at = ?
-         WHERE id IN (
-           SELECT member_id FROM member_auth_tokens
-           WHERE token_hash = ?
-             AND purpose = 'password_reset'
-             AND consumed_at IS NULL
-             AND expires_at > ?
-         )`
-    ).bind(passwordHash, nowIso, nowIso, tokenHash, nowIso),
-    db.prepare(
-      `DELETE FROM member_sessions
-         WHERE member_id IN (
-           SELECT member_id FROM member_auth_tokens
-           WHERE token_hash = ?
-             AND purpose = 'password_reset'
-             AND consumed_at IS NULL
-             AND expires_at > ?
-         )`
-    ).bind(tokenHash, nowIso),
-    db.prepare(
-      `DELETE FROM member_auth_tokens
-         WHERE token_hash != ?
-           AND consumed_at IS NULL
-           AND member_id IN (
-             SELECT member_id FROM member_auth_tokens
-             WHERE token_hash = ?
-               AND purpose = 'password_reset'
-               AND consumed_at IS NULL
-               AND expires_at > ?
-           )`
-    ).bind(tokenHash, tokenHash, nowIso),
-    db.prepare(
-      `UPDATE member_auth_tokens
-         SET consumed_at = ?
-         WHERE token_hash = ?
-           AND purpose = 'password_reset'
-           AND consumed_at IS NULL
-           AND expires_at > ?
-         RETURNING member_id`
-    ).bind(nowIso, tokenHash, nowIso)
-  ]);
-  const updatedMember = (results[1]?.meta.changes ?? 0) > 0;
-  const consumedRow = results[4]?.results?.[0] ?? null;
-  if (!updatedMember || !consumedRow) {
-    return { ok: false, code: "invalid_token" };
-  }
-  return { ok: true, memberId: consumedRow.member_id, sessionsRevoked: results[2]?.meta.changes ?? 0 };
-}
-async function getMemberPreferences(db, memberId, email, now = /* @__PURE__ */ new Date()) {
-  const [row, suppressed] = await Promise.all([
-    db.prepare(
-      `SELECT newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, reopted_in_at, updated_at
-         FROM member_preferences
-         WHERE member_id = ?`
-    ).bind(memberId).first(),
-    isEmailSuppressed2(db, email)
-  ]);
-  if (!row) {
-    return {
-      newsletter_opt_in: false,
-      product_updates_opt_in: false,
-      events_opt_in: false,
-      profile_visibility: "private",
-      reopted_in_at: null,
-      suppressed,
-      updated_at: now.toISOString()
-    };
-  }
-  return {
-    newsletter_opt_in: row.newsletter_opt_in === 1 && !suppressed,
-    product_updates_opt_in: row.product_updates_opt_in === 1 && !suppressed,
-    events_opt_in: row.events_opt_in === 1 && !suppressed,
-    profile_visibility: row.profile_visibility === "community" ? "community" : "private",
-    reopted_in_at: row.reopted_in_at,
-    suppressed,
-    updated_at: row.updated_at
-  };
-}
-async function updateMemberPreferences(db, memberId, email, patch, now = /* @__PURE__ */ new Date()) {
-  const current = await getMemberPreferences(db, memberId, email, now);
-  const nowIso = now.toISOString();
-  const nextNewsletter = current.suppressed ? false : patch.newsletter_opt_in ?? current.newsletter_opt_in;
-  const nextProduct = current.suppressed ? false : patch.product_updates_opt_in ?? current.product_updates_opt_in;
-  const nextEvents = current.suppressed ? false : patch.events_opt_in ?? current.events_opt_in;
-  const nextVisibility = patch.profile_visibility ?? current.profile_visibility;
-  const reoptedInAt = !current.newsletter_opt_in && nextNewsletter ? nowIso : current.reopted_in_at;
-  await db.prepare(
-    `INSERT INTO member_preferences
-         (member_id, newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, reopted_in_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(member_id) DO UPDATE SET
-         newsletter_opt_in = excluded.newsletter_opt_in,
-         product_updates_opt_in = excluded.product_updates_opt_in,
-         events_opt_in = excluded.events_opt_in,
-         profile_visibility = excluded.profile_visibility,
-         reopted_in_at = excluded.reopted_in_at,
-         updated_at = excluded.updated_at`
-  ).bind(
-    memberId,
-    nextNewsletter ? 1 : 0,
-    nextProduct ? 1 : 0,
-    nextEvents ? 1 : 0,
-    nextVisibility,
-    reoptedInAt,
-    nowIso
-  ).run();
-  return {
-    newsletter_opt_in: nextNewsletter,
-    product_updates_opt_in: nextProduct,
-    events_opt_in: nextEvents,
-    profile_visibility: nextVisibility,
-    reopted_in_at: reoptedInAt,
-    suppressed: current.suppressed,
-    updated_at: nowIso
-  };
-}
-async function getMemberProfile(db, memberId) {
-  const row = await db.prepare("SELECT * FROM community_members WHERE id = ?").bind(memberId).first();
-  return row ? toSafeMember2(row) : null;
-}
-async function updateMemberProfile(db, member, patch, now = /* @__PURE__ */ new Date()) {
-  let websiteUrl = member.website_url;
-  if (patch.website_url !== void 0) {
-    const trimmed = patch.website_url === null ? "" : singleLine2(patch.website_url);
-    if (trimmed && !isSafeHttpUrl2(trimmed)) return { ok: false, code: "invalid_url" };
-    websiteUrl = trimmed || null;
-  }
-  let linkedinUrl = member.linkedin_url;
-  if (patch.linkedin_url !== void 0) {
-    const trimmed = patch.linkedin_url === null ? "" : singleLine2(patch.linkedin_url);
-    if (trimmed && !isSafeHttpUrl2(trimmed)) return { ok: false, code: "invalid_url" };
-    linkedinUrl = trimmed || null;
-  }
-  const displayName = patch.display_name !== void 0 ? sanitizeOptionalText(patch.display_name, 120) : member.display_name;
-  const company = patch.company !== void 0 ? sanitizeOptionalText(patch.company, 120) : member.company;
-  const role = patch.role !== void 0 ? sanitizeOptionalText(patch.role, 80) : member.role;
-  const region = patch.region !== void 0 ? sanitizeOptionalText(patch.region, 80) : member.region;
-  const bio = patch.bio !== void 0 ? patch.bio === null ? null : patch.bio.trim().slice(0, 500) || null : member.bio;
-  const nowIso = now.toISOString();
-  await db.prepare(
-    `UPDATE community_members
-       SET display_name = ?, company = ?, role = ?, region = ?, bio = ?, website_url = ?, linkedin_url = ?, updated_at = ?
-       WHERE id = ?`
-  ).bind(displayName, company, role, region, bio, websiteUrl, linkedinUrl, nowIso, member.id).run();
-  const updated = await getMemberProfile(db, member.id);
-  return {
-    ok: true,
-    profile: updated ?? toSafeMember2({
-      ...member,
-      display_name: displayName,
-      company,
-      role,
-      region,
-      bio,
-      website_url: websiteUrl,
-      linkedin_url: linkedinUrl,
-      updated_at: nowIso
-    })
-  };
-}
-async function listMemberOAuthIdentities(db, memberId) {
-  const rows = await db.prepare(
-    `SELECT id, provider, provider_username, provider_email, email_verified, ai_client_id, created_at, last_used_at
-       FROM member_oauth_identities
-       WHERE member_id = ?
-       ORDER BY created_at ASC`
-  ).bind(memberId).all();
-  return (rows.results ?? []).map((row) => ({
-    id: row.id,
-    provider: row.provider,
-    username: row.provider_username,
-    email: row.provider_email,
-    email_verified: row.email_verified === 1,
-    ai_client_id: row.ai_client_id,
-    created_at: row.created_at,
-    last_used_at: row.last_used_at
-  }));
-}
-async function listMemberQuests(db, memberId) {
-  const rows = await db.prepare("SELECT quest_id, completed_at FROM member_quests WHERE member_id = ? ORDER BY completed_at ASC").bind(memberId).all();
-  return rows.results ?? [];
-}
-async function exportMemberData2(db, member, now = /* @__PURE__ */ new Date()) {
-  const [preferences, sources, quests, sessions, authTokens, oauthIdentities, suppressed] = await Promise.all([
-    db.prepare(
-      `SELECT newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, reopted_in_at, updated_at
-           FROM member_preferences WHERE member_id = ?`
-    ).bind(member.id).first(),
-    db.prepare("SELECT source_channel, source_detail, recorded_at FROM member_sources WHERE member_id = ? ORDER BY recorded_at ASC").bind(member.id).all(),
-    db.prepare("SELECT quest_id, completed_at FROM member_quests WHERE member_id = ? ORDER BY completed_at ASC").bind(member.id).all(),
-    db.prepare("SELECT created_at, expires_at, last_seen_at FROM member_sessions WHERE member_id = ? ORDER BY created_at DESC").bind(member.id).all(),
-    db.prepare("SELECT purpose, created_at, expires_at, consumed_at FROM member_auth_tokens WHERE member_id = ? ORDER BY created_at DESC").bind(member.id).all(),
-    db.prepare(
-      `SELECT provider, provider_username, ai_client_id, email_verified, created_at, last_used_at
-           FROM member_oauth_identities WHERE member_id = ? ORDER BY created_at ASC`
-    ).bind(member.id).all(),
-    isEmailSuppressed2(db, member.email)
-  ]);
-  let passkeys = [];
-  let totpEnabled = false;
-  let recoveryCodesRemaining = 0;
-  try {
-    const pkRows = await db.prepare(
-      `SELECT credential_id, cose_alg, nickname, aaguid, backup_eligible, backup_state, created_at, last_used_at
-         FROM member_passkeys WHERE member_id = ? ORDER BY created_at ASC`
-    ).bind(member.id).all();
-    passkeys = (pkRows.results ?? []).map((row) => ({
-      credential_id: row.credential_id,
-      cose_alg: row.cose_alg,
-      post_quantum: row.cose_alg === -48 || row.cose_alg === -49 || row.cose_alg === -50,
-      nickname: row.nickname ?? null,
-      aaguid: row.aaguid ?? null,
-      backup_eligible: row.backup_eligible === 1,
-      backup_state: row.backup_state === 1,
-      created_at: row.created_at,
-      last_used_at: row.last_used_at ?? null
-    }));
-  } catch (err) {
-    if (!isMissingTableError(err)) throw err;
-  }
-  try {
-    totpEnabled = await hasConfirmedTotp(db, member.id);
-    const rcRow = await db.prepare("SELECT COUNT(*) AS cnt FROM member_recovery_codes WHERE member_id = ? AND consumed_at IS NULL").bind(member.id).first();
-    recoveryCodesRemaining = Number(rcRow?.cnt ?? 0);
-  } catch (err) {
-    if (!isMissingTableError(err)) throw err;
-  }
-  return {
-    exported_at: now.toISOString(),
-    member: toSafeMember2(member),
-    email_suppressed: suppressed,
-    preferences: preferences ?? null,
-    sources: sources.results ?? [],
-    quests: quests.results ?? [],
-    sessions: sessions.results ?? [],
-    auth_tokens: authTokens.results ?? [],
-    oauth_identities: oauthIdentities.results ?? [],
-    passkeys,
-    security: {
-      totp_enabled: totpEnabled,
-      recovery_codes_remaining: recoveryCodesRemaining
-    }
-  };
-}
-async function deleteMemberPreservingSuppression2(db, memberId, options) {
-  const member = await db.prepare("SELECT email FROM community_members WHERE id = ?").bind(memberId).first();
-  if (!member) {
-    return { deleted: false, suppressed: false };
-  }
-  const prefs = await db.prepare("SELECT newsletter_opt_in FROM member_preferences WHERE member_id = ?").bind(memberId).first();
-  const wasOptedOut = prefs !== null && prefs.newsletter_opt_in === 0;
-  const shouldSuppress = options?.suppressRequested === true ? true : options?.suppressRequested === false ? false : wasOptedOut;
-  const nowIso = (options?.now ?? /* @__PURE__ */ new Date()).toISOString();
-  if (shouldSuppress) {
-    const emailHash = await hashEmailForSuppression2(member.email);
-    const safeReason = singleLine2(options?.reason ?? "account_deleted").slice(0, 64) || "account_deleted";
-    const results = await db.batch([
-      db.prepare("INSERT OR IGNORE INTO email_suppressions (email_sha256, reason, created_at) VALUES (?, ?, ?)").bind(emailHash, safeReason, nowIso),
-      db.prepare("DELETE FROM community_members WHERE id = ?").bind(memberId)
-    ]);
-    return {
-      suppressed: (results[0]?.meta.changes ?? 0) > 0,
-      deleted: (results[1]?.meta.changes ?? 0) > 0
-    };
-  }
-  const del = await db.prepare("DELETE FROM community_members WHERE id = ?").bind(memberId).run();
-  return {
-    suppressed: false,
-    deleted: (del.meta.changes ?? 0) > 0
-  };
-}
-var SOURCE_CHANNEL_PATTERN, QUEST_ID_PATTERN, MAX_JOIN_QUESTS2;
-var init_store = __esm({
-  "packages/starter-auth/store.ts"() {
-    "use strict";
-    init_password();
-    init_security();
-    SOURCE_CHANNEL_PATTERN = /[^a-z0-9_-]/gi;
-    QUEST_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
-    MAX_JOIN_QUESTS2 = 32;
-  }
-});
-
 // node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/webauthn/cbor.js
 var DEFAULT_MAX_BYTES = 65536;
 var DEFAULT_MAX_DEPTH = 8;
@@ -2935,13 +1693,6 @@ async function confirmPendingMemberTotpWithRecoveryCodes(db, input) {
   }
   return { confirmed: true, matchedStep: checked.matchedStep, recoveryCodes };
 }
-async function disableMemberTotp(db, memberId) {
-  const results = await db.batch([
-    db.prepare("DELETE FROM member_totp_factors WHERE member_id = ?").bind(memberId),
-    db.prepare("DELETE FROM member_recovery_codes WHERE member_id = ?").bind(memberId)
-  ]);
-  return (results[0]?.meta.changes ?? 0) > 0;
-}
 async function disableMemberTotpWithLockoutGuard(db, memberId, opts) {
   const existing = await db.prepare("SELECT member_id FROM member_totp_factors WHERE member_id = ?").bind(memberId).first();
   if (!existing) {
@@ -3018,11 +1769,408 @@ async function countRemainingRecoveryCodes(db, memberId) {
   return row?.cnt ?? 0;
 }
 
-// packages/starter-auth/index.ts
-init_password();
+// packages/starter-auth/password.ts
+var PBKDF2_ITERATIONS2 = 1e5;
+var PBKDF2_SALT_BYTES2 = 16;
+var PBKDF2_HASH_BITS2 = 256;
+var PBKDF2_HASH_BYTES2 = PBKDF2_HASH_BITS2 / 8;
+var PASSWORD_HASH_VERSION2 = "v1";
+var PASSWORD_HASH_ALG2 = "pbkdf2-sha256";
+var MIN_PASSWORD_LENGTH2 = 10;
+var MAX_PASSWORD_LENGTH2 = 256;
+var BASE64URL_PATTERN2 = /^[A-Za-z0-9_-]*$/;
+var textEncoder9 = new TextEncoder();
+var DUMMY_PASSWORD_HASH2 = `${PASSWORD_HASH_VERSION2}$${PASSWORD_HASH_ALG2}$${PBKDF2_ITERATIONS2}$${"A".repeat(22)}$${"A".repeat(43)}`;
+function bytesToBase64Url2(bytes) {
+  let binary = "";
+  const chunkSize = 32768;
+  for (let i = 0; i < bytes.byteLength; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength));
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+function base64UrlToBytes2(input) {
+  if (!BASE64URL_PATTERN2.test(input) || input.length % 4 === 1) return null;
+  const padded = input.replaceAll("-", "+").replaceAll("_", "/");
+  const padLen = (4 - padded.length % 4) % 4;
+  try {
+    const binary = atob(padded + "=".repeat(padLen));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytesToBase64Url2(bytes) === input ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+function constantTimeEqual2(a, b) {
+  if (a.byteLength !== b.byteLength) return false;
+  let diff = 0;
+  for (let i = 0; i < a.byteLength; i += 1) {
+    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  }
+  return diff === 0;
+}
+function isValidPassword2(raw) {
+  return typeof raw === "string" && raw.length >= MIN_PASSWORD_LENGTH2 && raw.length <= MAX_PASSWORD_LENGTH2;
+}
+async function hmacPepperPassword(password, pepper) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    textEncoder9.encode(pepper),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, textEncoder9.encode(password));
+  return new Uint8Array(sig);
+}
+async function derivePbkdf2(prehash, salt, iterations) {
+  const keyMaterial = await crypto.subtle.importKey("raw", prehash, { name: "PBKDF2" }, false, [
+    "deriveBits"
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+    keyMaterial,
+    PBKDF2_HASH_BITS2
+  );
+  return new Uint8Array(bits);
+}
+async function hashPassword2(password, pepper, iterations = PBKDF2_ITERATIONS2) {
+  if (!pepper) {
+    throw new Error("PASSWORD_PEPPER is required");
+  }
+  if (!Number.isInteger(iterations) || iterations !== PBKDF2_ITERATIONS2) {
+    throw new Error(`PBKDF2 iterations must equal ${PBKDF2_ITERATIONS2}`);
+  }
+  const salt = new Uint8Array(PBKDF2_SALT_BYTES2);
+  crypto.getRandomValues(salt);
+  const prehash = await hmacPepperPassword(password, pepper);
+  const derived = await derivePbkdf2(prehash, salt, iterations);
+  return `${PASSWORD_HASH_VERSION2}$${PASSWORD_HASH_ALG2}$${iterations}$${bytesToBase64Url2(salt)}$${bytesToBase64Url2(derived)}`;
+}
+async function verifyPassword2(password, storedHash, pepper) {
+  if (!pepper || typeof password !== "string" || typeof storedHash !== "string") {
+    return false;
+  }
+  const parts = storedHash.split("$");
+  if (parts.length !== 5) return false;
+  const [version, alg, iterStr, saltB64, hashB64] = parts;
+  if (version !== PASSWORD_HASH_VERSION2 || alg !== PASSWORD_HASH_ALG2) return false;
+  if (iterStr !== String(PBKDF2_ITERATIONS2)) return false;
+  const salt = base64UrlToBytes2(saltB64);
+  const expected = base64UrlToBytes2(hashB64);
+  if (!salt || !expected) return false;
+  if (salt.byteLength !== PBKDF2_SALT_BYTES2 || expected.byteLength !== PBKDF2_HASH_BYTES2) {
+    return false;
+  }
+  const prehash = await hmacPepperPassword(password, pepper);
+  const actual = await derivePbkdf2(prehash, salt, PBKDF2_ITERATIONS2);
+  return constantTimeEqual2(actual, expected);
+}
+
+// packages/starter-auth/security.ts
+var HOST_ONLY_COOKIES2 = {
+  session: "cs_session",
+  loggedInHint: "cs_logged_in"
+};
+var SESSION_TTL_SECONDS2 = 2592e3;
+var AUTH_TOKEN_TTL_SECONDS2 = 3600;
+var MAX_AUTH_JSON_BYTES2 = 16 * 1024;
+var DEFAULT_CONSENT_VERSION2 = "2026-12-27";
+var RESEND_EMAILS_URL = "https://api.resend.com/emails";
+var RESEND_TIMEOUT_MS = 8e3;
+var TURNSTILE_SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+var DANGEROUS_KEYS2 = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+var COOKIE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+var EMAIL_PATTERN = /^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]{2,}$/;
+var SECURITY_RESPONSE_HEADERS = {
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Cache-Control": "no-store"
+};
+var textEncoder10 = new TextEncoder();
+var textDecoder5 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+function singleLine2(raw) {
+  return raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function normalizeEmail2(raw) {
+  return singleLine2(raw).toLowerCase();
+}
+function isValidEmail2(email) {
+  if (email.length === 0 || email.length > 254) return false;
+  if (/[\s\u0000-\u001f\u007f]/.test(email)) return false;
+  return EMAIL_PATTERN.test(email);
+}
+function isSafeHttpUrl2(raw) {
+  if (!raw || raw.length > 300 || /[\s\u0000-\u001f\u007f]/.test(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+async function sha256Hex2(text) {
+  const digest = await crypto.subtle.digest("SHA-256", textEncoder10.encode(text));
+  const bytes = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < bytes.byteLength; i += 1) {
+    hex += (bytes[i] ?? 0).toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+function generateOpaqueToken2(byteLength = 32) {
+  if (!Number.isInteger(byteLength) || byteLength < 16 || byteLength > 128) {
+    throw new Error("Token byteLength must be an integer between 16 and 128");
+  }
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return bytesToBase64Url2(bytes);
+}
+function hasDangerousKeys2(root) {
+  const stack = [root];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === null || typeof current !== "object") continue;
+    if (Array.isArray(current)) {
+      for (const item of current) stack.push(item);
+      continue;
+    }
+    for (const key of Object.keys(current)) {
+      if (DANGEROUS_KEYS2.has(key)) return true;
+      stack.push(current[key]);
+    }
+  }
+  return false;
+}
+async function readBodyCapped2(request, maxBytes = MAX_AUTH_JSON_BYTES2) {
+  if (!Number.isInteger(maxBytes) || maxBytes <= 0) return null;
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader !== null) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) return null;
+  }
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {
+        });
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
+async function readJsonBodyCapped2(request, maxBytes = MAX_AUTH_JSON_BYTES2, options) {
+  const bytes = await readBodyCapped2(request, maxBytes);
+  if (!bytes) return { ok: false };
+  try {
+    const rawText = textDecoder5.decode(bytes);
+    if (options?.allowEmpty && rawText.trim().length === 0) {
+      return { ok: true, data: {} };
+    }
+    const data = JSON.parse(rawText);
+    if (hasDangerousKeys2(data)) return { ok: false };
+    return { ok: true, data };
+  } catch {
+    return { ok: false };
+  }
+}
+function checkSameOriginCsrf2(request) {
+  let reqOrigin;
+  try {
+    reqOrigin = new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+  const secFetchSite = request.headers.get("Sec-Fetch-Site")?.trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin") {
+    return false;
+  }
+  const origin = request.headers.get("Origin")?.trim();
+  if (origin) {
+    try {
+      return new URL(origin).origin === reqOrigin;
+    } catch {
+      return false;
+    }
+  }
+  return secFetchSite === "same-origin";
+}
+function assertSafeCookieName(name) {
+  if (!COOKIE_NAME_PATTERN.test(name)) {
+    throw new Error("Invalid cookie name");
+  }
+  return name;
+}
+function buildSessionCookieHeaders2(token, options) {
+  if (!token || /[\s;\u0000-\u001f\u007f]/.test(token)) {
+    throw new Error("Invalid session cookie token");
+  }
+  const sessionName = assertSafeCookieName(options?.sessionCookieName ?? HOST_ONLY_COOKIES2.session);
+  const hintName = assertSafeCookieName(options?.loggedInCookieName ?? HOST_ONLY_COOKIES2.loggedInHint);
+  const maxAge = options?.maxAgeSeconds ?? SESSION_TTL_SECONDS2;
+  if (!Number.isInteger(maxAge) || maxAge < 0) {
+    throw new Error("maxAgeSeconds must be a non-negative integer");
+  }
+  const secureFlag = options?.secure === false ? "" : "; Secure";
+  return [
+    `${sessionName}=${token}; Path=/; HttpOnly${secureFlag}; SameSite=Lax; Max-Age=${maxAge}`,
+    `${hintName}=1; Path=/${secureFlag}; SameSite=Lax; Max-Age=${maxAge}`
+  ];
+}
+function buildClearSessionCookieHeaders2(options) {
+  const sessionName = assertSafeCookieName(options?.sessionCookieName ?? HOST_ONLY_COOKIES2.session);
+  const hintName = assertSafeCookieName(options?.loggedInCookieName ?? HOST_ONLY_COOKIES2.loggedInHint);
+  const secureFlag = options?.secure === false ? "" : "; Secure";
+  return [
+    `${sessionName}=; Path=/; HttpOnly${secureFlag}; SameSite=Lax; Max-Age=0`,
+    `${hintName}=; Path=/${secureFlag}; SameSite=Lax; Max-Age=0`
+  ];
+}
+function readCookie2(request, name) {
+  const header = request.headers.get("Cookie");
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const key = part.slice(0, eq).trim();
+    if (key === name) {
+      const value = part.slice(eq + 1).trim();
+      return value.length > 0 ? value : null;
+    }
+  }
+  return null;
+}
+function jsonResponse2(body, status, extra) {
+  const headers = new Headers(extra);
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  for (const [k, v] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
+    headers.set(k, v);
+  }
+  return new Response(JSON.stringify(body), { status, headers });
+}
+function jsonWithCookies2(body, status, cookies, extra) {
+  const headers = new Headers(extra);
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  for (const [k, v] of Object.entries(SECURITY_RESPONSE_HEADERS)) {
+    headers.set(k, v);
+  }
+  for (const cookie of cookies) {
+    headers.append("Set-Cookie", cookie);
+  }
+  return new Response(JSON.stringify(body), { status, headers });
+}
+function buildRateLimitKey2(request, routePath) {
+  const ip = request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  return `${ip}:${routePath}`;
+}
+async function isRateLimited2(limiter, key, options) {
+  if (!limiter) return false;
+  try {
+    const { success } = await limiter.limit({ key });
+    return !success;
+  } catch {
+    return options?.failClosed === true;
+  }
+}
+function createMemoryRateLimiter2(options) {
+  const now = options.now ?? (() => Date.now());
+  const buckets = /* @__PURE__ */ new Map();
+  return {
+    async limit({ key }) {
+      const ts = now();
+      const existing = buckets.get(key);
+      if (!existing || ts >= existing.resetAt) {
+        buckets.set(key, { count: 1, resetAt: ts + options.windowMs });
+        return { success: options.limit >= 1 };
+      }
+      if (existing.count >= options.limit) {
+        return { success: false };
+      }
+      existing.count += 1;
+      return { success: true };
+    }
+  };
+}
+async function verifyTurnstile(token, secret, ip, fetchImpl = fetch) {
+  if (!token || !secret) return false;
+  const body = new FormData();
+  body.append("secret", secret);
+  body.append("response", token);
+  if (ip) body.append("remoteip", ip);
+  try {
+    const res = await fetchImpl(TURNSTILE_SITEVERIFY, { method: "POST", body });
+    const data = await res.json();
+    return data.success === true;
+  } catch {
+    return false;
+  }
+}
+async function sendAuthEmailViaResend(dispatch, config) {
+  const apiKey = config.apiKey.trim();
+  const from = config.from.trim();
+  if (!apiKey || !from) return false;
+  const cleanOrigin = config.siteOrigin.replace(/\/+$/, "");
+  const param = dispatch.purpose === "verify_email" ? "verify" : dispatch.purpose === "magic_login" ? "magic" : "reset";
+  const link = `${cleanOrigin}/account/?${param}=${encodeURIComponent(dispatch.token)}`;
+  const siteLabel = singleLine2(config.siteName || "Account").slice(0, 80) || "Account";
+  const subject = dispatch.purpose === "verify_email" ? `Verify your email for ${siteLabel}` : dispatch.purpose === "magic_login" ? `Your one-time sign-in link for ${siteLabel}` : `Reset your password for ${siteLabel}`;
+  const greeting = dispatch.displayName ? `Hi ${singleLine2(dispatch.displayName)},` : "Hello,";
+  const actionLine = dispatch.purpose === "verify_email" ? "Confirm your email address to activate your account:" : dispatch.purpose === "magic_login" ? "Use this one-time link to sign in:" : "Use this one-time link to set a new password:";
+  const text = `${greeting}
+
+${actionLine}
+${link}
+
+This link expires at ${dispatch.expiresAt}. If you did not request it, you can ignore this email.
+`;
+  try {
+    const fetchFn = config.fetchImpl ?? fetch;
+    const res = await fetchFn(RESEND_EMAILS_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        from,
+        to: [dispatch.email],
+        subject,
+        text
+      }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS)
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 // packages/starter-auth/pq.ts
-init_security();
 var MFA_PENDING_COOKIE = "cs_mfa_pending";
 var MFA_PENDING_HEADER = "x-mfa-token";
 var MFA_PENDING_TTL_SECONDS = 300;
@@ -3177,12 +2325,780 @@ function encodeUserIdBase64Url(memberId) {
   return bytesToBase64Url(new TextEncoder().encode(memberId));
 }
 
+// packages/starter-auth/store.ts
+var SOURCE_CHANNEL_PATTERN = /[^a-z0-9_-]/gi;
+var QUEST_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
+var MAX_JOIN_QUESTS2 = 32;
+function toSafeMember2(row) {
+  return {
+    id: row.id,
+    email: row.email,
+    display_name: row.display_name,
+    company: row.company,
+    role: row.role,
+    region: row.region,
+    bio: row.bio,
+    website_url: row.website_url,
+    linkedin_url: row.linkedin_url,
+    email_verified: row.email_verified_at !== null,
+    email_verified_at: row.email_verified_at,
+    has_password: row.password_hash !== null,
+    created_at: row.created_at,
+    last_login_at: row.last_login_at
+  };
+}
+async function hashEmailForSuppression2(email) {
+  return await sha256Hex2(normalizeEmail2(email));
+}
+async function isEmailSuppressed2(db, email) {
+  const hash = await hashEmailForSuppression2(email);
+  const row = await db.prepare("SELECT 1 AS hit FROM email_suppressions WHERE email_sha256 = ?").bind(hash).first();
+  return row !== null;
+}
+async function recordEmailSuppression2(db, email, reason, now = /* @__PURE__ */ new Date()) {
+  const hash = await hashEmailForSuppression2(email);
+  const safeReason = singleLine2(reason).slice(0, 64) || "opt_out";
+  const res = await db.prepare("INSERT OR IGNORE INTO email_suppressions (email_sha256, reason, created_at) VALUES (?, ?, ?)").bind(hash, safeReason, now.toISOString()).run();
+  return (res.meta.changes ?? 0) > 0;
+}
+async function deriveSessionId(tokenHash) {
+  return (await sha256Hex2(`session-ui:${tokenHash}`)).slice(0, 16);
+}
+async function createMemberSession2(db, memberId, now = /* @__PURE__ */ new Date(), ttlSeconds = SESSION_TTL_SECONDS2) {
+  const token = generateOpaqueToken2(32);
+  const tokenHash = await sha256Hex2(token);
+  const nowIso = now.toISOString();
+  const expiresAt = new Date(now.getTime() + ttlSeconds * 1e3).toISOString();
+  await db.prepare(
+    "INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(tokenHash, memberId, nowIso, expiresAt, nowIso).run();
+  return { token, tokenHash, expiresAt };
+}
+async function readSessionMember2(db, request, options) {
+  const cookieName = options?.cookieName ?? HOST_ONLY_COOKIES2.session;
+  const rawToken = readCookie2(request, cookieName);
+  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) return null;
+  const tokenHash = await sha256Hex2(rawToken);
+  const nowIso = (options?.now ?? /* @__PURE__ */ new Date()).toISOString();
+  const row = await db.prepare(
+    `SELECT m.*, s.token_hash AS token_hash, s.expires_at AS session_expires_at
+       FROM member_sessions s
+       INNER JOIN community_members m ON m.id = s.member_id
+       WHERE s.token_hash = ? AND s.expires_at > ?`
+  ).bind(tokenHash, nowIso).first();
+  return row ?? null;
+}
+async function revokeMemberSession2(db, tokenHash) {
+  const res = await db.prepare("DELETE FROM member_sessions WHERE token_hash = ?").bind(tokenHash).run();
+  return res.meta.changes ?? 0;
+}
+async function revokeAllMemberSessions2(db, memberId) {
+  const res = await db.prepare("DELETE FROM member_sessions WHERE member_id = ?").bind(memberId).run();
+  return res.meta.changes ?? 0;
+}
+async function revokeOtherMemberSessions(db, memberId, keepTokenHash) {
+  const res = await db.prepare("DELETE FROM member_sessions WHERE member_id = ? AND token_hash != ?").bind(memberId, keepTokenHash).run();
+  return res.meta.changes ?? 0;
+}
+async function listMemberSessions(db, memberId, currentTokenHash, now = /* @__PURE__ */ new Date()) {
+  const rows = await db.prepare(
+    `SELECT token_hash, created_at, expires_at, last_seen_at
+       FROM member_sessions
+       WHERE member_id = ? AND expires_at > ?
+       ORDER BY last_seen_at DESC`
+  ).bind(memberId, now.toISOString()).all();
+  return await Promise.all(
+    (rows.results ?? []).map(async (row) => ({
+      session_id: await deriveSessionId(row.token_hash),
+      is_current: row.token_hash === currentTokenHash,
+      created_at: row.created_at,
+      expires_at: row.expires_at,
+      last_seen_at: row.last_seen_at
+    }))
+  );
+}
+async function revokeMemberSessionByDerivedId(db, memberId, derivedId, currentTokenHash, now = /* @__PURE__ */ new Date()) {
+  const rows = await db.prepare("SELECT token_hash FROM member_sessions WHERE member_id = ? AND expires_at > ?").bind(memberId, now.toISOString()).all();
+  let matchedHash = null;
+  for (const row of rows.results ?? []) {
+    if (await deriveSessionId(row.token_hash) === derivedId) {
+      matchedHash = row.token_hash;
+      break;
+    }
+  }
+  if (!matchedHash) return { found: false, signedOut: false };
+  await revokeMemberSession2(db, matchedHash);
+  return { found: true, signedOut: matchedHash === currentTokenHash };
+}
+async function createAuthToken2(db, memberId, purpose, ttlSeconds = AUTH_TOKEN_TTL_SECONDS2, now = /* @__PURE__ */ new Date()) {
+  const token = generateOpaqueToken2(32);
+  const tokenHash = await sha256Hex2(token);
+  const nowIso = now.toISOString();
+  const expiresAt = new Date(now.getTime() + ttlSeconds * 1e3).toISOString();
+  await db.prepare(
+    "INSERT INTO member_auth_tokens (token_hash, member_id, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(tokenHash, memberId, purpose, expiresAt, nowIso).run();
+  return { token, tokenHash, expiresAt };
+}
+function sanitizeOptionalText(value, maxLen) {
+  if (!value) return null;
+  const cleaned = singleLine2(value).slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : null;
+}
+function sanitizeOptionalUrl(value) {
+  if (!value) return null;
+  const cleaned = singleLine2(value);
+  return isSafeHttpUrl2(cleaned) ? cleaned : null;
+}
+async function joinMember2(db, input, options) {
+  const email = normalizeEmail2(input.email);
+  if (!isValidEmail2(email)) {
+    throw new Error("Invalid email address");
+  }
+  const hasPassword = typeof input.password === "string" && input.password.length > 0;
+  if (hasPassword) {
+    if (!isValidPassword2(input.password)) {
+      throw new Error("Password length out of allowed range");
+    }
+    if (!options?.pepper) {
+      throw new Error("PASSWORD_PEPPER is required when joining with a password");
+    }
+  }
+  const existing = await db.prepare("SELECT id FROM community_members WHERE email = ?").bind(email).first();
+  if (existing) {
+    if (hasPassword && options?.pepper) {
+      await verifyPassword2(input.password, DUMMY_PASSWORD_HASH2, options.pepper);
+    }
+    return { created: false, neutral: true };
+  }
+  let passwordHash = null;
+  if (hasPassword && options?.pepper) {
+    passwordHash = await hashPassword2(input.password, options.pepper);
+  }
+  const now = options?.now ?? /* @__PURE__ */ new Date();
+  const nowIso = now.toISOString();
+  const suppressed = await isEmailSuppressed2(db, email);
+  const newsletterOptIn = input.newsletterOptIn === true && !suppressed;
+  const syncStatus = suppressed ? "suppressed" : "pending";
+  const displayName = sanitizeOptionalText(input.displayName, 120);
+  const company = sanitizeOptionalText(input.company, 120);
+  const role = sanitizeOptionalText(input.role, 80);
+  const region = sanitizeOptionalText(input.region, 80);
+  const websiteUrl = sanitizeOptionalUrl(input.websiteUrl);
+  const linkedinUrl = sanitizeOptionalUrl(input.linkedinUrl);
+  const consentTermsAt = input.consentTerms === true ? nowIso : null;
+  const consentPrivacyAt = input.consentPrivacy === true ? nowIso : null;
+  const consentVersion = consentTermsAt || consentPrivacyAt ? input.consentVersion ?? DEFAULT_CONSENT_VERSION2 : null;
+  const sourceChannel = input.sourceChannel ? singleLine2(input.sourceChannel).replace(SOURCE_CHANNEL_PATTERN, "_").toLowerCase().slice(0, 64) || "site_join" : "site_join";
+  const sourceDetail = sanitizeOptionalText(input.sourceDetail, 120);
+  const memberId = crypto.randomUUID();
+  const questIds = [
+    ...new Set((input.completedQuests ?? []).filter((q) => QUEST_ID_PATTERN.test(q)))
+  ].slice(0, MAX_JOIN_QUESTS2);
+  try {
+    await db.batch([
+      db.prepare(
+        `INSERT INTO community_members
+             (id, email, password_hash, display_name, company, role, region, website_url, linkedin_url,
+              consent_terms_at, consent_privacy_at, consent_version, resend_sync_status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        memberId,
+        email,
+        passwordHash,
+        displayName,
+        company,
+        role,
+        region,
+        websiteUrl,
+        linkedinUrl,
+        consentTermsAt,
+        consentPrivacyAt,
+        consentVersion,
+        syncStatus,
+        nowIso,
+        nowIso
+      ),
+      db.prepare(
+        `INSERT INTO member_preferences
+             (member_id, newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, updated_at)
+           VALUES (?, ?, 0, 0, 'private', ?)`
+      ).bind(memberId, newsletterOptIn ? 1 : 0, nowIso),
+      db.prepare(
+        `INSERT OR IGNORE INTO member_sources (member_id, source_channel, source_detail, recorded_at)
+           VALUES (?, ?, ?, ?)`
+      ).bind(memberId, sourceChannel, sourceDetail, nowIso),
+      ...questIds.map(
+        (questId) => db.prepare("INSERT OR IGNORE INTO member_quests (member_id, quest_id, completed_at) VALUES (?, ?, ?)").bind(memberId, questId, nowIso)
+      )
+    ]);
+  } catch (err) {
+    if (/UNIQUE constraint/i.test(err instanceof Error ? err.message : String(err))) {
+      return { created: false, neutral: true };
+    }
+    throw err;
+  }
+  const tokenPurpose = hasPassword ? "verify_email" : "magic_login";
+  const createdToken = await createAuthToken2(
+    db,
+    memberId,
+    tokenPurpose,
+    options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2,
+    now
+  );
+  return {
+    created: true,
+    neutral: false,
+    memberId,
+    email,
+    displayName,
+    suppressed,
+    newsletterOptIn,
+    tokenPurpose,
+    token: createdToken.token,
+    tokenExpiresAt: createdToken.expiresAt
+  };
+}
+async function requestMagicLink2(db, email, options) {
+  const normalized = normalizeEmail2(email);
+  if (!isValidEmail2(normalized)) return { issued: false };
+  const member = await db.prepare("SELECT id, display_name FROM community_members WHERE email = ?").bind(normalized).first();
+  if (!member) return { issued: false };
+  const created = await createAuthToken2(
+    db,
+    member.id,
+    "magic_login",
+    options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2,
+    options?.now ?? /* @__PURE__ */ new Date()
+  );
+  return {
+    issued: true,
+    memberId: member.id,
+    email: normalized,
+    displayName: member.display_name,
+    token: created.token,
+    expiresAt: created.expiresAt
+  };
+}
+function isMissingTableError(err) {
+  return err instanceof Error && /no such table/i.test(err.message);
+}
+async function hasConfirmedTotp(db, memberId) {
+  try {
+    const row = await db.prepare("SELECT 1 AS hit FROM member_totp_factors WHERE member_id = ? AND verified_at IS NOT NULL").bind(memberId).first();
+    return row !== null;
+  } catch (err) {
+    if (isMissingTableError(err)) return false;
+    throw err;
+  }
+}
+async function authenticateWithPassword2(db, email, password, pepper, options) {
+  const normalized = normalizeEmail2(email);
+  if (!isValidEmail2(normalized) || !pepper || typeof password !== "string" || password.length === 0) {
+    return { ok: false, code: "invalid_credentials" };
+  }
+  const member = await db.prepare("SELECT * FROM community_members WHERE email = ?").bind(normalized).first();
+  if (!member || !member.password_hash || member.email_verified_at === null) {
+    await verifyPassword2(password, DUMMY_PASSWORD_HASH2, pepper);
+    return { ok: false, code: "invalid_credentials" };
+  }
+  const valid = await verifyPassword2(password, member.password_hash, pepper);
+  if (!valid) {
+    return { ok: false, code: "invalid_credentials" };
+  }
+  const totpEnabled = await hasConfirmedTotp(db, member.id);
+  if (totpEnabled) {
+    return { ok: true, mfaRequired: true, memberId: member.id, passwordHash: member.password_hash };
+  }
+  const now = options?.now ?? /* @__PURE__ */ new Date();
+  const nowIso = now.toISOString();
+  const sessionToken = generateOpaqueToken2(32);
+  const tokenHash = await sha256Hex2(sessionToken);
+  const sessionExpiresAt = new Date(
+    now.getTime() + (options?.sessionTtlSeconds ?? SESSION_TTL_SECONDS2) * 1e3
+  ).toISOString();
+  let insertChanges = 0;
+  try {
+    const insert = await db.prepare(
+      `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
+         SELECT ?, id, ?, ?, ? FROM community_members
+         WHERE id = ? AND password_hash = ? AND email_verified_at IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM member_totp_factors
+             WHERE member_id = community_members.id AND verified_at IS NOT NULL
+           )`
+    ).bind(tokenHash, nowIso, sessionExpiresAt, nowIso, member.id, member.password_hash).run();
+    insertChanges = insert.meta.changes ?? 0;
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+    const fallbackInsert = await db.prepare(
+      `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
+         SELECT ?, id, ?, ?, ? FROM community_members
+         WHERE id = ? AND password_hash = ? AND email_verified_at IS NOT NULL`
+    ).bind(tokenHash, nowIso, sessionExpiresAt, nowIso, member.id, member.password_hash).run();
+    insertChanges = fallbackInsert.meta.changes ?? 0;
+  }
+  if (insertChanges === 0) {
+    if (await hasConfirmedTotp(db, member.id)) {
+      return { ok: true, mfaRequired: true, memberId: member.id, passwordHash: member.password_hash };
+    }
+    return { ok: false, code: "invalid_credentials" };
+  }
+  await db.prepare("UPDATE community_members SET last_login_at = ?, updated_at = ? WHERE id = ?").bind(nowIso, nowIso, member.id).run();
+  return {
+    ok: true,
+    mfaRequired: false,
+    member: toSafeMember2({ ...member, last_login_at: nowIso, updated_at: nowIso }),
+    sessionToken,
+    sessionExpiresAt
+  };
+}
+async function verifyAuthTokenAndCreateSession2(db, rawToken, options) {
+  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
+    return { ok: false, code: "invalid_token" };
+  }
+  const now = options?.now ?? /* @__PURE__ */ new Date();
+  const nowIso = now.toISOString();
+  const tokenHash = await sha256Hex2(rawToken);
+  const sessionToken = generateOpaqueToken2(32);
+  const sessionTokenHash = await sha256Hex2(sessionToken);
+  const sessionExpiresAt = new Date(
+    now.getTime() + (options?.sessionTtlSeconds ?? SESSION_TTL_SECONDS2) * 1e3
+  ).toISOString();
+  const [p1, p2] = options?.purpose ? [options.purpose, options.purpose] : ["verify_email", "magic_login"];
+  const results = await db.batch([
+    db.prepare(
+      `DELETE FROM member_sessions
+         WHERE member_id IN (
+           SELECT t.member_id
+           FROM member_auth_tokens t
+           INNER JOIN community_members m ON m.id = t.member_id
+           WHERE t.token_hash = ?
+             AND t.purpose IN (?, ?)
+             AND t.consumed_at IS NULL
+             AND t.expires_at > ?
+             AND m.email_verified_at IS NULL
+         )`
+    ).bind(tokenHash, p1, p2, nowIso),
+    db.prepare(
+      `DELETE FROM member_oauth_identities
+         WHERE email_verified = 0
+           AND member_id IN (
+             SELECT t.member_id
+             FROM member_auth_tokens t
+             INNER JOIN community_members m ON m.id = t.member_id
+             WHERE t.token_hash = ?
+               AND t.purpose = 'magic_login'
+               AND t.purpose IN (?, ?)
+               AND t.consumed_at IS NULL
+               AND t.expires_at > ?
+               AND m.email_verified_at IS NULL
+           )`
+    ).bind(tokenHash, p1, p2, nowIso),
+    db.prepare(
+      `DELETE FROM member_auth_tokens
+         WHERE purpose = 'verify_email'
+           AND consumed_at IS NULL
+           AND token_hash != ?
+           AND member_id IN (
+             SELECT t.member_id
+             FROM member_auth_tokens t
+             INNER JOIN community_members m ON m.id = t.member_id
+             WHERE t.token_hash = ?
+               AND t.purpose = 'magic_login'
+               AND t.purpose IN (?, ?)
+               AND t.consumed_at IS NULL
+               AND t.expires_at > ?
+               AND m.email_verified_at IS NULL
+           )`
+    ).bind(tokenHash, tokenHash, p1, p2, nowIso),
+    db.prepare(
+      `UPDATE community_members
+         SET password_hash = CASE
+               WHEN email_verified_at IS NULL AND EXISTS (
+                 SELECT 1 FROM member_auth_tokens t
+                 WHERE t.token_hash = ?
+                   AND t.member_id = community_members.id
+                   AND t.purpose = 'magic_login'
+                   AND t.purpose IN (?, ?)
+                   AND t.consumed_at IS NULL
+                   AND t.expires_at > ?
+               ) THEN NULL
+               ELSE password_hash
+             END,
+             email_verified_at = COALESCE(email_verified_at, ?),
+             last_login_at = ?,
+             updated_at = ?
+         WHERE id IN (
+           SELECT member_id FROM member_auth_tokens
+           WHERE token_hash = ?
+             AND purpose IN (?, ?)
+             AND consumed_at IS NULL
+             AND expires_at > ?
+         )
+         RETURNING *`
+    ).bind(tokenHash, p1, p2, nowIso, nowIso, nowIso, nowIso, tokenHash, p1, p2, nowIso),
+    db.prepare(
+      `INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at)
+         SELECT ?, t.member_id, ?, ?, ?
+         FROM member_auth_tokens t
+         INNER JOIN community_members m ON m.id = t.member_id
+         WHERE t.token_hash = ?
+           AND t.purpose IN (?, ?)
+           AND t.consumed_at IS NULL
+           AND t.expires_at > ?`
+    ).bind(sessionTokenHash, nowIso, sessionExpiresAt, nowIso, tokenHash, p1, p2, nowIso),
+    db.prepare(
+      `UPDATE member_auth_tokens
+         SET consumed_at = ?
+         WHERE token_hash = ?
+           AND purpose IN (?, ?)
+           AND consumed_at IS NULL
+           AND expires_at > ?
+         RETURNING member_id, purpose`
+    ).bind(nowIso, tokenHash, p1, p2, nowIso)
+  ]);
+  const member = results[3]?.results?.[0] ?? null;
+  const sessionInserted = (results[4]?.meta.changes ?? 0) > 0;
+  const consumedRow = results[5]?.results?.[0] ?? null;
+  if (!member || !sessionInserted || !consumedRow) {
+    return { ok: false, code: "invalid_token" };
+  }
+  return {
+    ok: true,
+    purpose: consumedRow.purpose,
+    member: toSafeMember2(member),
+    sessionToken,
+    sessionExpiresAt
+  };
+}
+async function requestPasswordReset2(db, email, options) {
+  const normalized = normalizeEmail2(email);
+  if (!isValidEmail2(normalized)) return { issued: false };
+  const member = await db.prepare("SELECT id, display_name FROM community_members WHERE email = ?").bind(normalized).first();
+  if (!member) return { issued: false };
+  const created = await createAuthToken2(
+    db,
+    member.id,
+    "password_reset",
+    options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2,
+    options?.now ?? /* @__PURE__ */ new Date()
+  );
+  return {
+    issued: true,
+    memberId: member.id,
+    email: normalized,
+    displayName: member.display_name,
+    token: created.token,
+    expiresAt: created.expiresAt
+  };
+}
+async function confirmPasswordReset2(db, rawToken, newPassword, pepper, options) {
+  if (!isValidPassword2(newPassword)) {
+    return { ok: false, code: "invalid_password" };
+  }
+  if (!pepper) {
+    throw new Error("PASSWORD_PEPPER is required");
+  }
+  if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
+    return { ok: false, code: "invalid_token" };
+  }
+  const now = options?.now ?? /* @__PURE__ */ new Date();
+  const nowIso = now.toISOString();
+  const passwordHash = await hashPassword2(newPassword, pepper);
+  const tokenHash = await sha256Hex2(rawToken);
+  const results = await db.batch([
+    db.prepare(
+      `DELETE FROM member_oauth_identities
+         WHERE email_verified = 0
+           AND member_id IN (
+             SELECT m.id
+             FROM community_members m
+             INNER JOIN member_auth_tokens t ON t.member_id = m.id
+             WHERE t.token_hash = ?
+               AND t.purpose = 'password_reset'
+               AND t.consumed_at IS NULL
+               AND t.expires_at > ?
+               AND m.email_verified_at IS NULL
+           )`
+    ).bind(tokenHash, nowIso),
+    db.prepare(
+      `UPDATE community_members
+         SET password_hash = ?,
+             email_verified_at = COALESCE(email_verified_at, ?),
+             updated_at = ?
+         WHERE id IN (
+           SELECT member_id FROM member_auth_tokens
+           WHERE token_hash = ?
+             AND purpose = 'password_reset'
+             AND consumed_at IS NULL
+             AND expires_at > ?
+         )`
+    ).bind(passwordHash, nowIso, nowIso, tokenHash, nowIso),
+    db.prepare(
+      `DELETE FROM member_sessions
+         WHERE member_id IN (
+           SELECT member_id FROM member_auth_tokens
+           WHERE token_hash = ?
+             AND purpose = 'password_reset'
+             AND consumed_at IS NULL
+             AND expires_at > ?
+         )`
+    ).bind(tokenHash, nowIso),
+    db.prepare(
+      `DELETE FROM member_auth_tokens
+         WHERE token_hash != ?
+           AND consumed_at IS NULL
+           AND member_id IN (
+             SELECT member_id FROM member_auth_tokens
+             WHERE token_hash = ?
+               AND purpose = 'password_reset'
+               AND consumed_at IS NULL
+               AND expires_at > ?
+           )`
+    ).bind(tokenHash, tokenHash, nowIso),
+    db.prepare(
+      `UPDATE member_auth_tokens
+         SET consumed_at = ?
+         WHERE token_hash = ?
+           AND purpose = 'password_reset'
+           AND consumed_at IS NULL
+           AND expires_at > ?
+         RETURNING member_id`
+    ).bind(nowIso, tokenHash, nowIso)
+  ]);
+  const updatedMember = (results[1]?.meta.changes ?? 0) > 0;
+  const consumedRow = results[4]?.results?.[0] ?? null;
+  if (!updatedMember || !consumedRow) {
+    return { ok: false, code: "invalid_token" };
+  }
+  return { ok: true, memberId: consumedRow.member_id, sessionsRevoked: results[2]?.meta.changes ?? 0 };
+}
+async function getMemberPreferences(db, memberId, email, now = /* @__PURE__ */ new Date()) {
+  const [row, suppressed] = await Promise.all([
+    db.prepare(
+      `SELECT newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, reopted_in_at, updated_at
+         FROM member_preferences
+         WHERE member_id = ?`
+    ).bind(memberId).first(),
+    isEmailSuppressed2(db, email)
+  ]);
+  if (!row) {
+    return {
+      newsletter_opt_in: false,
+      product_updates_opt_in: false,
+      events_opt_in: false,
+      profile_visibility: "private",
+      reopted_in_at: null,
+      suppressed,
+      updated_at: now.toISOString()
+    };
+  }
+  return {
+    newsletter_opt_in: row.newsletter_opt_in === 1 && !suppressed,
+    product_updates_opt_in: row.product_updates_opt_in === 1 && !suppressed,
+    events_opt_in: row.events_opt_in === 1 && !suppressed,
+    profile_visibility: row.profile_visibility === "community" ? "community" : "private",
+    reopted_in_at: row.reopted_in_at,
+    suppressed,
+    updated_at: row.updated_at
+  };
+}
+async function updateMemberPreferences(db, memberId, email, patch, now = /* @__PURE__ */ new Date()) {
+  const current = await getMemberPreferences(db, memberId, email, now);
+  const nowIso = now.toISOString();
+  const nextNewsletter = current.suppressed ? false : patch.newsletter_opt_in ?? current.newsletter_opt_in;
+  const nextProduct = current.suppressed ? false : patch.product_updates_opt_in ?? current.product_updates_opt_in;
+  const nextEvents = current.suppressed ? false : patch.events_opt_in ?? current.events_opt_in;
+  const nextVisibility = patch.profile_visibility ?? current.profile_visibility;
+  const reoptedInAt = !current.newsletter_opt_in && nextNewsletter ? nowIso : current.reopted_in_at;
+  await db.prepare(
+    `INSERT INTO member_preferences
+         (member_id, newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, reopted_in_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(member_id) DO UPDATE SET
+         newsletter_opt_in = excluded.newsletter_opt_in,
+         product_updates_opt_in = excluded.product_updates_opt_in,
+         events_opt_in = excluded.events_opt_in,
+         profile_visibility = excluded.profile_visibility,
+         reopted_in_at = excluded.reopted_in_at,
+         updated_at = excluded.updated_at`
+  ).bind(
+    memberId,
+    nextNewsletter ? 1 : 0,
+    nextProduct ? 1 : 0,
+    nextEvents ? 1 : 0,
+    nextVisibility,
+    reoptedInAt,
+    nowIso
+  ).run();
+  return {
+    newsletter_opt_in: nextNewsletter,
+    product_updates_opt_in: nextProduct,
+    events_opt_in: nextEvents,
+    profile_visibility: nextVisibility,
+    reopted_in_at: reoptedInAt,
+    suppressed: current.suppressed,
+    updated_at: nowIso
+  };
+}
+async function getMemberProfile(db, memberId) {
+  const row = await db.prepare("SELECT * FROM community_members WHERE id = ?").bind(memberId).first();
+  return row ? toSafeMember2(row) : null;
+}
+async function updateMemberProfile(db, member, patch, now = /* @__PURE__ */ new Date()) {
+  let websiteUrl = member.website_url;
+  if (patch.website_url !== void 0) {
+    const trimmed = patch.website_url === null ? "" : singleLine2(patch.website_url);
+    if (trimmed && !isSafeHttpUrl2(trimmed)) return { ok: false, code: "invalid_url" };
+    websiteUrl = trimmed || null;
+  }
+  let linkedinUrl = member.linkedin_url;
+  if (patch.linkedin_url !== void 0) {
+    const trimmed = patch.linkedin_url === null ? "" : singleLine2(patch.linkedin_url);
+    if (trimmed && !isSafeHttpUrl2(trimmed)) return { ok: false, code: "invalid_url" };
+    linkedinUrl = trimmed || null;
+  }
+  const displayName = patch.display_name !== void 0 ? sanitizeOptionalText(patch.display_name, 120) : member.display_name;
+  const company = patch.company !== void 0 ? sanitizeOptionalText(patch.company, 120) : member.company;
+  const role = patch.role !== void 0 ? sanitizeOptionalText(patch.role, 80) : member.role;
+  const region = patch.region !== void 0 ? sanitizeOptionalText(patch.region, 80) : member.region;
+  const bio = patch.bio !== void 0 ? patch.bio === null ? null : patch.bio.trim().slice(0, 500) || null : member.bio;
+  const nowIso = now.toISOString();
+  await db.prepare(
+    `UPDATE community_members
+       SET display_name = ?, company = ?, role = ?, region = ?, bio = ?, website_url = ?, linkedin_url = ?, updated_at = ?
+       WHERE id = ?`
+  ).bind(displayName, company, role, region, bio, websiteUrl, linkedinUrl, nowIso, member.id).run();
+  const updated = await getMemberProfile(db, member.id);
+  return {
+    ok: true,
+    profile: updated ?? toSafeMember2({
+      ...member,
+      display_name: displayName,
+      company,
+      role,
+      region,
+      bio,
+      website_url: websiteUrl,
+      linkedin_url: linkedinUrl,
+      updated_at: nowIso
+    })
+  };
+}
+async function listMemberOAuthIdentities(db, memberId) {
+  const rows = await db.prepare(
+    `SELECT id, provider, provider_username, provider_email, email_verified, ai_client_id, created_at, last_used_at
+       FROM member_oauth_identities
+       WHERE member_id = ?
+       ORDER BY created_at ASC`
+  ).bind(memberId).all();
+  return (rows.results ?? []).map((row) => ({
+    id: row.id,
+    provider: row.provider,
+    username: row.provider_username,
+    email: row.provider_email,
+    email_verified: row.email_verified === 1,
+    ai_client_id: row.ai_client_id,
+    created_at: row.created_at,
+    last_used_at: row.last_used_at
+  }));
+}
+async function listMemberQuests(db, memberId) {
+  const rows = await db.prepare("SELECT quest_id, completed_at FROM member_quests WHERE member_id = ? ORDER BY completed_at ASC").bind(memberId).all();
+  return rows.results ?? [];
+}
+async function exportMemberData2(db, member, now = /* @__PURE__ */ new Date()) {
+  const [preferences, sources, quests, sessions, authTokens, oauthIdentities, suppressed] = await Promise.all([
+    db.prepare(
+      `SELECT newsletter_opt_in, product_updates_opt_in, events_opt_in, profile_visibility, reopted_in_at, updated_at
+           FROM member_preferences WHERE member_id = ?`
+    ).bind(member.id).first(),
+    db.prepare("SELECT source_channel, source_detail, recorded_at FROM member_sources WHERE member_id = ? ORDER BY recorded_at ASC").bind(member.id).all(),
+    db.prepare("SELECT quest_id, completed_at FROM member_quests WHERE member_id = ? ORDER BY completed_at ASC").bind(member.id).all(),
+    db.prepare("SELECT created_at, expires_at, last_seen_at FROM member_sessions WHERE member_id = ? ORDER BY created_at DESC").bind(member.id).all(),
+    db.prepare("SELECT purpose, created_at, expires_at, consumed_at FROM member_auth_tokens WHERE member_id = ? ORDER BY created_at DESC").bind(member.id).all(),
+    db.prepare(
+      `SELECT provider, provider_username, ai_client_id, email_verified, created_at, last_used_at
+           FROM member_oauth_identities WHERE member_id = ? ORDER BY created_at ASC`
+    ).bind(member.id).all(),
+    isEmailSuppressed2(db, member.email)
+  ]);
+  let passkeys = [];
+  let totpEnabled = false;
+  let recoveryCodesRemaining = 0;
+  try {
+    const pkRows = await db.prepare(
+      `SELECT credential_id, cose_alg, nickname, aaguid, backup_eligible, backup_state, created_at, last_used_at
+         FROM member_passkeys WHERE member_id = ? ORDER BY created_at ASC`
+    ).bind(member.id).all();
+    passkeys = (pkRows.results ?? []).map((row) => ({
+      credential_id: row.credential_id,
+      cose_alg: row.cose_alg,
+      post_quantum: row.cose_alg === -48 || row.cose_alg === -49 || row.cose_alg === -50,
+      nickname: row.nickname ?? null,
+      aaguid: row.aaguid ?? null,
+      backup_eligible: row.backup_eligible === 1,
+      backup_state: row.backup_state === 1,
+      created_at: row.created_at,
+      last_used_at: row.last_used_at ?? null
+    }));
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+  }
+  try {
+    totpEnabled = await hasConfirmedTotp(db, member.id);
+    const rcRow = await db.prepare("SELECT COUNT(*) AS cnt FROM member_recovery_codes WHERE member_id = ? AND consumed_at IS NULL").bind(member.id).first();
+    recoveryCodesRemaining = Number(rcRow?.cnt ?? 0);
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+  }
+  return {
+    exported_at: now.toISOString(),
+    member: toSafeMember2(member),
+    email_suppressed: suppressed,
+    preferences: preferences ?? null,
+    sources: sources.results ?? [],
+    quests: quests.results ?? [],
+    sessions: sessions.results ?? [],
+    auth_tokens: authTokens.results ?? [],
+    oauth_identities: oauthIdentities.results ?? [],
+    passkeys,
+    security: {
+      totp_enabled: totpEnabled,
+      recovery_codes_remaining: recoveryCodesRemaining
+    }
+  };
+}
+async function deleteMemberPreservingSuppression2(db, memberId, options) {
+  const member = await db.prepare("SELECT email FROM community_members WHERE id = ?").bind(memberId).first();
+  if (!member) {
+    return { deleted: false, suppressed: false };
+  }
+  const prefs = await db.prepare("SELECT newsletter_opt_in FROM member_preferences WHERE member_id = ?").bind(memberId).first();
+  const wasOptedOut = prefs !== null && prefs.newsletter_opt_in === 0;
+  const shouldSuppress = options?.suppressRequested === true ? true : options?.suppressRequested === false ? false : wasOptedOut;
+  const nowIso = (options?.now ?? /* @__PURE__ */ new Date()).toISOString();
+  if (shouldSuppress) {
+    const emailHash = await hashEmailForSuppression2(member.email);
+    const safeReason = singleLine2(options?.reason ?? "account_deleted").slice(0, 64) || "account_deleted";
+    const results = await db.batch([
+      db.prepare("INSERT OR IGNORE INTO email_suppressions (email_sha256, reason, created_at) VALUES (?, ?, ?)").bind(emailHash, safeReason, nowIso),
+      db.prepare("DELETE FROM community_members WHERE id = ?").bind(memberId)
+    ]);
+    return {
+      suppressed: (results[0]?.meta.changes ?? 0) > 0,
+      deleted: (results[1]?.meta.changes ?? 0) > 0
+    };
+  }
+  const del = await db.prepare("DELETE FROM community_members WHERE id = ?").bind(memberId).run();
+  return {
+    suppressed: false,
+    deleted: (del.meta.changes ?? 0) > 0
+  };
+}
+
 // packages/starter-auth/index.ts
-init_security();
-init_store();
-init_password();
-init_security();
-init_store();
 var SESSION_UI_ID_PATTERN = /^[0-9a-f]{16}$/;
 var CREDENTIAL_ID_CONTROL_PATTERN = /[\s\u0000-\u001f\u007f]/;
 var TOTP_STEP_UP_TTL_SECONDS = 300;
@@ -4122,8 +4038,7 @@ function createAuthHandlers(options = {}) {
     const memberRow = await db.prepare("SELECT * FROM community_members WHERE id = ?").bind(passkey.member_id).first();
     if (!memberRow) return jsonResponse2({ error: "invalid_credentials" }, 401);
     const nowIso = now.toISOString();
-    const { createMemberSession: createMemberSession3 } = await Promise.resolve().then(() => (init_store(), store_exports));
-    const session = await createMemberSession3(db, memberRow.id, now, sessionTtl);
+    const session = await createMemberSession2(db, memberRow.id, now, sessionTtl);
     await db.prepare("UPDATE community_members SET last_login_at = ?, updated_at = ? WHERE id = ?").bind(nowIso, nowIso, memberRow.id).run();
     let stepUpFields;
     const pqSigning = await tryLoadSigningKeyring(env);
@@ -4356,6 +4271,11 @@ function createAuthHandlers(options = {}) {
     const body = await readJsonBodyCapped2(request, maxJsonBytes);
     if (!body.ok || !isPlainObject2(body.data)) return jsonResponse2({ error: "invalid" }, 400);
     if (sessionMember) {
+      if (await isRateLimited2(env.AUTH_RATE_LIMIT, `member:${sessionMember.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed
+      })) {
+        return jsonResponse2({ error: "rate-limit" }, 429, { "Retry-After": "60" });
+      }
       const check2 = await verifyFactorForMember(db, env, sessionMember.id, body.data, now);
       if (!check2.ok) return jsonResponse2({ error: check2.code }, check2.status);
       let stepUpFields;
@@ -4379,22 +4299,27 @@ function createAuthHandlers(options = {}) {
       );
     }
     const pendingMember = await db.prepare("SELECT * FROM community_members WHERE id = ?").bind(pending.memberId).first();
-    if (!pendingMember || !pendingMember.password_hash) {
+    if (!pendingMember || !pendingMember.password_hash || pendingMember.email_verified_at === null) {
       return jsonWithCookies2({ error: "unauthorized" }, 401, [
         buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies))
       ]);
     }
+    const enc = new TextEncoder();
     const currentPwFp = (await sha256Hex2(pendingMember.password_hash)).slice(0, 24);
-    if (currentPwFp !== pending.pwFp) {
+    if (!constantTimeEqual(enc.encode(currentPwFp), enc.encode(pending.pwFp))) {
       return jsonWithCookies2({ error: "unauthorized" }, 401, [
         buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies))
       ]);
+    }
+    if (await isRateLimited2(env.AUTH_RATE_LIMIT, `member:${pendingMember.id}:${prefix}/verify`, {
+      failClosed: rateLimitFailClosed
+    })) {
+      return jsonResponse2({ error: "rate-limit" }, 429, { "Retry-After": "60" });
     }
     const check = await verifyFactorForMember(db, env, pendingMember.id, body.data, now);
     if (!check.ok) return jsonResponse2({ error: check.code }, check.status);
-    const { createMemberSession: createMemberSession3 } = await Promise.resolve().then(() => (init_store(), store_exports));
     const nowIso = now.toISOString();
-    const session = await createMemberSession3(db, pendingMember.id, now, sessionTtl);
+    const session = await createMemberSession2(db, pendingMember.id, now, sessionTtl);
     await db.prepare("UPDATE community_members SET last_login_at = ?, updated_at = ? WHERE id = ?").bind(nowIso, nowIso, pendingMember.id).run();
     const clearPending = buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies));
     return jsonWithCookies2(
@@ -4441,7 +4366,15 @@ function createAuthHandlers(options = {}) {
     const factor = await db.prepare("SELECT verified_at FROM member_totp_factors WHERE member_id = ?").bind(member.id).first();
     if (!factor) return jsonResponse2({ error: "not_found" }, 404);
     if (factor.verified_at === null) {
-      await disableMemberTotp(db, member.id);
+      const [delFactor] = await db.batch([
+        db.prepare("DELETE FROM member_totp_factors WHERE member_id = ? AND verified_at IS NULL").bind(member.id),
+        db.prepare(
+          "DELETE FROM member_recovery_codes WHERE member_id = ? AND NOT EXISTS (SELECT 1 FROM member_totp_factors WHERE member_id = ?)"
+        ).bind(member.id, member.id)
+      ]);
+      if ((delFactor?.meta.changes ?? 0) === 0) {
+        return jsonResponse2({ error: "already_verified" }, 409);
+      }
       return jsonResponse2({ ok: true, disabled: true }, 200);
     }
     const body = await readJsonBodyCapped2(request, maxJsonBytes);

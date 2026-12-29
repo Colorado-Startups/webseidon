@@ -719,8 +719,8 @@ var BOSS_AUDITS = [
     monster: "Siren of Secrets",
     xp: 180,
     hpMax: 100,
-    summary: "Zero secrets in git, strict CSP, HSTS preload, X25519MLKEM768 PQ TLS, and ML-DSA-65 PQ token signing.",
-    weakSpotPrompt: "Audit secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, webcrypto_modern_algorithms, and ML-DSA-65 token signing."
+    summary: "Zero secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, ML-DSA-65 signing.",
+    weakSpotPrompt: "Audit secrets, CSP, HSTS preload, X25519MLKEM768 TLS, and ML-DSA-65 signing."
   },
   {
     id: "hydra-bloat",
@@ -820,24 +820,23 @@ function uniqueValid(list, validSet, legacyMap) {
 }
 function clampTelemetry(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const src = raw;
-  const num = (v, min, max) => {
-    if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return void 0;
+  const s = raw;
+  const out = {};
+  const setN = (k, max) => {
+    const v = s[k];
+    if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return;
     const n = Number(v);
-    return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
+    if (Number.isFinite(n) && n >= 0 && n <= max) out[k] = n;
   };
-  const bool = (v) => typeof v === "boolean" ? v : void 0;
-  return {
-    ...num(src.lighthouseScore, 0, 100) !== void 0 ? { lighthouseScore: num(src.lighthouseScore, 0, 100) } : {},
-    ...num(src.cls, 0, 10) !== void 0 ? { cls: num(src.cls, 0, 10) } : {},
-    ...num(src.initialJsGzipBytes, 0, 5e6) !== void 0 ? { initialJsGzipBytes: num(src.initialJsGzipBytes, 0, 5e6) } : {},
-    ...num(src.pageViewsMonthly, 0, 1e8) !== void 0 ? { pageViewsMonthly: num(src.pageViewsMonthly, 0, 1e8) } : {},
-    ...bool(src.hasLlmsTxt) !== void 0 ? { hasLlmsTxt: bool(src.hasLlmsTxt) } : {},
-    ...bool(src.hasServerJson) !== void 0 ? { hasServerJson: bool(src.hasServerJson) } : {},
-    ...bool(src.hasCspHeaders) !== void 0 ? { hasCspHeaders: bool(src.hasCspHeaders) } : {},
-    ...bool(src.scopedWorker) !== void 0 ? { scopedWorker: bool(src.scopedWorker) } : {},
-    ...typeof src.measuredAtIso === "string" && src.measuredAtIso ? { measuredAtIso: src.measuredAtIso.slice(0, 64) } : {}
-  };
+  setN("lighthouseScore", 100);
+  setN("cls", 10);
+  setN("initialJsGzipBytes", 5e6);
+  setN("pageViewsMonthly", 1e8);
+  for (const k of ["hasLlmsTxt", "hasServerJson", "hasCspHeaders", "scopedWorker"]) {
+    if (typeof s[k] === "boolean") out[k] = s[k];
+  }
+  if (typeof s.measuredAtIso === "string" && s.measuredAtIso) out.measuredAtIso = s.measuredAtIso.slice(0, 64);
+  return out;
 }
 function normalizeState(raw = {}) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};

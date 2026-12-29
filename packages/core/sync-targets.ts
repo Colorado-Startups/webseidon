@@ -31,6 +31,7 @@ export const slimRegistryPlugin: Plugin = {
       const mod = (await import(pathToFileURL(resolved).href)) as {
         AI_CLIENTS: Array<Record<string, unknown>>;
         PRC_BLOCKED_DOMAINS: readonly string[];
+        PRC_EXCLUDED_TOKENS: ReadonlySet<string>;
       };
       const clients = mod.AI_CLIENTS.map((c) => ({
         id: c.id,
@@ -44,13 +45,17 @@ export const slimRegistryPlugin: Plugin = {
         oss: c.oss,
       }));
       const blocked = [...mod.PRC_BLOCKED_DOMAINS];
+      const tokens = [...mod.PRC_EXCLUDED_TOKENS];
       const contents = [
         `export const PRC_BLOCKED_DOMAINS = Object.freeze(${JSON.stringify(blocked)});`,
+        `const PRC_EXCLUDED_TOKEN_SET = new Set(${JSON.stringify(tokens)});`,
         `export const AI_CLIENTS = Object.freeze(${JSON.stringify(clients)});`,
         `export function isBlockedPrcHost(hostname) {`,
         `  const host = String(hostname ?? '').trim().toLowerCase().replace(/\\.+$/, '');`,
         `  if (!host) return false;`,
-        `  return host.endsWith('.cn') || PRC_BLOCKED_DOMAINS.some((d) => host === d || host.endsWith('.' + d));`,
+        `  if (host === 'cn' || host.endsWith('.cn')) return true;`,
+        `  if (PRC_BLOCKED_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) return true;`,
+        `  return host.split('.').some((label) => label.split('-').some((part) => PRC_EXCLUDED_TOKEN_SET.has(part)));`,
         `}`,
         `export function getClient(rawId) {`,
         `  const key = String(rawId ?? '').trim().toLowerCase();`,

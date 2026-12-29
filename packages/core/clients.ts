@@ -51,7 +51,6 @@ function buildClientDescriptors(): {
   const extraDescriptors = new Map<string, ClientDescriptor>();
   const kitIdMap = new Map<string, string>();
   const localAliasMap = new Map<string, string>();
-  const cursorEntry = getClient('cursor');
 
   const push = (
     id: string,

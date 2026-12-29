@@ -2033,7 +2033,6 @@ function buildClientDescriptors() {
   const extraDescriptors = /* @__PURE__ */ new Map();
   const kitIdMap = /* @__PURE__ */ new Map();
   const localAliasMap = /* @__PURE__ */ new Map();
-  const cursorEntry = getClient("cursor");
   const push = (id, label, category, mcpConfigPath, format, kind, supportsLoopback = true, docOrigin, oss) => {
     descriptors.push({
       client: {

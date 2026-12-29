@@ -221,7 +221,7 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     const initJson = JSON.parse(init.stdout);
     assert.equal(initJson.siteName, 'my-startup-site');
     assert.equal(initJson.workersUrl, 'https://my-startup-site.workers.dev');
-    assert.equal(initJson.clientsSupported, 13);
+    assert.equal(initJson.clientsSupported, 19);
     const harborPath = join(siteDir, '.webseidon', 'harbor.json');
     assert.ok(existsSync(harborPath));
 
@@ -265,13 +265,13 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     const bundle = runCli(['bundle', '--site', 'my-startup-site', '--url', 'https://my-site.workers.dev', '--out', zipOut, '--json']);
     assert.equal(bundle.code, 0, bundle.stderr);
     const bundleJson = JSON.parse(bundle.stdout);
-    assert.equal(bundleJson.clientCount, 13);
+    assert.equal(bundleJson.clientCount, 19);
     assert.ok(existsSync(zipOut));
     assert.equal(readFileSync(zipOut).subarray(0, 2).toString('ascii'), 'PK');
 
-    // Bundle preserves non-PRC .cn storefront URLs (matching init/pair) and rejects PRC_BLOCKED_DOMAINS + subdomains.
+    // Bundle rejects .cn hosts, PRC_BLOCKED_DOMAINS, and subdomains via canonical isBlockedPrcHost.
     const cnZipOut = join(tmp, 'storefront-cn.zip');
-    assert.equal(runCli(['bundle', '--url', 'https://storefront.example.cn', '--out', cnZipOut, '--json']).code, 0);
+    assert.equal(runCli(['bundle', '--url', 'https://storefront.example.cn', '--out', cnZipOut, '--json']).code, 1);
     assert.equal(runCli(['bundle', '--url', 'https://deepseek.com', '--out', join(tmp, 'blocked.zip'), '--json']).code, 1);
     assert.equal(runCli(['bundle', '--url', 'https://api.deepseek.com', '--out', join(tmp, 'blocked-sub.zip'), '--json']).code, 1);
 

@@ -123,6 +123,8 @@ test('classifyProviderAuthError maps Cloudflare ConnectError and GitHub device e
   assert.equal(classifyProviderAuthError('cloudflare', 'Cloudflare session expired; reconnect Cloudflare first').outcome, 'expired');
   assert.equal(classifyProviderAuthError('cloudflare', 'Connect Cloudflare first').outcome, 'expired');
   assert.equal(classifyProviderAuthError('github', 'GitHub session revoked').outcome, 'expired');
+  assert.equal(classifyProviderAuthError('cloudflare', "Worker 'site-401' already exists on this Cloudflare account.").outcome, 'error');
+  assert.equal(classifyProviderAuthError('github', 'GitHub denied repository creation in 401-labs (HTTP 403).').outcome, 'error');
 });
 
 test('createOnboardingState strips sensitive keys via Character Kit sanitizePlainData', () => {

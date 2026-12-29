@@ -435,7 +435,7 @@ export function classifyProviderAuthError(
     lower.includes('timed out') ||
     lower.includes('timeout') ||
     lower.includes('expired') ||
-    lower.includes('401') ||
+    /\b(?:http|status)\s*[:=]?\s*401\b|\b401\s+unauthorized\b/.test(lower) ||
     lower.includes('revoked') ||
     lower.includes('not connected') ||
     lower.includes('connect cloudflare first') ||

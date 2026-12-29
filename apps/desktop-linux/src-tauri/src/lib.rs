@@ -32,7 +32,9 @@ pub fn build_plugin_config() -> PluginConfig {
     config.writable_secrets = vec![String::from("app-secret")];
     config.readable_secrets = vec![String::from("app-secret")];
     config.cf_provider = Some(oauth::Provider::cloudflare(CF_CLIENT_ID));
-    config.gh_client_id = Some(String::from(github::github_client_id()));
+    let gh_client_id = github::validate_client_id(github::github_client_id())
+        .expect("WEBSEIDON_GH_CLIENT_ID must be a fine-grained GitHub App ID (Iv...)");
+    config.gh_client_id = Some(gh_client_id.to_owned());
     config.allowed_save_extensions = vec![String::from("zip"), String::from("json")];
     config.approval_path = String::from("approve.html");
     config.state_filename = String::from("harbor-state.json");

@@ -140,7 +140,14 @@ impl<'a> Client<'a> {
                         Method::POST,
                         &format!("/accounts/{acct}/workers/assets/upload?base64=true"),
                         Some(form),
-                    ).await?;
+                    )
+                    .await
+                    .map_err(|e| match e {
+                        DeployError::Expired => DeployError::Refused(String::from(
+                            "Asset upload session JWT was rejected; retry deploy.",
+                        )),
+                        other => other,
+                    })?;
                 if let Some(next_jwt) = up["jwt"].as_str().filter(|s| !s.is_empty()) {
                     active_jwt = next_jwt.to_owned();
                     completion_jwt = Some(active_jwt.clone());

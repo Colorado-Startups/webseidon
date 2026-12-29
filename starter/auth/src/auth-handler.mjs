@@ -4141,6 +4141,11 @@ function createAuthHandlers(options = {}) {
     if (blocked) return blocked;
     const member = await readSessionMember2(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse2({ error: "unauthorized" }, 401);
+    if (await isRateLimited2(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+      failClosed: rateLimitFailClosed
+    })) {
+      return jsonResponse2({ error: "rate-limit" }, 429, { "Retry-After": "60" });
+    }
     const kem = await tryLoadKemKeyring(env);
     if (!kem) return jsonResponse2({ error: "unavailable" }, 503);
     const existing = await db.prepare("SELECT verified_at FROM member_totp_factors WHERE member_id = ?").bind(member.id).first();
@@ -4194,6 +4199,11 @@ function createAuthHandlers(options = {}) {
     if (blocked) return blocked;
     const member = await readSessionMember2(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse2({ error: "unauthorized" }, 401);
+    if (await isRateLimited2(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+      failClosed: rateLimitFailClosed
+    })) {
+      return jsonResponse2({ error: "rate-limit" }, 429, { "Retry-After": "60" });
+    }
     const kem = await tryLoadKemKeyring(env);
     if (!kem || !env.PASSWORD_PEPPER) return jsonResponse2({ error: "unavailable" }, 503);
     const body = await readJsonBodyCapped2(request, maxJsonBytes);
@@ -4341,6 +4351,11 @@ function createAuthHandlers(options = {}) {
     const member = await readSessionMember2(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse2({ error: "unauthorized" }, 401);
     if (!env.PASSWORD_PEPPER) return jsonResponse2({ error: "unavailable" }, 503);
+    if (await isRateLimited2(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+      failClosed: rateLimitFailClosed
+    })) {
+      return jsonResponse2({ error: "rate-limit" }, 429, { "Retry-After": "60" });
+    }
     const body = await readJsonBodyCapped2(request, maxJsonBytes);
     if (!body.ok || !isPlainObject2(body.data)) return jsonResponse2({ error: "invalid" }, 400);
     const now = getNow();
@@ -4379,6 +4394,11 @@ function createAuthHandlers(options = {}) {
     }
     const body = await readJsonBodyCapped2(request, maxJsonBytes);
     if (!body.ok || !isPlainObject2(body.data)) return jsonResponse2({ error: "invalid" }, 400);
+    if (await isRateLimited2(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+      failClosed: rateLimitFailClosed
+    })) {
+      return jsonResponse2({ error: "rate-limit" }, 429, { "Retry-After": "60" });
+    }
     const check = await verifyFactorForMember(db, env, member.id, body.data, getNow());
     if (!check.ok) return jsonResponse2({ error: check.code }, check.status);
     const disabled = await disableMemberTotpWithLockoutGuard(db, member.id, {

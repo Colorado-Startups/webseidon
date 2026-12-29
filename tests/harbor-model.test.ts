@@ -258,6 +258,14 @@ test('caller-supplied telemetry cannot award verified shields and invalid eviden
     isStrictCspHeader("default-src 'self'; script-src 'self' https://evil.example; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
     false,
   );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self'; script-src-elem https://evil.example; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
   const pqFail = evaluatePqEdgeAudit(
     {
       tlsKeyExchangeGroup: 'X25519',

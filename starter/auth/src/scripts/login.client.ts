@@ -77,6 +77,7 @@ export function initLoginPage(): void {
     (el): el is HTMLElement => el instanceof HTMLElement,
   );
 
+  let pendingMfaToken = '';
   const selectMode = (mode: LoginMode, moveFocus = false) => {
     if (mode !== 'mfa') pendingMfaToken = '';
     for (const btn of modeBtns) {
@@ -213,7 +214,6 @@ export function initLoginPage(): void {
   const mfaTotpForm = root.querySelector('[data-form="mfa-totp"]');
   const mfaRecoveryForm = root.querySelector('[data-form="mfa-recovery"]');
   const mfaSubtitle = root.querySelector('[data-mfa-subtitle]');
-  let pendingMfaToken = '';
   const setMfaSubmode = (method: 'totp' | 'recovery') => {
     const useRecovery = method === 'recovery';
     if (mfaTotpForm instanceof HTMLFormElement) mfaTotpForm.hidden = useRecovery;

@@ -105,16 +105,18 @@ export function isStrictCspHeader(header: string | undefined): boolean {
   const dirs = new Map<string, string[]>();
   for (const part of header.split(';')) {
     const tokens = part.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (tokens.length < 2 || dirs.has(tokens[0])) continue;
+    if (tokens.length === 0 || dirs.has(tokens[0])) continue;
     dirs.set(tokens[0], tokens.slice(1));
   }
   const def = dirs.get('default-src');
   const scr = dirs.get('script-src');
+  const scrElem = dirs.get('script-src-elem');
   const obj = dirs.get('object-src');
   const base = dirs.get('base-uri');
   const frame = dirs.get('frame-ancestors');
   if (!def || def.length !== 1 || def[0] !== "'self'") return false;
-  if (!scr || !scr.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s))) return false;
+  if (!scr || scr.length === 0 || !scr.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s))) return false;
+  if (scrElem && (scrElem.length === 0 || !scrElem.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s)))) return false;
   return (
     obj?.length === 1 &&
     obj[0] === "'none'" &&

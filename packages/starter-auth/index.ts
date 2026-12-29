@@ -1421,6 +1421,13 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     if (blocked) return blocked;
     const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
 
     const kem = await tryLoadKemKeyring(env);
     if (!kem) return jsonResponse({ error: 'unavailable' }, 503);
@@ -1486,6 +1493,13 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     if (blocked) return blocked;
     const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
 
     const kem = await tryLoadKemKeyring(env);
     if (!kem || !env.PASSWORD_PEPPER) return jsonResponse({ error: 'unavailable' }, 503);
@@ -1695,6 +1709,13 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
     if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
     if (!env.PASSWORD_PEPPER) return jsonResponse({ error: 'unavailable' }, 503);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
 
     const body = await readJsonBodyCapped(request, maxJsonBytes);
     if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
@@ -1745,6 +1766,13 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
 
     const body = await readJsonBodyCapped(request, maxJsonBytes);
     if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
     const check = await verifyFactorForMember(db, env, member.id, body.data, getNow());
     if (!check.ok) return jsonResponse({ error: check.code }, check.status);
 

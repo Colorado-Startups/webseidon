@@ -974,6 +974,9 @@ function buildClientDescriptors() {
     } else if (entry.remoteConfigKind === "gooseYaml") {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "yaml", entry.remoteConfigKind, true, void 0, entry.oss);
+    } else if (entry.configFormat === "json" && entry.configPath.includes("/storage/plugins/")) {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", entry.remoteConfigKind, true, void 0, entry.oss);
     } else if (entry.configPath.includes(".gemini")) {
       kitIdMap.set(entry.id, entry.id);
       push(entry.id, entry.name, "desktop", `mcp-configs/${entry.id}/${base}`, "json", "windsurfServerUrl", true, void 0, entry.oss);

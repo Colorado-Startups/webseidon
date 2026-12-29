@@ -439,6 +439,8 @@ test('buildMcpSnippet supports connected AI apps, ZIP bundle packages SKILL.md, 
   assert.equal((antigravity.config as { mcpServers: { webseidon: { serverUrl: string } } }).mcpServers.webseidon.serverUrl, 'https://demo.workers.dev/mcp');
 
   const anythingllm = buildMcpSnippet('https://demo.workers.dev', 'anythingllm');
+  assert.equal(anythingllm.configPath, 'mcp-configs/anythingllm/anythingllm_mcp_servers.json');
+  assert.equal((anythingllm.config as { mcpServers: { webseidon: { type: string } } }).mcpServers.webseidon.type, 'streamable');
   assert.match(anythingllm.configText, /https:\/\/demo\.workers\.dev\/mcp/);
 
   const goose = buildMcpSnippet('https://demo.workers.dev', 'goose');

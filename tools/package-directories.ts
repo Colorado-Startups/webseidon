@@ -50,7 +50,7 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
     inputSchema: t.inputSchema as Record<string, unknown>,
     annotations: { ...t.annotations },
   }));
-  const m365AiPlugin = buildM365Bundle({
+  const rawM365AiPlugin = buildM365Bundle({
     id: 'webseidon',
     appId: String(serverJson.name ?? 'webseidon'),
     name: 'Webseidon',
@@ -62,7 +62,12 @@ export function buildDirectoryPackage(workersOrigin = 'https://webseidon-game.co
     mcpUrl: endpoint,
     auth: { type: 'none' },
     tools: m365Tools,
-  }).aiPluginJson;
+  }).aiPluginJson as { functions?: Array<Record<string, unknown>>; [key: string]: unknown };
+  // Omit object-valued JSON Schema parameters so Copilot v2.4 validates cleanly and discovers schemas via Remote /mcp.
+  const m365AiPlugin = {
+    ...rawM365AiPlugin,
+    functions: (rawM365AiPlugin.functions ?? []).map(({ parameters: _parameters, ...fn }) => fn),
+  };
 
   const clientConfigs: Record<string, ClientConfigEntry> = {};
   for (const client of DESKTOP_CLIENTS) {

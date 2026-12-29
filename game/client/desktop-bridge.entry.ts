@@ -1,4 +1,5 @@
 import {
+  evaluateHarbor,
   exportHarborSnapshot,
 } from '../public/quests.js';
 import {
@@ -188,11 +189,16 @@ export async function initDesktopBridge(opts: {
   }
 
   const persist = async (): Promise<void> => {
-    const snap = exportHarborSnapshot({ ...state, workersUrl: attachedOrLiveUrl ?? state.workersUrl ?? DEFAULT_STUDIO_URL });
+    const workersUrl = attachedOrLiveUrl ?? state.workersUrl ?? DEFAULT_STUDIO_URL;
+    const ev = evaluateHarbor({ ...state, workersUrl });
+    const snap = exportHarborSnapshot({ ...state, workersUrl });
+    const cleanEvidence = (ev.state.nodeEvidence && typeof ev.state.nodeEvidence === 'object'
+      ? ev.state.nodeEvidence
+      : {}) as Record<string, unknown>;
     const payload = {
       ...snap,
       client: state.client,
-      ...(state.nodeEvidence && Object.keys(state.nodeEvidence).length > 0 ? { nodeEvidence: state.nodeEvidence } : {}),
+      ...(Object.keys(cleanEvidence).length > 0 ? { nodeEvidence: cleanEvidence } : {}),
     };
     try {
       await tauri.invoke('harbor_state_save', { stateJson: JSON.stringify(payload, null, 2) });
@@ -254,6 +260,10 @@ export async function initDesktopBridge(opts: {
       try {
         const cleanUrl = normalizeAttachUrl(input.value);
         if (attachedOrLiveUrl !== cleanUrl) state.telemetry = {};
+        if (state.nodeEvidence?.['node-live'] && state.nodeEvidence['node-live'].target !== cleanUrl) {
+          delete state.nodeEvidence['node-live'];
+          state.completedNodes = state.completedNodes.filter((id) => id !== 'node-live');
+        }
         attachedOrLiveUrl = cleanUrl;
         state.workersUrl = cleanUrl;
         refresh();

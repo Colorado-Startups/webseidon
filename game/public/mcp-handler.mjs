@@ -517,13 +517,55 @@ function strictHttpsRootOrigin(raw) {
 }
 
 // packages/core/harbor-model.ts
+var SITE_CLASSES = [
+  ["portfolio", "Harbor Folio", "Profile"],
+  ["startup", "Launch Beacon", "Product"],
+  ["docs", "Atlas Wiki", "Docs"],
+  ["waitlist", "Signal Gate", "Waitlist"]
+].map(([id, label, summary]) => ({ id, label, summary }));
+var VOYAGE_NODES = [
+  ["node-ai", "A", "Pair AI Desktop", "Scoped /mcp evidence."],
+  ["node-github", "B-E", "GitHub Forge", "Seed Astro repo."],
+  ["node-cloudflare", "C2-E2", "Cloudflare Harbor", "PKCE ($0 Free)."],
+  ["node-live", "A+E2", "Harbor Live & Sync", "Publish /mcp."],
+  ["node-adventures", "F-K", "Unlock 8 Adventures", "8 adventures."]
+].map(([id, requirement, title, summary], i) => ({ id, order: i + 1, requirement, title, summary }));
 var BOSS_AUDITS = [
-  { id: "siren-secrets", order: 1, shield: "Shield 1: Clean Hull", monster: "Siren of Secrets", xp: 180, hpMax: 100, summary: "Zero secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, ML-DSA-65 signing." },
-  { id: "hydra-bloat", order: 2, shield: "Shield 2: Lean Rig", monster: "Hydra of Bloat", xp: 260, hpMax: 100, summary: "Startup JS <= 15 KB gzip, WebP/AVIF media, and lazy 3D asset loading." },
-  { id: "kraken-drift", order: 3, shield: "Shield 3: Zero-Card Edge", monster: "Kraken of Drift", xp: 320, hpMax: 100, summary: 'run_worker_first scoped to ["/mcp", "/api/*"] on $0 Free Workers.' },
-  { id: "leviathan-lag", order: 4, shield: "Shield 4: Navy Beacon", monster: "Leviathan of Lag", xp: 560, hpMax: 100, summary: "CLS <= 0.1, Lighthouse >= 95, #001970 light contrast, and Pause motion." },
-  { id: "phantom-fog", order: 5, shield: "Shield 5: Open Chart", monster: "Phantom of the Fog", xp: 880, hpMax: 100, summary: "/llms.txt, /mcp + server.json, JSON-LD, sitemap live, zero broken links." }
-].map((b) => ({ ...b, weakSpotPrompt: `Audit: ${b.summary}` }));
+  ["siren-secrets", "Clean Hull", "Siren of Secrets", 180, "CSP, HSTS preload, X25519MLKEM768, ML-DSA-65."],
+  ["hydra-bloat", "Lean Rig", "Hydra of Bloat", 260, "JS<=15KB gzip, WebP/AVIF, lazy 3D."],
+  ["kraken-drift", "Zero-Card Edge", "Kraken of Drift", 320, 'run_worker_first ["/mcp","/api/*"] $0.'],
+  ["leviathan-lag", "Navy Beacon", "Leviathan of Lag", 560, "CLS<=0.1, LH>=95, #001970, Pause motion."],
+  ["phantom-fog", "Open Chart", "Phantom of the Fog", 880, "/llms.txt, /mcp, server.json, JSON-LD, sitemap."]
+].map(([id, s, monster, xp, summary], i) => ({
+  id,
+  order: i + 1,
+  shield: `Shield ${i + 1}: ${s}`,
+  monster,
+  xp,
+  hpMax: 100,
+  summary,
+  weakSpotPrompt: `Audit: ${summary}`
+}));
+var HARBOR_TIERS = [
+  ["tidepool", "Tidepool", 0, "base-mooring"],
+  ["cove", "Cove", 150, "dock-lantern"],
+  ["breakwater", "Breakwater", 400, "shield-ring"],
+  ["drydock", "Drydock", 800, "cranes-radar"],
+  ["bastion", "Bastion", 1400, "twin-beacons"],
+  ["citadel", "Citadel of the Tides", 2200, "citadel-fortress"]
+].map(([id, label, minXp, visualUpgrade]) => ({ id, label, minXp, visualUpgrade }));
+var HARBOR_DECK = [
+  ["card-role", "Craft", "Role Charter", 0],
+  ["card-navy", "Craft", "Navy Plate", 3],
+  ["card-csp", "Craft", "CSP", 0],
+  ["card-budget", "Speed", "15KB JS", 1],
+  ["card-cls", "Speed", "CLS 0", 3],
+  ["card-worker", "Edge", "Worker Route", 2],
+  ["card-headers", "Edge", "Edge Cache", 2],
+  ["card-mcp", "MCP", "/mcp", 1],
+  ["card-aeo", "AEO", "llms & LD", 4],
+  ["card-sitemap", "SEO", "Sitemap", 4]
+].map(([id, wing, label, bi]) => ({ id, wing, label, bossId: BOSS_AUDITS[bi].id }));
 var DEFAULT_HARBOR_STATE = Object.freeze({
   schemaVersion: 2,
   siteClass: "startup",
@@ -1048,7 +1090,7 @@ function freezeSiteDefaults(siteDefaults) {
   return Object.freeze(picked);
 }
 function createMcpWorker(harbor, siteDefaults) {
-  const { BOSS_AUDITS: BOSS_AUDITS2, VOYAGE_NODES, evaluateHarbor: evaluateHarbor2, exportHarborSnapshot } = harbor;
+  const { BOSS_AUDITS: BOSS_AUDITS2, VOYAGE_NODES: VOYAGE_NODES2, evaluateHarbor: evaluateHarbor2, exportHarborSnapshot } = harbor;
   const defaults = freezeSiteDefaults(siteDefaults);
   const defaultSiteName = harbor.DEFAULT_HARBOR_STATE.siteName;
   const effectiveSiteName = (raw) => typeof raw === "string" && raw.trim() ? sanitizeSiteSlug(raw, defaultSiteName) : defaultSiteName;
@@ -1206,7 +1248,7 @@ function createMcpWorker(harbor, siteDefaults) {
           verifiedVoyagePct: ev.verifiedVoyagePct,
           verifiedNodes: ev.verifiedNodes,
           claimedNodes: ev.claimedNodes,
-          nodes: VOYAGE_NODES,
+          nodes: VOYAGE_NODES2,
           completedNodes: ev.verifiedNodes,
           expressMode: ev.state.expressMode
         };
@@ -1294,7 +1336,7 @@ function createMcpWorker(harbor, siteDefaults) {
         ok: true,
         character: "Webseidon",
         version: "2.0.0",
-        voyageNodes: VOYAGE_NODES.length,
+        voyageNodes: VOYAGE_NODES2.length,
         adventures: harbor.ADVENTURES.length,
         bossAudits: BOSS_AUDITS2.length,
         clients: harbor.DESKTOP_CLIENTS.length

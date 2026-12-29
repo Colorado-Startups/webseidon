@@ -21,12 +21,12 @@ export interface SiteClassSpec {
   readonly summary: string;
 }
 
-export const SITE_CLASSES: readonly SiteClassSpec[] = [
-  { id: 'portfolio', label: 'Harbor Folio', summary: 'Profile, work, and contact.' },
-  { id: 'startup', label: 'Launch Beacon', summary: 'Product hero, trust, and CTA.' },
-  { id: 'docs', label: 'Atlas Wiki', summary: 'Architecture docs and guides.' },
-  { id: 'waitlist', label: 'Signal Gate', summary: 'Waitlist and release tracker.' },
-];
+export const SITE_CLASSES: readonly SiteClassSpec[] = ([
+  ['portfolio', 'Harbor Folio', 'Profile'],
+  ['startup', 'Launch Beacon', 'Product'],
+  ['docs', 'Atlas Wiki', 'Docs'],
+  ['waitlist', 'Signal Gate', 'Waitlist'],
+] as const).map(([id, label, summary]) => ({ id, label, summary }));
 
 export interface VoyageNode {
   readonly id: string;
@@ -37,13 +37,13 @@ export interface VoyageNode {
 }
 
 /** AI-first 5-Node Setup Voyage: pair AI Desktop first, then GitHub, Cloudflare, Live Upgrade, Adventures. */
-export const VOYAGE_NODES: readonly VoyageNode[] = [
-  { id: 'node-ai', order: 1, requirement: 'A', title: 'Pair AI Desktop', summary: 'Connect 13+ AI clients via /mcp + SKILL.md (scoped MCP evidence).' },
-  { id: 'node-github', order: 2, requirement: 'B-E', title: 'GitHub Forge', summary: 'Connect Personal, Org, or Enterprise account and seed Astro repo.' },
-  { id: 'node-cloudflare', order: 3, requirement: 'C2-E2', title: 'Cloudflare Harbor', summary: 'Connect Personal ($0 Free) or Business account via PKCE.' },
-  { id: 'node-live', order: 4, requirement: 'A+E2', title: 'Harbor Live & Sync', summary: 'Publish on Workers and upgrade client to .workers.dev/mcp.' },
-  { id: 'node-adventures', order: 5, requirement: 'F-K', title: 'Unlock 8 Adventures', summary: 'Structure, Theme, Brand, SEO, AEO, Security, Domain, Launch.' },
-];
+export const VOYAGE_NODES: readonly VoyageNode[] = ([
+  ['node-ai', 'A', 'Pair AI Desktop', 'Scoped /mcp evidence.'],
+  ['node-github', 'B-E', 'GitHub Forge', 'Seed Astro repo.'],
+  ['node-cloudflare', 'C2-E2', 'Cloudflare Harbor', 'PKCE ($0 Free).'],
+  ['node-live', 'A+E2', 'Harbor Live & Sync', 'Publish /mcp.'],
+  ['node-adventures', 'F-K', 'Unlock 8 Adventures', '8 adventures.'],
+] as const).map(([id, requirement, title, summary], i) => ({ id, order: i + 1, requirement, title, summary }));
 
 export interface BossAudit {
   readonly id: string;
@@ -56,13 +56,22 @@ export interface BossAudit {
   readonly weakSpotPrompt: string;
 }
 
-export const BOSS_AUDITS: readonly BossAudit[] = [
-  { id: 'siren-secrets', order: 1, shield: 'Shield 1: Clean Hull', monster: 'Siren of Secrets', xp: 180, hpMax: 100, summary: 'Zero secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, ML-DSA-65 signing.' },
-  { id: 'hydra-bloat', order: 2, shield: 'Shield 2: Lean Rig', monster: 'Hydra of Bloat', xp: 260, hpMax: 100, summary: 'Startup JS <= 15 KB gzip, WebP/AVIF media, and lazy 3D asset loading.' },
-  { id: 'kraken-drift', order: 3, shield: 'Shield 3: Zero-Card Edge', monster: 'Kraken of Drift', xp: 320, hpMax: 100, summary: 'run_worker_first scoped to ["/mcp", "/api/*"] on $0 Free Workers.' },
-  { id: 'leviathan-lag', order: 4, shield: 'Shield 4: Navy Beacon', monster: 'Leviathan of Lag', xp: 560, hpMax: 100, summary: 'CLS <= 0.1, Lighthouse >= 95, #001970 light contrast, and Pause motion.' },
-  { id: 'phantom-fog', order: 5, shield: 'Shield 5: Open Chart', monster: 'Phantom of the Fog', xp: 880, hpMax: 100, summary: '/llms.txt, /mcp + server.json, JSON-LD, sitemap live, zero broken links.' },
-].map((b) => ({ ...b, weakSpotPrompt: `Audit: ${b.summary}` }));
+export const BOSS_AUDITS: readonly BossAudit[] = ([
+  ['siren-secrets', 'Clean Hull', 'Siren of Secrets', 180, 'CSP, HSTS preload, X25519MLKEM768, ML-DSA-65.'],
+  ['hydra-bloat', 'Lean Rig', 'Hydra of Bloat', 260, 'JS<=15KB gzip, WebP/AVIF, lazy 3D.'],
+  ['kraken-drift', 'Zero-Card Edge', 'Kraken of Drift', 320, 'run_worker_first ["/mcp","/api/*"] $0.'],
+  ['leviathan-lag', 'Navy Beacon', 'Leviathan of Lag', 560, 'CLS<=0.1, LH>=95, #001970, Pause motion.'],
+  ['phantom-fog', 'Open Chart', 'Phantom of the Fog', 880, '/llms.txt, /mcp, server.json, JSON-LD, sitemap.'],
+] as const).map(([id, s, monster, xp, summary], i) => ({
+  id,
+  order: i + 1,
+  shield: `Shield ${i + 1}: ${s}`,
+  monster,
+  xp,
+  hpMax: 100,
+  summary,
+  weakSpotPrompt: `Audit: ${summary}`,
+}));
 
 export interface HarborTier {
   readonly id: string;
@@ -71,27 +80,27 @@ export interface HarborTier {
   readonly visualUpgrade: string;
 }
 
-export const HARBOR_TIERS: readonly HarborTier[] = [
-  { id: 'tidepool', label: 'Tidepool', minXp: 0, visualUpgrade: 'base-mooring' },
-  { id: 'cove', label: 'Cove', minXp: 150, visualUpgrade: 'dock-lantern' },
-  { id: 'breakwater', label: 'Breakwater', minXp: 400, visualUpgrade: 'shield-ring' },
-  { id: 'drydock', label: 'Drydock', minXp: 800, visualUpgrade: 'cranes-radar' },
-  { id: 'bastion', label: 'Bastion', minXp: 1400, visualUpgrade: 'twin-beacons' },
-  { id: 'citadel', label: 'Citadel of the Tides', minXp: 2200, visualUpgrade: 'citadel-fortress' },
-];
+export const HARBOR_TIERS: readonly HarborTier[] = ([
+  ['tidepool', 'Tidepool', 0, 'base-mooring'],
+  ['cove', 'Cove', 150, 'dock-lantern'],
+  ['breakwater', 'Breakwater', 400, 'shield-ring'],
+  ['drydock', 'Drydock', 800, 'cranes-radar'],
+  ['bastion', 'Bastion', 1400, 'twin-beacons'],
+  ['citadel', 'Citadel of the Tides', 2200, 'citadel-fortress'],
+] as const).map(([id, label, minXp, visualUpgrade]) => ({ id, label, minXp, visualUpgrade }));
 
-export const HARBOR_DECK = [
-  { id: 'card-role', wing: 'Craft', label: 'Page Role Charter', bossId: 'siren-secrets' },
-  { id: 'card-navy', wing: 'Craft', label: 'Brand Navy Plate', bossId: 'leviathan-lag' },
-  { id: 'card-csp', wing: 'Craft', label: 'Strict CSP Barrier', bossId: 'siren-secrets' },
-  { id: 'card-budget', wing: 'Speed', label: '15 KB JS Budget', bossId: 'hydra-bloat' },
-  { id: 'card-cls', wing: 'Speed', label: 'Zero Layout Shift', bossId: 'leviathan-lag' },
-  { id: 'card-worker', wing: 'Edge', label: 'Scoped Worker Route', bossId: 'kraken-drift' },
-  { id: 'card-headers', wing: 'Edge', label: 'Edge Cache Header', bossId: 'kraken-drift' },
-  { id: 'card-mcp', wing: 'MCP', label: 'Remote /mcp Beacon', bossId: 'hydra-bloat' },
-  { id: 'card-aeo', wing: 'AEO', label: 'llms.txt & JSON-LD Chart', bossId: 'phantom-fog' },
-  { id: 'card-sitemap', wing: 'SEO', label: 'Sitemap and Origin Lock', bossId: 'phantom-fog' },
-] as const;
+export const HARBOR_DECK = ([
+  ['card-role', 'Craft', 'Role Charter', 0],
+  ['card-navy', 'Craft', 'Navy Plate', 3],
+  ['card-csp', 'Craft', 'CSP', 0],
+  ['card-budget', 'Speed', '15KB JS', 1],
+  ['card-cls', 'Speed', 'CLS 0', 3],
+  ['card-worker', 'Edge', 'Worker Route', 2],
+  ['card-headers', 'Edge', 'Edge Cache', 2],
+  ['card-mcp', 'MCP', '/mcp', 1],
+  ['card-aeo', 'AEO', 'llms & LD', 4],
+  ['card-sitemap', 'SEO', 'Sitemap', 4],
+] as const).map(([id, wing, label, bi]) => ({ id, wing, label, bossId: BOSS_AUDITS[bi].id }));
 
 export interface TelemetryReport {
   readonly lighthouseScore?: number;
@@ -187,27 +196,34 @@ export const DEFAULT_HARBOR_STATE: NormalizedHarborState = Object.freeze({
   lastShippedIso: null,
 });
 
-const VOYAGE_SOURCE_NODE: Record<VoyageEvidenceSource, VoyageNodeId> = {
-  'mcp-handshake': 'node-ai',
-  'github-oauth': 'node-github',
-  'cloudflare-oauth': 'node-cloudflare',
-  'live-publish': 'node-live',
-  'adventures-verified': 'node-adventures',
-};
+const VOYAGE_SOURCES: readonly VoyageEvidenceSource[] = [
+  'mcp-handshake',
+  'github-oauth',
+  'cloudflare-oauth',
+  'live-publish',
+  'adventures-verified',
+];
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const idSet = (xs: readonly { readonly id: string }[]) => new Set(xs.map((x) => x.id));
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$/;
 
 function sanitizeNodeEvidence(raw: unknown): Partial<Record<VoyageNodeId, VoyageNodeEvidence>> {
   const out: Partial<Record<VoyageNodeId, VoyageNodeEvidence>> = {};
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  if (!isObj(raw)) return out;
   for (const [key, val] of Object.entries(raw)) {
-    const e = val as Record<string, unknown> | null;
-    if (!e || typeof e !== 'object') continue;
-    const { source: src, verifiedAtIso: iso, target } = e;
-    if (typeof src !== 'string' || !Object.hasOwn(VOYAGE_SOURCE_NODE, src) || key !== VOYAGE_SOURCE_NODE[src as VoyageEvidenceSource]) continue;
-    if (typeof iso !== 'string' || !ISO_DATE_RE.test(iso)) continue;
+    if (!isObj(val)) continue;
+    const { source: src, verifiedAtIso: iso, target } = val;
+    const idx = typeof src === 'string' ? VOYAGE_SOURCES.indexOf(src as VoyageEvidenceSource) : -1;
+    if (idx < 0 || key !== VOYAGE_NODES[idx].id || typeof iso !== 'string') continue;
+    const m = ISO_DATE_RE.exec(iso);
+    if (!m) continue;
+    const z = m[1] === 'Z';
+    const hh = z ? 0 : Number(m[3]);
+    const mm = z ? 0 : Number(m[4]);
+    if (hh > 23 || mm > 59) continue;
     const ms = Date.parse(iso);
-    if (!Number.isFinite(ms) || (iso.endsWith('Z') && new Date(ms).toISOString().slice(0, 19) !== iso.slice(0, 19))) continue;
+    if (!Number.isFinite(ms) || new Date(ms + (z ? 0 : (m[2] === '-' ? -1 : 1) * (hh * 60 + mm) * 60_000)).toISOString().slice(0, 19) !== iso.slice(0, 19)) continue;
     out[key as VoyageNodeId] = {
       verifiedAtIso: iso,
       source: src as VoyageEvidenceSource,
@@ -236,33 +252,30 @@ function uniqueValid(list: unknown, validSet: Set<string>, legacyMap?: Record<st
   return [...seen];
 }
 
+const numRules = [['lighthouseScore', 100], ['cls', 10], ['initialJsGzipBytes', 5e6], ['pageViewsMonthly', 1e8]] as const;
+
 function clampTelemetry(raw: unknown): TelemetryReport {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const s = raw as Record<string, unknown>;
+  if (!isObj(raw)) return {};
   const out: Record<string, unknown> = {};
-  const setN = (k: string, max: number) => {
-    const v = s[k];
-    if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return;
+  for (const [k, max] of numRules) {
+    const v = raw[k];
+    if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) continue;
     const n = Number(v);
     if (Number.isFinite(n) && n >= 0 && n <= max) out[k] = n;
-  };
-  setN('lighthouseScore', 100);
-  setN('cls', 10);
-  setN('initialJsGzipBytes', 5_000_000);
-  setN('pageViewsMonthly', 100_000_000);
-  for (const k of ['hasLlmsTxt', 'hasServerJson', 'hasCspHeaders', 'scopedWorker']) {
-    if (typeof s[k] === 'boolean') out[k] = s[k];
   }
-  if (typeof s.measuredAtIso === 'string' && s.measuredAtIso) out.measuredAtIso = s.measuredAtIso.slice(0, 64);
+  for (const k of ['hasLlmsTxt', 'hasServerJson', 'hasCspHeaders', 'scopedWorker']) {
+    if (typeof raw[k] === 'boolean') out[k] = raw[k];
+  }
+  if (typeof raw.measuredAtIso === 'string' && raw.measuredAtIso) out.measuredAtIso = raw.measuredAtIso.slice(0, 64);
   return out;
 }
 
 export function normalizeState(raw: unknown = {}): NormalizedHarborState {
-  const src = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as HarborStateInput;
+  const src = (isObj(raw) ? raw : {}) as HarborStateInput;
   const siteClass = SITE_CLASSES.some((c) => c.id === src.siteClass) ? (src.siteClass as string) : DEFAULT_HARBOR_STATE.siteClass;
   const client = resolveClientId(src.client);
-  const nodeIds = new Set(VOYAGE_NODES.map((n) => n.id));
-  const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
+  const nodeIds = idSet(VOYAGE_NODES);
+  const bossIds = idSet(BOSS_AUDITS);
   const advStepIds = validAdventureStepIds();
 
   const nodes = uniqueValid(src.completedNodes, nodeIds, V1_NODE_MAP);
@@ -309,11 +322,11 @@ function toggleId(items: readonly string[], id: string, valid: Set<string>, map?
 }
 
 export function toggleVoyageNode(completedNodes: readonly string[], nodeId: string): string[] {
-  return toggleId(completedNodes, nodeId, new Set(VOYAGE_NODES.map((n) => n.id)), V1_NODE_MAP);
+  return toggleId(completedNodes, nodeId, idSet(VOYAGE_NODES), V1_NODE_MAP);
 }
 
 export function toggleBossAudit(clearedBosses: readonly string[], bossId: string): string[] {
-  return toggleId(clearedBosses, bossId, new Set(BOSS_AUDITS.map((b) => b.id)));
+  return toggleId(clearedBosses, bossId, idSet(BOSS_AUDITS));
 }
 
 export function toggleAdventureStep(completedSteps: readonly string[], stepId: string): string[] {
@@ -334,28 +347,28 @@ export function computeTier(xp: number): {
   return { current, nextTier, xpToNext: nextTier ? Math.max(0, nextTier.minXp - xp) : 0 };
 }
 
+const bossId = (i: number) => BOSS_AUDITS[i].id;
+
 function advisoryFromTelemetry(t: TelemetryReport): Set<string> {
   const out = new Set<string>();
-  if (t.hasCspHeaders) out.add('siren-secrets');
-  if (t.initialJsGzipBytes !== undefined && t.initialJsGzipBytes <= 15_360) out.add('hydra-bloat');
-  if (t.scopedWorker) out.add('kraken-drift');
-  if (t.lighthouseScore !== undefined && t.lighthouseScore >= 95 && (t.cls === undefined || t.cls <= 0.1)) {
-    out.add('leviathan-lag');
-  }
-  if (t.hasLlmsTxt && t.hasServerJson) out.add('phantom-fog');
+  if (t.hasCspHeaders) out.add(bossId(0));
+  if (t.initialJsGzipBytes !== undefined && t.initialJsGzipBytes <= 15_360) out.add(bossId(1));
+  if (t.scopedWorker) out.add(bossId(2));
+  if (t.lighthouseScore !== undefined && t.lighthouseScore >= 95 && (t.cls === undefined || t.cls <= 0.1)) out.add(bossId(3));
+  if (t.hasLlmsTxt && t.hasServerJson) out.add(bossId(4));
   return out;
 }
 
 export function evaluateHarbor(raw: unknown = {}, verified?: VerifiedHarborInput) {
   const state = normalizeState(raw);
-  const nodeIds = new Set(VOYAGE_NODES.map((n) => n.id));
+  const nodeIds = idSet(VOYAGE_NODES);
   const verifiedNodeSet = new Set<string>([
     ...Object.keys(state.nodeEvidence),
     ...uniqueValid(verified?.verifiedNodeIds, nodeIds, V1_NODE_MAP),
   ]);
   const verifiedNodes = VOYAGE_NODES.map((n) => n.id).filter((id) => verifiedNodeSet.has(id));
   const claimedNodes = state.completedNodes.filter((id) => !verifiedNodeSet.has(id));
-  const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
+  const bossIds = idSet(BOSS_AUDITS);
   const manualSet = new Set(state.clearedBosses);
   const advisorySet = advisoryFromTelemetry(state.telemetry);
   const verifiedSet = new Set(uniqueValid(verified?.verifiedBossIds, bossIds));
@@ -391,19 +404,19 @@ export function evaluateHarbor(raw: unknown = {}, verified?: VerifiedHarborInput
     };
   });
 
-  const deck = HARBOR_DECK.map((card) => ({
-    ...card,
-    unlocked: verifiedSet.has(card.bossId),
-    rank: verifiedSet.has(card.bossId) ? (xp >= 1400 ? 3 : xp >= 800 ? 2 : 1) : 0,
-  }));
+  const deck = HARBOR_DECK.map((c) => {
+    const unlocked = verifiedSet.has(c.bossId);
+    return { ...c, unlocked, rank: unlocked ? (xp >= 1400 ? 3 : xp >= 800 ? 2 : 1) : 0 };
+  });
 
   const clk = (id: string, label: string, filled: number) => ({ id, label, filled, segments: 4 });
+  const hasB = (i: number) => verifiedSet.has(bossId(i));
   const clocks = [
-    clk('clock-cadence', 'Shipping Cadence', Math.min(4, state.weeklyStreak)),
-    clk('clock-js', 'JS Budget <= 15 KB', verifiedSet.has('hydra-bloat') ? 4 : 1),
-    clk('clock-secrets', 'Clean Secrets & PQ Edge', verifiedSet.has('siren-secrets') ? 4 : 1),
-    clk('clock-edge', '$0 Edge Route Lock', verifiedSet.has('kraken-drift') ? 4 : 1),
-    clk('clock-aeo', 'AEO & Lighthouse 95+', verifiedSet.has('leviathan-lag') && verifiedSet.has('phantom-fog') ? 4 : verifiedSet.has('leviathan-lag') || verifiedSet.has('phantom-fog') ? 2 : 1),
+    clk('clock-cadence', 'Cadence', Math.min(4, state.weeklyStreak)),
+    clk('clock-js', 'JS<=15KB', hasB(1) ? 4 : 1),
+    clk('clock-secrets', 'Secrets/PQ', hasB(0) ? 4 : 1),
+    clk('clock-edge', '$0 Edge', hasB(2) ? 4 : 1),
+    clk('clock-aeo', 'AEO/LH95+', hasB(3) && hasB(4) ? 4 : hasB(3) || hasB(4) ? 2 : 1),
   ];
 
   return {
@@ -478,12 +491,7 @@ export function exportHarborSnapshot(raw: unknown = {}) {
 
 export function parseHarborSnapshot(jsonText: string) {
   const parsed = JSON.parse(String(jsonText));
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    Array.isArray(parsed) ||
-    (Number(parsed.schemaVersion) !== 1 && Number(parsed.schemaVersion) !== 2)
-  ) {
+  if (!isObj(parsed) || (Number(parsed.schemaVersion) !== 1 && Number(parsed.schemaVersion) !== 2)) {
     throw new Error('Invalid .webseidon/harbor.json snapshot schemaVersion');
   }
   return evaluateHarbor(parsed);

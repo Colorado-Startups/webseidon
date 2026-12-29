@@ -108,6 +108,22 @@ test('AI-first 5-Node Voyage starts at 0%, unlocks toggles cleanly, and verifies
   assert.deepEqual(mismatched.verifiedNodes, []);
   assert.equal(mismatched.voyagePct, 0);
 
+  // Offset rollover and out-of-range offsets must be rejected while valid offsets pass.
+  for (const badOffset of [
+    '2026-02-30T00:00:00+00:00',
+    '2026-02-30T12:00:00-07:00',
+    '2026-01-15T12:00:00+25:00',
+  ]) {
+    const res = evaluateHarbor({
+      nodeEvidence: { 'node-live': { source: 'live-publish', verifiedAtIso: badOffset } },
+    });
+    assert.deepEqual(res.verifiedNodes, [], `expected rejection for ${badOffset}`);
+  }
+  const validOffset = evaluateHarbor({
+    nodeEvidence: { 'node-live': { source: 'live-publish', verifiedAtIso: '2026-12-28T12:00:00-07:00' } },
+  });
+  assert.deepEqual(validOffset.verifiedNodes, ['node-live']);
+
   // Public export omits private nodeEvidence and only publishes verified nodes.
   const liveExport = exportHarborSnapshot({
     nodeEvidence: {

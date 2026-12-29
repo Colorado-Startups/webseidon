@@ -297,6 +297,16 @@ test('desktop bridge handlers never fabricate node-ai or unrelated Voyage nodes 
     assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-live', 'node-github']);
     assert.equal(state.nodeEvidence['node-ai'], undefined);
     assert.equal(state.nodeEvidence['node-adventures'], undefined);
+
+    // 7. Re-attaching a different Worker URL clears stale node-live evidence and claim.
+    attachIn.value = 'https://other-unverified.workers.dev/';
+    await fakeDoc.getElementById('attachUrlBtn')!.onclick!();
+    assert.equal(state.workersUrl, 'https://other-unverified.workers.dev');
+    assert.equal(state.nodeEvidence['node-live'], undefined);
+    assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-github']);
+    assert.deepEqual(savedPayloads.at(-1)?.completedNodes, ['node-github', 'node-cloudflare']);
+    assert.equal(savedPayloads.at(-1)?.voyagePct, 40);
+    assert.equal((savedPayloads.at(-1)?.nodeEvidence as Record<string, unknown> | undefined)?.['node-live'], undefined);
   } finally {
     (globalThis as Record<string, unknown>).document = origDoc;
     (globalThis as Record<string, unknown>).Option = origOpt;

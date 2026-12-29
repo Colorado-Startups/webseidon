@@ -288,7 +288,9 @@ export function mountOnboardingUi(opts: { initialClient?: string } = {}): Onboar
         renderPairing();
         return;
       }
-      const result = await verifyPairingHandshakeReceipt(pairingSession, parsed);
+      const sessionAtStart = pairingSession;
+      const result = await verifyPairingHandshakeReceipt(sessionAtStart, parsed);
+      if (pairingSession !== sessionAtStart) return;
       pairingSession = result.session;
       if (result.accepted) {
         pairingRejected = false;

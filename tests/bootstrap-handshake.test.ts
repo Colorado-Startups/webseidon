@@ -290,6 +290,59 @@ test('cancellation, expiry, wrong-session, site-bound, forged identity, and tamp
   assert.equal(forgedRes.accepted, false);
   assert.equal(forgedRes.reason, 'invalid_identity_claim');
 
+  // Forged caveat text even with recomputed SHA-256 must be rejected
+  const forgedCaveatBase: Omit<BootstrapHandshakeReceipt, 'receiptDigest'> = {
+    schemaVersion: 1,
+    kind: 'bootstrap-handshake-receipt',
+    bootstrapMode: receipt.bootstrapMode,
+    transportSecurity: receipt.transportSecurity,
+    sessionId: receipt.sessionId,
+    nonce: receipt.nonce,
+    endpoint: receipt.endpoint,
+    toolName: receipt.toolName,
+    mcpProtocolVersion: receipt.mcpProtocolVersion,
+    mcpSessionId: receipt.mcpSessionId,
+    initializeObserved: receipt.initializeObserved,
+    receivedAtIso: receipt.receivedAtIso,
+    client: receipt.client,
+    identityAssurance: receipt.identityAssurance,
+    cryptographicClientIdentity: receipt.cryptographicClientIdentity,
+    caveat: 'Cryptographically verified client identity.',
+    nonProofReminders: receipt.nonProofReminders,
+  };
+  const forgedCaveat: BootstrapHandshakeReceipt = {
+    ...forgedCaveatBase,
+    receiptDigest: await computeHandshakeReceiptDigest(forgedCaveatBase),
+  };
+  const forgedCaveatRes = await verifyPairingHandshakeReceipt(session, forgedCaveat);
+  assert.equal(forgedCaveatRes.accepted, false);
+  assert.equal(forgedCaveatRes.reason, 'invalid_identity_claim');
+
+  // Unsupported or mismatched mcpProtocolVersion even with recomputed digest must be rejected
+  const badProtoBase: Omit<BootstrapHandshakeReceipt, 'receiptDigest'> = {
+    ...forgedCaveatBase,
+    caveat: receipt.caveat,
+    mcpProtocolVersion: '1999-01-01',
+  };
+  const badProtoRes = await verifyPairingHandshakeReceipt(session, {
+    ...badProtoBase,
+    receiptDigest: await computeHandshakeReceiptDigest(badProtoBase),
+  });
+  assert.equal(badProtoRes.accepted, false);
+  assert.equal(badProtoRes.reason, 'invalid_receipt');
+
+  const mismatchProtoBase: Omit<BootstrapHandshakeReceipt, 'receiptDigest'> = {
+    ...forgedCaveatBase,
+    caveat: receipt.caveat,
+    mcpProtocolVersion: '2025-03-26',
+  };
+  const mismatchProtoRes = await verifyPairingHandshakeReceipt(session, {
+    ...mismatchProtoBase,
+    receiptDigest: await computeHandshakeReceiptDigest(mismatchProtoBase),
+  });
+  assert.equal(mismatchProtoRes.accepted, false);
+  assert.equal(mismatchProtoRes.reason, 'invalid_receipt');
+
   // Tampered receipt body fails digest verification
   const tampered = { ...receipt, client: { ...receipt.client, reportedVersion: '9.9.9' } };
   const tamperedRes = await verifyPairingHandshakeReceipt(session, tampered);

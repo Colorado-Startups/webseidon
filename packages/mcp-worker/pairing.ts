@@ -531,11 +531,15 @@ function parseReceiptShape(raw: unknown):
   if (raw.schemaVersion !== 1 || raw.kind !== 'bootstrap-handshake-receipt' || raw.toolName !== PAIRING_TOOL_NAME) {
     return { ok: false, reason: 'invalid_receipt', detail: 'Receipt schemaVersion, kind, or toolName is invalid.' };
   }
-  if (raw.identityAssurance !== IDENTITY_ASSURANCE_SELF_REPORTED || raw.cryptographicClientIdentity !== false) {
+  if (
+    raw.identityAssurance !== IDENTITY_ASSURANCE_SELF_REPORTED ||
+    raw.cryptographicClientIdentity !== false ||
+    raw.caveat !== IDENTITY_CAVEAT
+  ) {
     return {
       ok: false,
       reason: 'invalid_identity_claim',
-      detail: 'Self-reported handshake receipts must declare identityAssurance="self-reported-unattested" and cryptographicClientIdentity=false.',
+      detail: 'Self-reported handshake receipts must declare identityAssurance="self-reported-unattested", cryptographicClientIdentity=false, and the canonical caveat.',
     };
   }
   if (
@@ -545,10 +549,10 @@ function parseReceiptShape(raw: unknown):
     typeof raw.nonce !== 'string' ||
     typeof raw.endpoint !== 'string' ||
     typeof raw.mcpProtocolVersion !== 'string' ||
+    !SUPPORTED_VERSION_SET.has(raw.mcpProtocolVersion) ||
     (raw.mcpSessionId !== null && typeof raw.mcpSessionId !== 'string') ||
     typeof raw.initializeObserved !== 'boolean' ||
     typeof raw.receivedAtIso !== 'string' ||
-    typeof raw.caveat !== 'string' ||
     typeof raw.receiptDigest !== 'string' ||
     !SHA256_HEX_RE.test(raw.receiptDigest) ||
     !Array.isArray(raw.nonProofReminders) ||
@@ -688,6 +692,13 @@ export async function verifyPairingHandshakeReceipt(
     }
     if (isDisallowedProbeClientName(decodedSession.clientName)) {
       return reject(session, 'probe_client_rejected', 'MCP initialize clientInfo identified a disallowed probe client.');
+    }
+    if (receipt.mcpProtocolVersion !== decodedSession.protocolVersion) {
+      return reject(
+        session,
+        'invalid_receipt',
+        'Receipt mcpProtocolVersion does not match the observed MCP initialize session protocol version.',
+      );
     }
   }
 

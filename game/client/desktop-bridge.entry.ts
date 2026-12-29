@@ -30,6 +30,7 @@ export interface DesktopState {
   client: string;
   expressMode: boolean;
   completedNodes: string[];
+  legacyClaimedNodes?: string[];
   nodeEvidence?: Record<string, { verifiedAtIso: string; source: string; target?: string }>;
   clearedBosses: string[];
   completedAdventureSteps: string[];
@@ -218,10 +219,23 @@ export async function initDesktopBridge(opts: {
     const orgSel = doc.getElementById('orgSelect') as HTMLSelectElement | null;
     if (orgSel) {
       const owner = state.githubOwner || '';
-      const hasOption = [...(orgSel.children ?? [])].some(
+      const children = [...(orgSel.children ?? [])];
+      const existingReal = children.filter(
+        (child) => (child as unknown as { value?: string }).value !== '__unavailable__',
+      );
+      const hasOption = existingReal.some(
         (child) => (child as unknown as { value?: string }).value === owner,
       );
-      if (hasOption || !owner) orgSel.value = owner;
+      if (owner && !hasOption) {
+        const unavail = new Option(`Unavailable saved org: ${owner} (choose owner)`, '__unavailable__');
+        orgSel.replaceChildren(unavail, ...(existingReal as unknown as HTMLOptionElement[]));
+        orgSel.value = '__unavailable__';
+      } else {
+        if (existingReal.length !== children.length) {
+          orgSel.replaceChildren(...(existingReal as unknown as HTMLOptionElement[]));
+        }
+        orgSel.value = owner;
+      }
     }
   };
 
@@ -231,6 +245,10 @@ export async function initDesktopBridge(opts: {
     if (typeof saved.client === 'string' && saved.client) state.client = saved.client;
     state.expressMode = typeof saved.expressMode === 'boolean' ? saved.expressMode : false;
     state.completedNodes = Array.isArray(saved.completedNodes) ? saved.completedNodes.map(String) : [];
+    const legacyClaimed = Array.isArray(saved.legacyClaimedNodes)
+      ? saved.legacyClaimedNodes.filter((v): v is string => typeof v === 'string' && v.length > 0)
+      : [];
+    state.legacyClaimedNodes = legacyClaimed;
     state.nodeEvidence =
       saved.nodeEvidence && typeof saved.nodeEvidence === 'object' && !Array.isArray(saved.nodeEvidence)
         ? { ...(saved.nodeEvidence as NonNullable<DesktopState['nodeEvidence']>) }
@@ -257,7 +275,7 @@ export async function initDesktopBridge(opts: {
       attachedOrLiveUrl = null;
     }
     syncDomFromState();
-    return Array.isArray(saved.legacyClaimedNodes) ? saved.legacyClaimedNodes.length : 0;
+    return legacyClaimed.length;
   };
 
   const resetToFreshProfile = (siteId: string): void => {
@@ -266,6 +284,7 @@ export async function initDesktopBridge(opts: {
     attachedOrLiveUrl = null;
     state.expressMode = false;
     state.completedNodes = [];
+    state.legacyClaimedNodes = [];
     state.nodeEvidence = {};
     state.clearedBosses = [];
     state.completedAdventureSteps = [];
@@ -284,12 +303,16 @@ export async function initDesktopBridge(opts: {
     const cleanEvidence = (ev.state.nodeEvidence && typeof ev.state.nodeEvidence === 'object'
       ? ev.state.nodeEvidence
       : {}) as Record<string, unknown>;
+    const legacyClaimed = Array.isArray(state.legacyClaimedNodes)
+      ? state.legacyClaimedNodes.filter((v): v is string => typeof v === 'string' && v.length > 0)
+      : [];
     const stateJson = JSON.stringify(
       {
         ...snap,
         siteName: siteId,
         client: state.client,
         ...(Object.keys(cleanEvidence).length > 0 ? { nodeEvidence: cleanEvidence } : {}),
+        ...(legacyClaimed.length > 0 ? { legacyClaimedNodes: legacyClaimed } : {}),
       },
       null,
       2,
@@ -321,6 +344,7 @@ export async function initDesktopBridge(opts: {
       return false;
     }
     if (nextSite === activeSiteId) {
+      switchGen += 1;
       state.siteName = activeSiteId;
       if (nameEl) nameEl.value = activeSiteId;
       return true;
@@ -348,7 +372,7 @@ export async function initDesktopBridge(opts: {
         const saved = parsed as Record<string, unknown>;
         if (typeof saved.siteName === 'string') {
           const savedSlug = normalizeProfileSlug(saved.siteName);
-          if (savedSlug && savedSlug !== nextSite) {
+          if (savedSlug !== nextSite) {
             throw new Error(`Profile siteName "${saved.siteName}" does not match "${nextSite}"`);
           }
         }
@@ -403,6 +427,7 @@ export async function initDesktopBridge(opts: {
     attachBtn.onclick = async () => {
       const input = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
       if (!input) return;
+      const reqSwitchGen = switchGen;
       try {
         const cleanUrl = normalizeAttachUrl(input.value);
         if (attachedOrLiveUrl !== cleanUrl) state.telemetry = {};
@@ -413,7 +438,9 @@ export async function initDesktopBridge(opts: {
         attachedOrLiveUrl = cleanUrl;
         state.workersUrl = cleanUrl;
         refresh();
-        if (await persistSnapshot()) {
+        const saved = await persistSnapshot();
+        if (reqSwitchGen !== switchGen) return;
+        if (saved) {
           setStatus(`Attached Worker ${cleanUrl} and upgraded /mcp snippets.`);
         }
       } catch (e) {
@@ -450,7 +477,7 @@ export async function initDesktopBridge(opts: {
       state.completedNodes = [...new Set([...state.completedNodes, 'node-cloudflare'])];
       refresh();
       const saved = await persistSnapshot();
-      if (runGen !== cfRunGen) return;
+      if (runGen !== cfRunGen || reqSwitchGen !== switchGen) return;
       if (saved) setStatus(`Cloudflare PKCE connected (${accts.length} account(s)).`);
     } catch (e) {
       if (runGen !== cfRunGen) return;
@@ -507,7 +534,9 @@ export async function initDesktopBridge(opts: {
         const attachIn = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
         if (attachIn) attachIn.value = url;
         refresh();
-        if (await persistSnapshot()) {
+        const saved = await persistSnapshot();
+        if (reqSwitchGen !== switchGen) return;
+        if (saved) {
           setStatus(`Live at ${url}. /mcp snippets updated and saved.`);
         }
       } catch (e) {
@@ -584,7 +613,9 @@ export async function initDesktopBridge(opts: {
           };
           state.completedNodes = [...new Set([...state.completedNodes, 'node-github'])];
           refresh();
-          if (await persistSnapshot()) {
+          const saved = await persistSnapshot();
+          if (runGen !== ghPollGen || reqSwitchGen !== switchGen) return;
+          if (saved) {
             setStatus(orgErr ? `GitHub connected, org lookup failed (${orgErr}).` : `GitHub connected (${orgs.length} orgs).`);
           }
           return;
@@ -644,7 +675,9 @@ export async function initDesktopBridge(opts: {
           setStatus(`Seeded repo for "${targetSiteId}" at ${repoUrl}, but active profile changed.`);
           return;
         }
-        if (await persistSnapshot()) {
+        const saved = await persistSnapshot();
+        if (reqSwitchGen !== switchGen) return;
+        if (saved) {
           setStatus(`Seeded repo (${attachedOrLiveUrl ? 'live Worker' : 'Studio URL'}) at ${repoUrl}`);
         }
       } catch (e) {
@@ -689,7 +722,9 @@ export async function initDesktopBridge(opts: {
           measuredAtIso: new Date().toISOString(),
         };
         refresh();
-        if (await persistSnapshot()) {
+        const saved = await persistSnapshot();
+        if (reqSwitchGen !== switchGen) return;
+        if (saved) {
           setStatus(`Audit HTTP ${res.status} (CSP=${res.hasCspHeaders ? 'present' : 'missing'}, llms.txt=${hasLlmsTxt ? 'live' : 'missing'})`);
         }
       } catch (e) {

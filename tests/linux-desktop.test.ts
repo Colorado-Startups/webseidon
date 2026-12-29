@@ -427,6 +427,8 @@ test('desktop bridge isolates multi-site profiles, serializes saves, and surface
   const saveOrder: string[] = [];
   let releaseFirstSave: (() => void) | null = null;
   let holdFirstSave = false;
+  let holdLoadSite: string | null = null;
+  let releaseHeldLoad: (() => void) | null = null;
 
   const tauri = {
     async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -435,6 +437,12 @@ test('desktop bridge isolates multi-site profiles, serializes saves, and surface
       }
       if (cmd === 'harbor_profile_load') {
         const siteId = String(args?.siteId ?? '');
+        if (holdLoadSite === siteId) {
+          holdLoadSite = null;
+          await new Promise<void>((resolve) => {
+            releaseHeldLoad = resolve;
+          });
+        }
         return (store.get(siteId) ?? null) as T;
       }
       if (cmd === 'harbor_profile_save') {
@@ -617,6 +625,55 @@ test('desktop bridge isolates multi-site profiles, serializes saves, and surface
     assert.deepEqual(restartedState.completedNodes, []);
     assert.deepEqual(restartedState.nodeEvidence, {});
     assert.match(fakeDoc2.getElementById('desktopStatus')!.textContent ?? '', /quarantined/);
+
+    // Bug #4 regression: legacyClaimedNodes survives persist + switch away + switch back
+    await bridge2.persist();
+    assert.deepEqual(JSON.parse(store.get('legacy-demo')!).legacyClaimedNodes, ['node-ai', 'node-github']);
+    assert.deepEqual(JSON.parse(store.get('legacy-demo')!).completedNodes, []);
+    assert.equal(await bridge2.switchProfile('site-a'), true);
+    assert.equal(await bridge2.switchProfile('legacy-demo'), true);
+    assert.match(fakeDoc2.getElementById('desktopStatus')!.textContent ?? '', /2 unverified legacy claim\(s\) quarantined/);
+
+    // Bug #3 regression: invalid siteName in stored JSON ("../evil" or "   ") is rejected cleanly
+    store.set('site-bad-meta', JSON.stringify({ siteName: '../evil', workersUrl: 'https://evil.workers.dev' }));
+    assert.equal(await bridge2.switchProfile('site-bad-meta'), false);
+    assert.equal(restartedState.siteName, 'legacy-demo');
+    assert.match(fakeDoc2.getElementById('desktopStatus')!.textContent ?? '', /does not match/);
+
+    store.set('site-blank-meta', JSON.stringify({ siteName: '   ', workersUrl: 'https://blank.workers.dev' }));
+    assert.equal(await bridge2.switchProfile('site-blank-meta'), false);
+    assert.equal(restartedState.siteName, 'legacy-demo');
+
+    // Bug #2 regression: switching to a profile with an unavailable githubOwner marks orgSelect __unavailable__
+    assert.equal(await bridge2.switchProfile('site-a'), true);
+    const orgSel = fakeDoc2.getElementById('orgSelect')!;
+    orgSel.replaceChildren(
+      new FakeOption('Personal Account', '') as unknown as InstanceType<typeof Object> as never,
+      new FakeOption('Org / Enterprise: alpha-org', 'alpha-org') as unknown as InstanceType<typeof Object> as never,
+    );
+    store.set(
+      'site-missing-org',
+      JSON.stringify({
+        siteName: 'site-missing-org',
+        githubOwner: 'missing-org',
+        githubMode: 'organization',
+        workersUrl: 'https://missing.workers.dev',
+      }),
+    );
+    assert.equal(await bridge2.switchProfile('site-missing-org'), true);
+    assert.equal(orgSel.value, '__unavailable__');
+    assert.equal(await bridge2.switchProfile('site-a'), true);
+    assert.equal(orgSel.value, 'alpha-org');
+
+    // Bug #1 regression: switching back to active site invalidates an in-flight load of another site
+    holdLoadSite = 'site-b';
+    const staleSwitch = bridge2.switchProfile('site-b');
+    await new Promise((r) => origSetTimeout(r, 0));
+    assert.equal(await bridge2.switchProfile('site-a'), true);
+    releaseHeldLoad!();
+    assert.equal(await staleSwitch, false);
+    assert.equal(restartedState.siteName, 'site-a');
+    assert.equal(restartedState.workersUrl, 'https://alpha.workers.dev');
   } finally {
     (globalThis as Record<string, unknown>).document = origDoc;
     (globalThis as Record<string, unknown>).Option = origOpt;

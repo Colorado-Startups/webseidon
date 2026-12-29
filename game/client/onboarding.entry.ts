@@ -114,7 +114,13 @@ function renderClientDisclosure(clientId: string): void {
   box.replaceChildren(...nodes);
 }
 
+let activeController: OnboardingUiController | null = null;
+
 export function mountOnboardingUi(opts: { initialClient?: string } = {}): OnboardingUiController {
+  if (activeController) {
+    if (opts.initialClient) activeController.updateClient(opts.initialClient);
+    return activeController;
+  }
   let state = createOnboardingState();
   let desktopHandlers: OnboardingDesktopHandlers | null = null;
   let clientId = opts.initialClient ?? 'claude';
@@ -195,10 +201,15 @@ export function mountOnboardingUi(opts: { initialClient?: string } = {}): Onboar
       link.className = 'provider-link';
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.href = entry.accountPath === 'new' ? guide.signupUrl : (entry.verificationUri ?? guide.authorizeUrl);
-      link.textContent = entry.accountPath === 'new'
-        ? `Open ${guide.label} signup (${guide.allowedHosts[0]})`
-        : `Open ${guide.label} authorization (${guide.allowedHosts[0]})`;
+      const isPending = entry.status === 'pending';
+      link.href = isPending
+        ? (entry.verificationUri ?? guide.authorizeUrl)
+        : entry.accountPath === 'new'
+          ? guide.signupUrl
+          : (entry.verificationUri ?? guide.authorizeUrl);
+      link.textContent = isPending || entry.accountPath !== 'new'
+        ? `Open ${guide.label} authorization (${guide.allowedHosts[0]})`
+        : `Open ${guide.label} signup (${guide.allowedHosts[0]})`;
       linkRow.appendChild(link);
 
       const billing = document.createElement('p');
@@ -278,7 +289,13 @@ export function mountOnboardingUi(opts: { initialClient?: string } = {}): Onboar
   renderClientDisclosure(clientId);
   renderProviders();
 
-  return {
+  const clientSelect = el<HTMLSelectElement>('clientSelect');
+  clientSelect?.addEventListener('change', () => {
+    clientId = clientSelect.value;
+    renderClientDisclosure(clientId);
+  });
+
+  activeController = {
     updateClient(nextClientId: string) {
       clientId = nextClientId;
       renderClientDisclosure(clientId);
@@ -300,4 +317,5 @@ export function mountOnboardingUi(opts: { initialClient?: string } = {}): Onboar
       renderProviders();
     },
   };
+  return activeController;
 }

@@ -10,6 +10,7 @@ import {
   denyProviderAuth,
   expireProviderAuth,
   failProviderAuth,
+  mountOnboardingUi,
   type OnboardingUiController,
   type ProviderId,
 } from '../public/onboarding.js';
@@ -70,12 +71,14 @@ export async function initDesktopBridge(opts: {
   refresh: () => void;
   onboarding?: OnboardingUiController | null;
 }): Promise<DesktopBridgeHandle> {
-  const { tauri, state, refresh, onboarding = null } = opts;
+  const { tauri, state, refresh } = opts;
+  const onboarding = opts.onboarding ?? mountOnboardingUi({ initialClient: state.client });
   const kitIpc = createProviderOnboardingIpc({
     invoke: (cmd, args) => tauri.invoke(cmd, args),
     prefix: '',
   });
   let cfConnected = false;
+  let cfRunGen = 0;
   let ghConnected = false;
   let ghPollGen = 0;
   let attachedOrLiveUrl: string | null = null;
@@ -256,12 +259,15 @@ export async function initDesktopBridge(opts: {
   }
 
   const connectCloudflare = async (): Promise<void> => {
+    const runGen = ++cfRunGen;
     onboarding?.applyTransition((cur) => beginProviderAuth(cur, 'cloudflare'));
     try {
       await kitIpc.cfConnect();
+      if (runGen !== cfRunGen) return;
+      const accts = await kitIpc.cfAccounts() as unknown as CfAccount[];
+      if (runGen !== cfRunGen) return;
       cfConnected = true;
       state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-cloudflare'])];
-      const accts = await kitIpc.cfAccounts() as unknown as CfAccount[];
       const sel = doc.getElementById('accountSelect') as HTMLSelectElement | null;
       const lbl = doc.getElementById('accountLabel');
       if (sel && lbl && accts.length) {
@@ -271,13 +277,16 @@ export async function initDesktopBridge(opts: {
       onboarding?.applyTransition((cur) => completeProviderAuth(cur, 'cloudflare', `${accts.length} account(s)`));
       refresh();
       await persist();
+      if (runGen !== cfRunGen) return;
       setStatus(`Cloudflare PKCE connected (${accts.length} account(s)).`);
     } catch (e) {
+      if (runGen !== cfRunGen) return;
       setStatus(applyAuthError('cloudflare', e));
     }
   };
 
   const cancelCloudflare = async (): Promise<void> => {
+    cfRunGen += 1;
     try {
       await kitIpc.cfDisconnect();
     } catch {
@@ -360,6 +369,7 @@ export async function initDesktopBridge(opts: {
           } catch (e) {
             orgErr = formatErr(e);
           }
+          if (runGen !== ghPollGen) return;
           const orgSel = doc.getElementById('orgSelect') as HTMLSelectElement | null;
           const orgLbl = doc.getElementById('orgLabel');
           if (orgSel && orgLbl) {

@@ -9,6 +9,7 @@ import {
   CLIENT_DISCLOSURES,
   DESKTOP_CLIENTS,
   ONBOARDING_BOUNDARIES,
+  PLUGIN_PREFIX,
   PROVIDER_ONBOARDING,
   WIZARD_STEPS,
   beginProviderAuth,
@@ -23,6 +24,7 @@ import {
   expireProviderAuth,
   failProviderAuth,
   getClientDisclosure,
+  revokeProviderAuth,
   selectAccountPath,
   validateProviderUrl,
 } from '../packages/core/index.ts';
@@ -63,6 +65,11 @@ test('provider onboarding state machine handles new, existing, pending, authoriz
   const expiredGh = expireProviderAuth(pendingGh, 'github');
   assert.equal(expiredGh.github.status, 'expired');
   assert.equal(expiredGh.github.userCode, null);
+
+  const revokedGh = revokeProviderAuth(completeProviderAuth(pendingGh, 'github', '1 org(s)'), 'github');
+  assert.equal(revokedGh.github.status, 'revoked');
+  assert.equal(revokedGh.github.summary, null);
+  assert.match(revokedGh.github.note, /keychain/i);
 
   const failedCf = failProviderAuth(initial, 'cloudflare', 'Network unreachable');
   assert.equal(failedCf.cloudflare.status, 'error');
@@ -111,6 +118,13 @@ test('classifyProviderAuthError maps Cloudflare ConnectError and GitHub device e
   assert.equal(classifyProviderAuthError('github', 'GitHub Device Flow timed out').outcome, 'expired');
   assert.equal(classifyProviderAuthError('github', 'Sign-in cancelled by user').outcome, 'cancelled');
   assert.equal(classifyProviderAuthError('github', 'Sign-in canceled').outcome, 'cancelled');
+  assert.equal(classifyProviderAuthError('github', 'GitHub sign-in was replaced or disconnected').outcome, 'cancelled');
+  assert.equal(classifyProviderAuthError('github', 'GitHub HTTP 401: Bad credentials').outcome, 'expired');
+  assert.equal(classifyProviderAuthError('cloudflare', 'Cloudflare session expired; reconnect Cloudflare first').outcome, 'expired');
+  assert.equal(classifyProviderAuthError('cloudflare', 'Connect Cloudflare first').outcome, 'expired');
+  assert.equal(classifyProviderAuthError('github', 'GitHub session revoked').outcome, 'expired');
+  assert.equal(classifyProviderAuthError('cloudflare', "Worker 'site-401' already exists on this Cloudflare account.").outcome, 'error');
+  assert.equal(classifyProviderAuthError('github', 'GitHub denied repository creation in 401-labs (HTTP 403).').outcome, 'error');
 });
 
 test('createOnboardingState strips sensitive keys via Character Kit sanitizePlainData', () => {
@@ -157,19 +171,30 @@ test('evaluateOnboardingWizard and createProviderOnboardingIpc reuse canonical C
       calls.push({ cmd, args });
       return { ok: true } as never;
     },
-    prefix: '',
   });
   await ipc.cfConnect();
   await ipc.cfDisconnect();
   await ipc.cfAccounts();
   await ipc.ghDeviceStart();
-  await ipc.call('gh_device_poll', { deviceCode: 'dev-123' });
+  await ipc.ghDevicePoll();
+  await ipc.ghDisconnect();
   await ipc.ghOrgs();
   await ipc.saveDownload('harbor.json', new Uint8Array([1, 2, 3]));
+  assert.equal(PLUGIN_PREFIX, 'plugin:character-kit|');
   assert.deepEqual(
     calls.map((c) => c.cmd),
-    ['cf_connect', 'cf_disconnect', 'cf_accounts', 'gh_device_start', 'gh_device_poll', 'gh_orgs', 'save_download'],
+    [
+      'plugin:character-kit|cf_connect',
+      'plugin:character-kit|cf_disconnect',
+      'plugin:character-kit|cf_accounts',
+      'plugin:character-kit|gh_device_start',
+      'plugin:character-kit|gh_device_poll',
+      'plugin:character-kit|gh_disconnect',
+      'plugin:character-kit|gh_orgs',
+      'plugin:character-kit|save_download',
+    ],
   );
+  assert.deepEqual(calls.find((c) => c.cmd === 'plugin:character-kit|gh_device_poll')?.args, {});
 });
 
 test('all 13 desktop clients carry honest untested-export, subscription, and OpenAI policy disclosures', () => {

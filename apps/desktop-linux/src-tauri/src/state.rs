@@ -114,14 +114,16 @@ fn reject_parent_dir_components(path: &Path) -> Result<(), String> {
 }
 
 fn random_hex_16() -> Result<String, String> {
-    let mut raw = [0u8; 8];
-    getrandom::fill(&mut raw).map_err(|e| format!("OS randomness failed: {e}"))?;
-    let mut out = String::with_capacity(16);
-    for b in raw {
-        use std::fmt::Write as _;
-        let _ = write!(&mut out, "{b:02x}");
-    }
-    Ok(out)
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher as _, Hasher as _};
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let mut hasher = RandomState::new().build_hasher();
+    hasher.write_u128(nanos);
+    hasher.write_u32(std::process::id());
+    Ok(format!("{:016x}", hasher.finish()))
 }
 
 fn create_private_dir_all(dir: &Path) -> Result<(), String> {
@@ -165,17 +167,38 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     reject_symlink(parent)?;
     reject_symlink(path)?;
 
-    let hex = random_hex_16()?;
-    let tmp_path = parent.join(format!("{file_name}.tmp.{hex}"));
-
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
     opts.mode(0o600);
 
-    let mut file = opts
-        .open(&tmp_path)
-        .map_err(|e| format!("Failed to create temp file: {e}"))?;
+    let (tmp_path, mut file) = {
+        let mut created = None;
+        let mut last_err = None;
+        for _ in 0..8 {
+            let hex = random_hex_16()?;
+            let candidate = parent.join(format!("{file_name}.tmp.{hex}"));
+            match opts.open(&candidate) {
+                Ok(f) => {
+                    created = Some((candidate, f));
+                    break;
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                    last_err = Some(e);
+                    continue;
+                }
+                Err(e) => return Err(format!("Failed to create temp file: {e}")),
+            }
+        }
+        created.ok_or_else(|| {
+            format!(
+                "Failed to allocate unique temp file: {}",
+                last_err
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| String::from("name collision"))
+            )
+        })?
+    };
 
     let write_res = (|| -> Result<(), String> {
         file.write_all(bytes)

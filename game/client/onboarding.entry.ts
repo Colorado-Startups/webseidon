@@ -5,6 +5,7 @@
  */
 import {
   ONBOARDING_BOUNDARIES,
+  PLUGIN_PREFIX,
   PROVIDER_ONBOARDING,
   beginProviderAuth,
   cancelProviderAuth,
@@ -16,6 +17,7 @@ import {
   expireProviderAuth,
   failProviderAuth,
   getClientDisclosure,
+  revokeProviderAuth,
   selectAccountPath,
   type AccountPath,
   type OnboardingState,
@@ -25,6 +27,7 @@ import {
 
 export {
   ONBOARDING_BOUNDARIES,
+  PLUGIN_PREFIX,
   PROVIDER_ONBOARDING,
   beginProviderAuth,
   cancelProviderAuth,
@@ -36,14 +39,17 @@ export {
   expireProviderAuth,
   failProviderAuth,
   getClientDisclosure,
+  revokeProviderAuth,
   selectAccountPath,
 };
 
 export interface OnboardingDesktopHandlers {
   connectGithub?: () => Promise<void> | void;
   cancelGithub?: () => Promise<void> | void;
+  disconnectGithub?: () => Promise<void> | void;
   connectCloudflare?: () => Promise<void> | void;
   cancelCloudflare?: () => Promise<void> | void;
+  disconnectCloudflare?: () => Promise<void> | void;
 }
 
 export interface OnboardingUiController {
@@ -62,6 +68,7 @@ const STATUS_LABELS: Readonly<Record<ProviderAuthStatus, string>> = Object.freez
   cancelled: 'Cancelled',
   denied: 'Access denied',
   expired: 'Expired',
+  revoked: 'Disconnected',
   error: 'Error',
 });
 
@@ -251,6 +258,26 @@ export function mountOnboardingUi(opts: { initialClient?: string } = {}): Onboar
       };
 
       actions.append(startBtn, cancelBtn);
+
+      if (entry.status === 'authorized') {
+        const disconnectBtn = document.createElement('button');
+        disconnectBtn.type = 'button';
+        disconnectBtn.className = 'btn btn-xs';
+        disconnectBtn.dataset.providerDisconnect = provider;
+        disconnectBtn.textContent = 'Disconnect';
+        disconnectBtn.onclick = () => {
+          const handler = provider === 'github'
+            ? desktopHandlers?.disconnectGithub
+            : desktopHandlers?.disconnectCloudflare;
+          if (handler) {
+            void handler();
+            return;
+          }
+          state = revokeProviderAuth(state, provider);
+          renderProviders();
+        };
+        actions.appendChild(disconnectBtn);
+      }
 
       if (!isDesktop && entry.status === 'pending') {
         const denyBtn = document.createElement('button');

@@ -8,7 +8,10 @@ export type ProviderAuthStatus =
   | 'cancelled'
   | 'denied'
   | 'expired'
+  | 'revoked'
   | 'error';
+
+export const PLUGIN_PREFIX: string;
 
 export interface ProviderStateEntry {
   readonly accountPath: AccountPath;
@@ -27,8 +30,10 @@ export interface OnboardingState {
 export interface OnboardingDesktopHandlers {
   connectGithub?: () => Promise<void> | void;
   cancelGithub?: () => Promise<void> | void;
+  disconnectGithub?: () => Promise<void> | void;
   connectCloudflare?: () => Promise<void> | void;
   cancelCloudflare?: () => Promise<void> | void;
+  disconnectCloudflare?: () => Promise<void> | void;
 }
 
 export interface OnboardingUiController {
@@ -65,6 +70,11 @@ export function expireProviderAuth(
   provider: ProviderId,
   reason?: string,
 ): OnboardingState;
+export function revokeProviderAuth(
+  state: OnboardingState,
+  provider: ProviderId,
+  reason?: string,
+): OnboardingState;
 export function failProviderAuth(
   state: OnboardingState,
   provider: ProviderId,
@@ -83,6 +93,11 @@ export function createProviderOnboardingIpc(opts: {
   cfDisconnect(): Promise<void>;
   cfAccounts(): Promise<Array<Record<string, unknown>>>;
   ghDeviceStart(): Promise<Record<string, unknown>>;
+  ghDevicePoll(): Promise<Record<string, unknown>>;
+  ghDisconnect(): Promise<void>;
   ghOrgs(): Promise<Array<Record<string, unknown>>>;
+  fetchPublicHttps(url: string, maxBytes?: number | null): Promise<Record<string, unknown>>;
+  stateLoad(): Promise<string | null>;
+  stateSave(stateJson: string): Promise<void>;
   saveDownload(name: string, bytes: Uint8Array | number[]): Promise<string>;
 };

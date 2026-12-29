@@ -429,9 +429,20 @@ test('desktop bridge isolates multi-site profiles, serializes saves, and surface
   let holdFirstSave = false;
   let holdLoadSite: string | null = null;
   let releaseHeldLoad: (() => void) | null = null;
+  let holdAuditFetch = false;
+  let releaseAuditFetch: (() => void) | null = null;
 
   const tauri = {
     async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+      if (cmd === 'audit_fetch_https') {
+        if (holdAuditFetch) {
+          holdAuditFetch = false;
+          await new Promise<void>((resolve) => {
+            releaseAuditFetch = resolve;
+          });
+        }
+        return { status: 200, hasCspHeaders: true, bodyBytes: 12, bodyPrefix: 'hello llms' } as T;
+      }
       if (cmd === 'harbor_state_load') {
         return (activeSite ? (store.get(activeSite) ?? null) : null) as T;
       }
@@ -674,6 +685,30 @@ test('desktop bridge isolates multi-site profiles, serializes saves, and surface
     assert.equal(await staleSwitch, false);
     assert.equal(restartedState.siteName, 'site-a');
     assert.equal(restartedState.workersUrl, 'https://alpha.workers.dev');
+
+    // Mid-switch race regression: auditLiveBtn started while switchProfile('site-b') is loading
+    // must NOT mutate site-b telemetry or overwrite site-b status once the load commits.
+    holdLoadSite = 'site-b';
+    holdAuditFetch = true;
+    const switchToB = bridge2.switchProfile('site-b');
+    await new Promise((r) => origSetTimeout(r, 0));
+    const midSwitchAudit = fakeDoc2.getElementById('auditLiveBtn')!.onclick!();
+    releaseHeldLoad!();
+    assert.equal(await switchToB, true);
+    const siteBStatus = fakeDoc2.getElementById('desktopStatus')!.textContent;
+    assert.deepEqual(restartedState.telemetry, {});
+    releaseAuditFetch!();
+    await midSwitchAudit;
+    assert.equal(restartedState.siteName, 'site-b');
+    assert.deepEqual(restartedState.telemetry, {});
+    assert.equal(fakeDoc2.getElementById('desktopStatus')!.textContent, siteBStatus);
+
+    // Fresh profile reset clears siteClass and client back to DEFAULT_HARBOR_STATE
+    restartedState.siteClass = 'portfolio';
+    restartedState.client = 'zed';
+    assert.equal(await bridge2.switchProfile('fresh-site-c'), true);
+    assert.equal(restartedState.siteClass, 'startup');
+    assert.equal(restartedState.client, 'claude');
   } finally {
     (globalThis as Record<string, unknown>).document = origDoc;
     (globalThis as Record<string, unknown>).Option = origOpt;

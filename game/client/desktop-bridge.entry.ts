@@ -1,4 +1,5 @@
 import {
+  DEFAULT_HARBOR_STATE,
   evaluateHarbor,
   exportHarborSnapshot,
 } from '../public/quests.js';
@@ -103,6 +104,8 @@ export async function initDesktopBridge(opts: {
   let activeSiteId = normalizeProfileSlug(state.siteName) ?? 'my-startup-site';
   let persistChain: Promise<void> = Promise.resolve();
   let switchGen = 0;
+  const isSameProfile = (reqGen: number, siteId: string): boolean =>
+    reqGen === switchGen && siteId === activeSiteId;
 
   const applyAuthError = (provider: ProviderId, err: unknown): string => {
     const classified = classifyProviderAuthError(provider, err);
@@ -280,6 +283,8 @@ export async function initDesktopBridge(opts: {
 
   const resetToFreshProfile = (siteId: string): void => {
     state.siteName = siteId;
+    state.siteClass = DEFAULT_HARBOR_STATE.siteClass;
+    state.client = DEFAULT_HARBOR_STATE.client;
     state.workersUrl = DEFAULT_STUDIO_URL;
     attachedOrLiveUrl = null;
     state.expressMode = false;
@@ -376,6 +381,7 @@ export async function initDesktopBridge(opts: {
             throw new Error(`Profile siteName "${saved.siteName}" does not match "${nextSite}"`);
           }
         }
+        switchGen += 1;
         activeSiteId = nextSite;
         const legacyCount = applyLoadedProfile(saved, nextSite);
         refresh();
@@ -391,6 +397,7 @@ export async function initDesktopBridge(opts: {
         return false;
       }
     }
+    switchGen += 1;
     activeSiteId = nextSite;
     resetToFreshProfile(nextSite);
     refresh();
@@ -428,6 +435,7 @@ export async function initDesktopBridge(opts: {
       const input = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
       if (!input) return;
       const reqSwitchGen = switchGen;
+      const targetSiteId = activeSiteId;
       try {
         const cleanUrl = normalizeAttachUrl(input.value);
         if (attachedOrLiveUrl !== cleanUrl) state.telemetry = {};
@@ -439,12 +447,12 @@ export async function initDesktopBridge(opts: {
         state.workersUrl = cleanUrl;
         refresh();
         const saved = await persistSnapshot();
-        if (reqSwitchGen !== switchGen) return;
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         if (saved) {
           setStatus(`Attached Worker ${cleanUrl} and upgraded /mcp snippets.`);
         }
       } catch (e) {
-        setStatus(formatErr(e));
+        if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(formatErr(e));
       }
     };
   }
@@ -452,6 +460,7 @@ export async function initDesktopBridge(opts: {
   const connectCloudflare = async (): Promise<void> => {
     const runGen = ++cfRunGen;
     const reqSwitchGen = switchGen;
+    const targetSiteId = activeSiteId;
     onboarding?.applyTransition((cur) => beginProviderAuth(cur, 'cloudflare'));
     try {
       await kitIpc.cfConnect();
@@ -466,10 +475,7 @@ export async function initDesktopBridge(opts: {
         lbl.hidden = false;
       }
       onboarding?.applyTransition((cur) => completeProviderAuth(cur, 'cloudflare', `${accts.length} account(s)`));
-      if (reqSwitchGen !== switchGen) {
-        setStatus(`Cloudflare PKCE connected (${accts.length} account(s)); active profile changed before saving.`);
-        return;
-      }
+      if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
       state.nodeEvidence = {
         ...(state.nodeEvidence ?? {}),
         'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: new Date().toISOString() },
@@ -477,11 +483,11 @@ export async function initDesktopBridge(opts: {
       state.completedNodes = [...new Set([...state.completedNodes, 'node-cloudflare'])];
       refresh();
       const saved = await persistSnapshot();
-      if (runGen !== cfRunGen || reqSwitchGen !== switchGen) return;
+      if (runGen !== cfRunGen || !isSameProfile(reqSwitchGen, targetSiteId)) return;
       if (saved) setStatus(`Cloudflare PKCE connected (${accts.length} account(s)).`);
     } catch (e) {
       if (runGen !== cfRunGen) return;
-      setStatus(applyAuthError('cloudflare', e));
+      if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(applyAuthError('cloudflare', e));
     }
   };
 
@@ -519,10 +525,7 @@ export async function initDesktopBridge(opts: {
           summaryJson: JSON.stringify({ account: chosen.name, script: snap.siteName, edge: '$0 Free Workers + Assets' }, null, 2),
           allowOverwrite,
         });
-        if (reqSwitchGen !== switchGen) {
-          setStatus(`Published "${targetSiteId}" at ${url}, but active profile changed to "${activeSiteId}".`);
-          return;
-        }
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         state.telemetry = {};
         attachedOrLiveUrl = url;
         state.workersUrl = url;
@@ -535,12 +538,12 @@ export async function initDesktopBridge(opts: {
         if (attachIn) attachIn.value = url;
         refresh();
         const saved = await persistSnapshot();
-        if (reqSwitchGen !== switchGen) return;
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         if (saved) {
           setStatus(`Live at ${url}. /mcp snippets updated and saved.`);
         }
       } catch (e) {
-        setStatus(formatErr(e));
+        if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(formatErr(e));
       }
     };
   }
@@ -548,6 +551,7 @@ export async function initDesktopBridge(opts: {
   const connectGithub = async (): Promise<void> => {
     const runGen = ++ghPollGen;
     const reqSwitchGen = switchGen;
+    const targetSiteId = activeSiteId;
     try {
       const start = await kitIpc.ghDeviceStart() as unknown as {
         device_code: string;
@@ -603,10 +607,7 @@ export async function initDesktopBridge(opts: {
             orgLbl.hidden = false;
           }
           onboarding?.applyTransition((cur) => completeProviderAuth(cur, 'github', `${orgs.length} org(s)`));
-          if (reqSwitchGen !== switchGen) {
-            setStatus(`GitHub connected (${orgs.length} orgs); active profile changed before saving.`);
-            return;
-          }
+          if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
           state.nodeEvidence = {
             ...(state.nodeEvidence ?? {}),
             'node-github': { source: 'github-oauth', verifiedAtIso: new Date().toISOString() },
@@ -614,7 +615,7 @@ export async function initDesktopBridge(opts: {
           state.completedNodes = [...new Set([...state.completedNodes, 'node-github'])];
           refresh();
           const saved = await persistSnapshot();
-          if (runGen !== ghPollGen || reqSwitchGen !== switchGen) return;
+          if (runGen !== ghPollGen || !isSameProfile(reqSwitchGen, targetSiteId)) return;
           if (saved) {
             setStatus(orgErr ? `GitHub connected, org lookup failed (${orgErr}).` : `GitHub connected (${orgs.length} orgs).`);
           }
@@ -671,17 +672,14 @@ export async function initDesktopBridge(opts: {
           workersUrl: baseUrl,
           ownerOrg,
         });
-        if (reqSwitchGen !== switchGen) {
-          setStatus(`Seeded repo for "${targetSiteId}" at ${repoUrl}, but active profile changed.`);
-          return;
-        }
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         const saved = await persistSnapshot();
-        if (reqSwitchGen !== switchGen) return;
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         if (saved) {
           setStatus(`Seeded repo (${attachedOrLiveUrl ? 'live Worker' : 'Studio URL'}) at ${repoUrl}`);
         }
       } catch (e) {
-        setStatus(formatErr(e));
+        if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(formatErr(e));
       }
     };
   }
@@ -695,10 +693,7 @@ export async function initDesktopBridge(opts: {
         const target = attachedOrLiveUrl ?? state.workersUrl;
         const origin = new URL(target).origin;
         const res = await tauri.invoke<AuditFetchResult>('audit_fetch_https', { url: target });
-        if (reqSwitchGen !== switchGen) {
-          setStatus(`Live audit finished for "${targetSiteId}" (HTTP ${res.status}), but active profile changed.`);
-          return;
-        }
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         if (res.status < 200 || res.status >= 300) {
           setStatus(`Live audit failed on ${target} (HTTP ${res.status}); telemetry unchanged.`);
           return;
@@ -711,10 +706,7 @@ export async function initDesktopBridge(opts: {
         } catch {
           hasLlmsTxt = false;
         }
-        if (reqSwitchGen !== switchGen) {
-          setStatus(`Live audit finished for "${targetSiteId}", but active profile changed.`);
-          return;
-        }
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         state.telemetry = {
           ...(state.telemetry ?? {}),
           hasCspHeaders: res.hasCspHeaders,
@@ -723,12 +715,12 @@ export async function initDesktopBridge(opts: {
         };
         refresh();
         const saved = await persistSnapshot();
-        if (reqSwitchGen !== switchGen) return;
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         if (saved) {
           setStatus(`Audit HTTP ${res.status} (CSP=${res.hasCspHeaders ? 'present' : 'missing'}, llms.txt=${hasLlmsTxt ? 'live' : 'missing'})`);
         }
       } catch (e) {
-        setStatus(formatErr(e));
+        if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(formatErr(e));
       }
     };
   }

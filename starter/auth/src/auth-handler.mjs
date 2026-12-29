@@ -2129,10 +2129,10 @@ async function verifyTurnstile(token, secret, ip, fetchImpl = fetch) {
     return false;
   }
 }
-async function sendAuthEmailViaResend(dispatch, config) {
+async function sendAuthEmailViaResendDetailed(dispatch, config) {
   const apiKey = config.apiKey.trim();
   const from = config.from.trim();
-  if (!apiKey || !from) return false;
+  if (!apiKey || !from) return { ok: false, reason: "misconfigured" };
   const cleanOrigin = config.siteOrigin.replace(/\/+$/, "");
   const param = dispatch.purpose === "verify_email" ? "verify" : dispatch.purpose === "magic_login" ? "magic" : "reset";
   const link = `${cleanOrigin}/account/?${param}=${encodeURIComponent(dispatch.token)}`;
@@ -2164,10 +2164,17 @@ This link expires at ${dispatch.expiresAt}. If you did not request it, you can i
       }),
       signal: AbortSignal.timeout(RESEND_TIMEOUT_MS)
     });
-    return res.ok;
+    if (res.ok) return { ok: true, status: res.status };
+    res.body?.cancel().catch(() => {
+    });
+    return { ok: false, status: res.status, reason: "http_error" };
   } catch {
-    return false;
+    return { ok: false, reason: "network_error" };
   }
+}
+async function sendAuthEmailViaResend(dispatch, config) {
+  const result = await sendAuthEmailViaResendDetailed(dispatch, config);
+  return result.ok;
 }
 
 // packages/starter-auth/pq.ts
@@ -2464,10 +2471,37 @@ async function joinMember2(db, input, options) {
       throw new Error("PASSWORD_PEPPER is required when joining with a password");
     }
   }
-  const existing = await db.prepare("SELECT id FROM community_members WHERE email = ?").bind(email).first();
+  const now = options?.now ?? /* @__PURE__ */ new Date();
+  const nowIso = now.toISOString();
+  const existing = await db.prepare("SELECT id, email_verified_at, display_name FROM community_members WHERE email = ?").bind(email).first();
   if (existing) {
     if (hasPassword && options?.pepper) {
       await verifyPassword2(input.password, DUMMY_PASSWORD_HASH2, options.pepper);
+    }
+    if (existing.email_verified_at === null) {
+      const retryToken = generateOpaqueToken2(32);
+      const retryTokenHash = await sha256Hex2(retryToken);
+      const ttlSeconds = options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2;
+      const expiresAt = new Date(now.getTime() + ttlSeconds * 1e3).toISOString();
+      await db.batch([
+        db.prepare(
+          "DELETE FROM member_auth_tokens WHERE member_id = ? AND purpose = 'verify_email' AND consumed_at IS NULL"
+        ).bind(existing.id),
+        db.prepare(
+          "INSERT INTO member_auth_tokens (token_hash, member_id, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?)"
+        ).bind(retryTokenHash, existing.id, "verify_email", expiresAt, nowIso)
+      ]);
+      return {
+        created: false,
+        neutral: true,
+        retryVerification: {
+          memberId: existing.id,
+          email,
+          displayName: existing.display_name,
+          token: retryToken,
+          expiresAt
+        }
+      };
     }
     return { created: false, neutral: true };
   }
@@ -2475,8 +2509,6 @@ async function joinMember2(db, input, options) {
   if (hasPassword && options?.pepper) {
     passwordHash = await hashPassword2(input.password, options.pepper);
   }
-  const now = options?.now ?? /* @__PURE__ */ new Date();
-  const nowIso = now.toISOString();
   const suppressed = await isEmailSuppressed2(db, email);
   const newsletterOptIn = input.newsletterOptIn === true && !suppressed;
   const syncStatus = suppressed ? "suppressed" : "pending";
@@ -3161,28 +3193,81 @@ function resolveSecureCookies(request, explicit) {
 function hasResendConfig(env) {
   return typeof env.RESEND_API_KEY === "string" && env.RESEND_API_KEY.trim().length > 0 && typeof env.AUTH_FROM_EMAIL === "string" && env.AUTH_FROM_EMAIL.trim().length > 0;
 }
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "localhost", "[::1]"]);
+function isLoopbackHost(hostname) {
+  return LOOPBACK_HOSTS.has(hostname.toLowerCase());
+}
+function parseExactLoopbackHttpOrigin(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:") return null;
+  if (!isLoopbackHost(parsed.hostname)) return null;
+  if (parsed.username !== "" || parsed.password !== "") return null;
+  if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return null;
+  if (trimmed !== parsed.origin && trimmed !== `${parsed.origin}/`) return null;
+  return parsed.origin;
+}
+function resolveEmailSiteOrigin(options, env, request) {
+  let requestUrl = null;
+  try {
+    requestUrl = new URL(request.url);
+  } catch {
+    requestUrl = null;
+  }
+  const previewCandidate = parseExactLoopbackHttpOrigin(
+    options.previewOrigin ?? env.AUTH_PREVIEW_ORIGIN
+  );
+  if (previewCandidate && requestUrl && (requestUrl.protocol === "http:" || requestUrl.protocol === "https:") && isLoopbackHost(requestUrl.hostname)) {
+    return previewCandidate;
+  }
+  if (options.siteOrigin) {
+    try {
+      const parsedSite = new URL(options.siteOrigin);
+      if (parsedSite.protocol === "https:") {
+        return parsedSite.origin;
+      }
+    } catch {
+    }
+  }
+  return requestUrl ? requestUrl.origin : null;
+}
 async function dispatchEmail(options, env, request, dispatch, ctx) {
+  const reportFailure = (reason, status) => {
+    const info = status !== void 0 ? { purpose: dispatch.purpose, reason, status } : { purpose: dispatch.purpose, reason };
+    console.warn("[starter-auth] auth email delivery failed", info);
+    options.onEmailDeliveryError?.(info);
+  };
   const send = async () => {
     if (options.onSendAuthEmail) {
       await options.onSendAuthEmail(dispatch);
       return;
     }
-    if (!hasResendConfig(env)) return;
-    let siteOrigin = options.siteOrigin;
-    if (!siteOrigin) {
-      try {
-        siteOrigin = new URL(request.url).origin;
-      } catch {
-        return;
-      }
+    if (!hasResendConfig(env)) {
+      reportFailure("misconfigured");
+      return;
     }
-    await sendAuthEmailViaResend(dispatch, {
+    const siteOrigin = resolveEmailSiteOrigin(options, env, request);
+    if (!siteOrigin) {
+      reportFailure("misconfigured");
+      return;
+    }
+    const result = await sendAuthEmailViaResendDetailed(dispatch, {
       apiKey: env.RESEND_API_KEY,
       from: env.AUTH_FROM_EMAIL,
       siteOrigin,
       siteName: options.siteName,
       fetchImpl: options.fetchImpl
     });
+    if (!result.ok) {
+      reportFailure(result.reason ?? "http_error", result.status);
+    }
   };
   const task = Promise.resolve().then(send).catch(() => {
   });
@@ -3334,6 +3419,21 @@ function createAuthHandlers(options = {}) {
           displayName: result.displayName,
           token: result.token,
           expiresAt: result.tokenExpiresAt
+        },
+        ctx
+      );
+    } else if (result.retryVerification) {
+      await dispatchEmail(
+        options,
+        env,
+        request,
+        {
+          purpose: "verify_email",
+          email: result.retryVerification.email,
+          memberId: result.retryVerification.memberId,
+          displayName: result.retryVerification.displayName,
+          token: result.retryVerification.token,
+          expiresAt: result.retryVerification.expiresAt
         },
         ctx
       );
@@ -3611,6 +3711,9 @@ function createAuthHandlers(options = {}) {
     if (nextVisibility === void 0 && displayNameRes.value === void 0 && newPassword === void 0 && !resendVerification) {
       return jsonResponse2({ error: "invalid" }, 400);
     }
+    if (resendVerification && member.email_verified_at === null && !hasEmailDelivery(env)) {
+      return jsonResponse2({ error: "unavailable" }, 503);
+    }
     const now = getNow();
     const nowIso = now.toISOString();
     let updatedDisplayName = member.display_name;
@@ -3654,9 +3757,6 @@ function createAuthHandlers(options = {}) {
       finalVisibility = updatedPrefs.profile_visibility;
     }
     if (resendVerification && member.email_verified_at === null) {
-      if (!hasEmailDelivery(env)) {
-        return jsonResponse2({ error: "unavailable" }, 503);
-      }
       const created = await createAuthToken2(db, member.id, "verify_email", tokenTtl, now);
       await dispatchEmail(
         options,
@@ -4657,6 +4757,7 @@ export {
   revokeMemberSessionByDerivedId,
   revokeOtherMemberSessions,
   sendAuthEmailViaResend,
+  sendAuthEmailViaResendDetailed,
   sha256Hex2 as sha256Hex,
   singleLine2 as singleLine,
   toSafeMember2 as toSafeMember,

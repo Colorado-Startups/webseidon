@@ -103,6 +103,7 @@ const HARBOR_STATE_PROPERTIES = {
   },
   expressMode: { type: 'boolean' },
   completedNodes: { type: 'array', items: { type: 'string' } },
+  nodeEvidence: { type: 'object', description: 'Scoped per-node verification evidence keyed by VoyageNodeId' },
   clearedBosses: { type: 'array', items: { type: 'string' } },
   completedAdventureSteps: { type: 'array', items: { type: 'string' } },
   weeklyStreak: { type: 'integer' },
@@ -131,7 +132,7 @@ export const MCP_TOOLS = [
   {
     name: 'get_voyage_status',
     title: 'Get Voyage Status',
-    description: 'Return AI-first 5-Node Setup Voyage progress (20% endowed base) and Express Mode status.',
+    description: 'Return AI-first 5-Node Setup Voyage verified progress and Express Mode status.',
     annotations: readOnlyAnnotations('Get Voyage Status'),
     inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
   },
@@ -465,7 +466,15 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
         };
       } else if (name === 'get_voyage_status') {
         const ev = evaluateHarbor(stateArgs);
-        payload = { voyagePct: ev.voyagePct, nodes: VOYAGE_NODES, completedNodes: ev.state.completedNodes, expressMode: ev.state.expressMode };
+        payload = {
+          voyagePct: ev.voyagePct,
+          verifiedVoyagePct: ev.verifiedVoyagePct,
+          verifiedNodes: ev.verifiedNodes,
+          claimedNodes: ev.claimedNodes,
+          nodes: VOYAGE_NODES,
+          completedNodes: ev.verifiedNodes,
+          expressMode: ev.state.expressMode,
+        };
       } else if (name === 'suggest_next_node') {
         const ev = evaluateHarbor(stateArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;

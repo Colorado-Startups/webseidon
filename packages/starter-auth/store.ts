@@ -270,13 +270,45 @@ export async function joinMember(
     }
   }
 
+  const now = options?.now ?? new Date();
+  const nowIso = now.toISOString();
+
   const existing = await db
-    .prepare('SELECT id FROM community_members WHERE email = ?')
+    .prepare('SELECT id, email_verified_at, display_name FROM community_members WHERE email = ?')
     .bind(email)
-    .first<{ id: string }>();
+    .first<{ id: string; email_verified_at: string | null; display_name: string | null }>();
   if (existing) {
     if (hasPassword && options?.pepper) {
       await verifyPassword(input.password as string, DUMMY_PASSWORD_HASH, options.pepper);
+    }
+    if (existing.email_verified_at === null) {
+      const retryToken = generateOpaqueToken(32);
+      const retryTokenHash = await sha256Hex(retryToken);
+      const ttlSeconds = options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS;
+      const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();
+      await db.batch([
+        db
+          .prepare(
+            "DELETE FROM member_auth_tokens WHERE member_id = ? AND purpose = 'verify_email' AND consumed_at IS NULL",
+          )
+          .bind(existing.id),
+        db
+          .prepare(
+            'INSERT INTO member_auth_tokens (token_hash, member_id, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+          )
+          .bind(retryTokenHash, existing.id, 'verify_email', expiresAt, nowIso),
+      ]);
+      return {
+        created: false,
+        neutral: true,
+        retryVerification: {
+          memberId: existing.id,
+          email,
+          displayName: existing.display_name,
+          token: retryToken,
+          expiresAt,
+        },
+      };
     }
     return { created: false, neutral: true };
   }
@@ -286,8 +318,6 @@ export async function joinMember(
     passwordHash = await hashPassword(input.password as string, options.pepper);
   }
 
-  const now = options?.now ?? new Date();
-  const nowIso = now.toISOString();
   const suppressed = await isEmailSuppressed(db, email);
   const newsletterOptIn = input.newsletterOptIn === true && !suppressed;
   const syncStatus = suppressed ? 'suppressed' : 'pending';

@@ -70,7 +70,7 @@ import {
   normalizeEmail,
   readCookie,
   readJsonBodyCapped,
-  sendAuthEmailViaResend,
+  sendAuthEmailViaResendDetailed,
   SESSION_TTL_SECONDS,
   sha256Hex,
   singleLine,
@@ -101,6 +101,7 @@ import {
   verifyAuthTokenAndCreateSession,
 } from './store.ts';
 import type {
+  AuthEmailDeliveryErrorInfo,
   AuthEmailDispatch,
   D1LikeDatabase,
   ExecutionContextLike,
@@ -208,6 +209,68 @@ function hasResendConfig(env: StarterAuthEnv): boolean {
   );
 }
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+function isLoopbackHost(hostname: string): boolean {
+  return LOOPBACK_HOSTS.has(hostname.toLowerCase());
+}
+
+function parseExactLoopbackHttpOrigin(raw: string | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:') return null;
+  if (!isLoopbackHost(parsed.hostname)) return null;
+  if (parsed.username !== '' || parsed.password !== '') return null;
+  if (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') return null;
+  if (trimmed !== parsed.origin && trimmed !== `${parsed.origin}/`) return null;
+  return parsed.origin;
+}
+
+function resolveEmailSiteOrigin(
+  options: StarterAuthOptions,
+  env: StarterAuthEnv,
+  request: Request,
+): string | null {
+  let requestUrl: URL | null = null;
+  try {
+    requestUrl = new URL(request.url);
+  } catch {
+    requestUrl = null;
+  }
+
+  const previewCandidate = parseExactLoopbackHttpOrigin(
+    options.previewOrigin ?? env.AUTH_PREVIEW_ORIGIN,
+  );
+  if (
+    previewCandidate &&
+    requestUrl &&
+    (requestUrl.protocol === 'http:' || requestUrl.protocol === 'https:') &&
+    isLoopbackHost(requestUrl.hostname)
+  ) {
+    return previewCandidate;
+  }
+
+  if (options.siteOrigin) {
+    try {
+      const parsedSite = new URL(options.siteOrigin);
+      if (parsedSite.protocol === 'https:') {
+        return parsedSite.origin;
+      }
+    } catch {
+      // Ignore invalid siteOrigin and fall through to request origin.
+    }
+  }
+
+  return requestUrl ? requestUrl.origin : null;
+}
+
 async function dispatchEmail(
   options: StarterAuthOptions,
   env: StarterAuthEnv,
@@ -215,27 +278,39 @@ async function dispatchEmail(
   dispatch: AuthEmailDispatch,
   ctx?: ExecutionContextLike,
 ): Promise<void> {
+  const reportFailure = (reason: string, status?: number) => {
+    const info: AuthEmailDeliveryErrorInfo =
+      status !== undefined
+        ? { purpose: dispatch.purpose, reason, status }
+        : { purpose: dispatch.purpose, reason };
+    console.warn('[starter-auth] auth email delivery failed', info);
+    options.onEmailDeliveryError?.(info);
+  };
+
   const send = async () => {
     if (options.onSendAuthEmail) {
       await options.onSendAuthEmail(dispatch);
       return;
     }
-    if (!hasResendConfig(env)) return;
-    let siteOrigin = options.siteOrigin;
-    if (!siteOrigin) {
-      try {
-        siteOrigin = new URL(request.url).origin;
-      } catch {
-        return;
-      }
+    if (!hasResendConfig(env)) {
+      reportFailure('misconfigured');
+      return;
     }
-    await sendAuthEmailViaResend(dispatch, {
+    const siteOrigin = resolveEmailSiteOrigin(options, env, request);
+    if (!siteOrigin) {
+      reportFailure('misconfigured');
+      return;
+    }
+    const result = await sendAuthEmailViaResendDetailed(dispatch, {
       apiKey: env.RESEND_API_KEY as string,
       from: env.AUTH_FROM_EMAIL as string,
       siteOrigin,
       siteName: options.siteName,
       fetchImpl: options.fetchImpl,
     });
+    if (!result.ok) {
+      reportFailure(result.reason ?? 'http_error', result.status);
+    }
   };
   const task = Promise.resolve().then(send).catch(() => {});
   if (ctx) {
@@ -433,6 +508,21 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
           displayName: result.displayName,
           token: result.token,
           expiresAt: result.tokenExpiresAt,
+        },
+        ctx,
+      );
+    } else if (result.retryVerification) {
+      await dispatchEmail(
+        options,
+        env,
+        request,
+        {
+          purpose: 'verify_email',
+          email: result.retryVerification.email,
+          memberId: result.retryVerification.memberId,
+          displayName: result.retryVerification.displayName,
+          token: result.retryVerification.token,
+          expiresAt: result.retryVerification.expiresAt,
         },
         ctx,
       );
@@ -772,6 +862,10 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
       return jsonResponse({ error: 'invalid' }, 400);
     }
 
+    if (resendVerification && member.email_verified_at === null && !hasEmailDelivery(env)) {
+      return jsonResponse({ error: 'unavailable' }, 503);
+    }
+
     const now = getNow();
     const nowIso = now.toISOString();
     let updatedDisplayName = member.display_name;
@@ -828,9 +922,6 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     }
 
     if (resendVerification && member.email_verified_at === null) {
-      if (!hasEmailDelivery(env)) {
-        return jsonResponse({ error: 'unavailable' }, 503);
-      }
       const created = await createAuthToken(db, member.id, 'verify_email', tokenTtl, now);
       await dispatchEmail(
         options,

@@ -517,6 +517,55 @@ function strictHttpsRootOrigin(raw) {
 }
 
 // packages/core/harbor-model.ts
+var SITE_CLASSES = [
+  ["portfolio", "Harbor Folio", "Profile"],
+  ["startup", "Launch Beacon", "Product"],
+  ["docs", "Atlas Wiki", "Docs"],
+  ["waitlist", "Signal Gate", "Waitlist"]
+].map(([id, label, summary]) => ({ id, label, summary }));
+var VOYAGE_NODES = [
+  ["node-ai", "A", "Pair AI Desktop", "Scoped /mcp evidence."],
+  ["node-github", "B-E", "GitHub Forge", "Seed Astro repo."],
+  ["node-cloudflare", "C2-E2", "Cloudflare Harbor", "PKCE ($0 Free)."],
+  ["node-live", "A+E2", "Harbor Live & Sync", "Publish /mcp."],
+  ["node-adventures", "F-K", "Unlock 8 Adventures", "8 adventures."]
+].map(([id, requirement, title, summary], i) => ({ id, order: i + 1, requirement, title, summary }));
+var BOSS_AUDITS = [
+  ["siren-secrets", "Clean Hull", "Siren of Secrets", 180, "CSP, HSTS preload, X25519MLKEM768, ML-DSA-65."],
+  ["hydra-bloat", "Lean Rig", "Hydra of Bloat", 260, "JS<=15KB gzip, WebP/AVIF, lazy 3D."],
+  ["kraken-drift", "Zero-Card Edge", "Kraken of Drift", 320, 'run_worker_first ["/mcp","/api/*"] $0.'],
+  ["leviathan-lag", "Navy Beacon", "Leviathan of Lag", 560, "CLS<=0.1, LH>=95, #001970, Pause motion."],
+  ["phantom-fog", "Open Chart", "Phantom of the Fog", 880, "/llms.txt, /mcp, server.json, JSON-LD, sitemap."]
+].map(([id, s, monster, xp, summary], i) => ({
+  id,
+  order: i + 1,
+  shield: `Shield ${i + 1}: ${s}`,
+  monster,
+  xp,
+  hpMax: 100,
+  summary,
+  weakSpotPrompt: `Audit: ${summary}`
+}));
+var HARBOR_TIERS = [
+  ["tidepool", "Tidepool", 0, "base-mooring"],
+  ["cove", "Cove", 150, "dock-lantern"],
+  ["breakwater", "Breakwater", 400, "shield-ring"],
+  ["drydock", "Drydock", 800, "cranes-radar"],
+  ["bastion", "Bastion", 1400, "twin-beacons"],
+  ["citadel", "Citadel of the Tides", 2200, "citadel-fortress"]
+].map(([id, label, minXp, visualUpgrade]) => ({ id, label, minXp, visualUpgrade }));
+var HARBOR_DECK = [
+  ["card-role", "Craft", "Role Charter", 0],
+  ["card-navy", "Craft", "Navy Plate", 3],
+  ["card-csp", "Craft", "CSP", 0],
+  ["card-budget", "Speed", "15KB JS", 1],
+  ["card-cls", "Speed", "CLS 0", 3],
+  ["card-worker", "Edge", "Worker Route", 2],
+  ["card-headers", "Edge", "Edge Cache", 2],
+  ["card-mcp", "MCP", "/mcp", 1],
+  ["card-aeo", "AEO", "llms & LD", 4],
+  ["card-sitemap", "SEO", "Sitemap", 4]
+].map(([id, wing, label, bi]) => ({ id, wing, label, bossId: BOSS_AUDITS[bi].id }));
 var DEFAULT_HARBOR_STATE = Object.freeze({
   schemaVersion: 2,
   siteClass: "startup",
@@ -527,7 +576,8 @@ var DEFAULT_HARBOR_STATE = Object.freeze({
   cloudflareMode: "personal",
   client: "claude",
   expressMode: false,
-  completedNodes: ["node-ai"],
+  completedNodes: [],
+  nodeEvidence: {},
   clearedBosses: [],
   completedAdventureSteps: [],
   telemetry: {},
@@ -865,6 +915,7 @@ var HARBOR_STATE_PROPERTIES = {
   },
   expressMode: { type: "boolean" },
   completedNodes: { type: "array", items: { type: "string" } },
+  nodeEvidence: { type: "object", description: "Scoped per-node verification evidence keyed by VoyageNodeId" },
   clearedBosses: { type: "array", items: { type: "string" } },
   completedAdventureSteps: { type: "array", items: { type: "string" } },
   weeklyStreak: { type: "integer" },
@@ -890,7 +941,7 @@ var MCP_TOOLS = [
   {
     name: "get_voyage_status",
     title: "Get Voyage Status",
-    description: "Return AI-first 5-Node Setup Voyage progress (20% endowed base) and Express Mode status.",
+    description: "Return AI-first 5-Node Setup Voyage verified progress and Express Mode status.",
     annotations: readOnlyAnnotations("Get Voyage Status"),
     inputSchema: { type: "object", properties: HARBOR_STATE_PROPERTIES }
   },
@@ -1039,7 +1090,7 @@ function freezeSiteDefaults(siteDefaults) {
   return Object.freeze(picked);
 }
 function createMcpWorker(harbor, siteDefaults) {
-  const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor: evaluateHarbor2, exportHarborSnapshot } = harbor;
+  const { BOSS_AUDITS: BOSS_AUDITS2, VOYAGE_NODES: VOYAGE_NODES2, evaluateHarbor: evaluateHarbor2, exportHarborSnapshot } = harbor;
   const defaults = freezeSiteDefaults(siteDefaults);
   const defaultSiteName = harbor.DEFAULT_HARBOR_STATE.siteName;
   const effectiveSiteName = (raw) => typeof raw === "string" && raw.trim() ? sanitizeSiteSlug(raw, defaultSiteName) : defaultSiteName;
@@ -1192,7 +1243,15 @@ function createMcpWorker(harbor, siteDefaults) {
         };
       } else if (name === "get_voyage_status") {
         const ev = evaluateHarbor2(stateArgs);
-        payload = { voyagePct: ev.voyagePct, nodes: VOYAGE_NODES, completedNodes: ev.state.completedNodes, expressMode: ev.state.expressMode };
+        payload = {
+          voyagePct: ev.voyagePct,
+          verifiedVoyagePct: ev.verifiedVoyagePct,
+          verifiedNodes: ev.verifiedNodes,
+          claimedNodes: ev.claimedNodes,
+          nodes: VOYAGE_NODES2,
+          completedNodes: ev.verifiedNodes,
+          expressMode: ev.state.expressMode
+        };
       } else if (name === "suggest_next_node") {
         const ev = evaluateHarbor2(stateArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
@@ -1277,9 +1336,9 @@ function createMcpWorker(harbor, siteDefaults) {
         ok: true,
         character: "Webseidon",
         version: "2.0.0",
-        voyageNodes: VOYAGE_NODES.length,
+        voyageNodes: VOYAGE_NODES2.length,
         adventures: harbor.ADVENTURES.length,
-        bossAudits: BOSS_AUDITS.length,
+        bossAudits: BOSS_AUDITS2.length,
         clients: harbor.DESKTOP_CLIENTS.length
       });
     }

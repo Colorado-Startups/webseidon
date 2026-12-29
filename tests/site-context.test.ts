@@ -29,10 +29,10 @@ async function exportBlueprint(worker: Fetcher, origin: string, args?: unknown) 
   return JSON.parse(json.result.content[0].text);
 }
 
-test('normalizeState respects an explicit empty completedNodes list and keeps the omitted default', () => {
+test('normalizeState defaults omitted completedNodes to empty list', () => {
   assert.deepEqual(harbor.normalizeState({ completedNodes: [] }).completedNodes, []);
   assert.equal(harbor.evaluateHarbor({ completedNodes: [] }).voyagePct, 0);
-  assert.deepEqual(harbor.normalizeState({}).completedNodes, ['node-ai']);
+  assert.deepEqual(harbor.normalizeState({}).completedNodes, []);
 });
 
 test('generated site Worker defaults /api/blueprint and export_blueprint to its own snapshot', async () => {
@@ -62,7 +62,16 @@ test('generated site Worker defaults /api/blueprint and export_blueprint to its 
     const override = await exportBlueprint(worker, 'https://preview.example.net', { siteName: 'other-site', workersUrl: 'https://other.example.org', completedNodes: ['node-ai'] });
     assert.equal(override.snapshot.siteName, 'other-site');
     assert.equal(override.snapshot.workersUrl, 'https://other.example.org');
-    assert.deepEqual(override.snapshot.completedNodes, ['node-ai']);
+    assert.deepEqual(override.snapshot.completedNodes, []);
+    assert.equal(override.snapshot.voyagePct, 0);
+
+    const verifiedOverride = await exportBlueprint(worker, 'https://preview.example.net', {
+      siteName: 'other-site',
+      workersUrl: 'https://other.example.org',
+      nodeEvidence: { 'node-ai': { source: 'mcp-handshake', verifiedAtIso: '2026-12-29T03:00:00.000Z' } },
+    });
+    assert.deepEqual(verifiedOverride.snapshot.completedNodes, ['node-ai']);
+    assert.equal(verifiedOverride.snapshot.voyagePct, 20);
 
     for (const bad of [null, [], 'str', 42]) {
       const res = await callTool(worker, 'https://preview.example.net', 'export_blueprint', bad);
@@ -96,7 +105,7 @@ test('createMcpWorker site defaults stay per instance and yield to explicit call
   assert.equal(evB.state.workersUrl, 'https://beta.example.org');
   assert.deepEqual(evB.state.completedNodes, []);
   assert.equal(evPlain.state.siteName, harbor.DEFAULT_HARBOR_STATE.siteName);
-  assert.deepEqual(evPlain.state.completedNodes, ['node-ai']);
+  assert.deepEqual(evPlain.state.completedNodes, []);
 
   const explicitB = await blueprint(b, 'https://x.example.net', { completedNodes: ['node-github'] });
   assert.deepEqual(explicitB.state.completedNodes, ['node-github']);
@@ -169,8 +178,19 @@ test('a full private snapshot passed to createMcpWorker only projects public sit
 
   const whatIf = await exportBlueprint(worker, origin, { githubOwner: 'whatif-owner', completedNodes: ['node-ai', 'node-github'], weeklyStreak: 3 });
   assert.equal(whatIf.snapshot.githubOwner, 'whatif-owner');
-  assert.deepEqual(whatIf.snapshot.completedNodes, ['node-ai', 'node-github']);
+  assert.deepEqual(whatIf.snapshot.completedNodes, []);
+  assert.equal(whatIf.snapshot.voyagePct, 0);
   assert.equal(whatIf.snapshot.weeklyStreak, 3);
+  const whatIfVerified = await exportBlueprint(worker, origin, {
+    githubOwner: 'whatif-owner',
+    nodeEvidence: {
+      'node-ai': { source: 'mcp-handshake', verifiedAtIso: '2026-12-29T03:00:00.000Z' },
+      'node-github': { source: 'github-oauth', verifiedAtIso: '2026-12-29T03:00:00.000Z' },
+    },
+    weeklyStreak: 3,
+  });
+  assert.deepEqual(whatIfVerified.snapshot.completedNodes, ['node-ai', 'node-github']);
+  assert.equal(whatIfVerified.snapshot.voyagePct, 40);
   const after = await exportBlueprint(worker, origin);
   assert.equal(after.snapshot.githubOwner, '');
   assert.deepEqual(after.snapshot.completedNodes, []);
@@ -287,5 +307,5 @@ test('bound site rejects ambiguous identity changes on every public state route 
   const legacyEv = await blueprint(legacy, origin, { siteName: 'beta' });
   assert.equal(legacyEv.state.siteName, 'beta');
   assert.equal(legacyEv.state.workersUrl, 'https://beta.workers.dev');
-  assert.deepEqual(legacyEv.state.completedNodes, ['node-ai']);
+  assert.deepEqual(legacyEv.state.completedNodes, []);
 });

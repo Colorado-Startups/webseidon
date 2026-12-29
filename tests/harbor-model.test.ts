@@ -43,7 +43,10 @@ test('canonical packages eliminate src/ duplicates and sync targets cleanly', as
 test('evaluateHarbor tolerates malformed inputs and blocks insecure http workersUrl', () => {
   for (const bad of [null, undefined, 42, 'bad', [], { completedNodes: 42, clearedBosses: {} }]) {
     const res = evaluateHarbor(bad);
-    assert.equal(res.voyagePct, 20);
+    assert.equal(res.voyagePct, 0);
+    assert.equal(res.verifiedVoyagePct, 0);
+    assert.deepEqual(res.state.completedNodes, []);
+    assert.deepEqual(res.verifiedNodes, []);
     assert.equal(res.hullShields, 0);
   }
   const unsafe = evaluateHarbor({ siteName: 'demo', workersUrl: 'http://evil.example/steal' });
@@ -52,23 +55,85 @@ test('evaluateHarbor tolerates malformed inputs and blocks insecure http workers
   assert.equal(localOk.state.workersUrl, 'http://127.0.0.1:8787');
 });
 
-test('AI-first 5-Node Voyage enforces 20% endowed floor and reaches 100% across all nodes', () => {
+test('AI-first 5-Node Voyage starts at 0%, unlocks toggles cleanly, and verifies only scoped nodeEvidence (webseidon#68)', () => {
   assert.equal(SITE_CLASSES.length, 4);
   assert.equal(VOYAGE_NODES.length, 5);
   assert.equal(VOYAGE_NODES[0].id, 'node-ai');
+  assert.doesNotMatch(VOYAGE_NODES[0].summary, /endowed/i);
   const start = evaluateHarbor();
-  assert.equal(start.voyagePct, 20);
+  assert.equal(start.voyagePct, 0);
+  assert.equal(start.verifiedVoyagePct, 0);
+  assert.deepEqual(start.state.completedNodes, []);
+  assert.deepEqual(start.verifiedNodes, []);
+  assert.deepEqual(start.claimedNodes, []);
   assert.equal(start.xp, 0);
   assert.equal(start.hullShields, 0);
   assert.equal(start.tier.id, 'tidepool');
-  assert.deepEqual(toggleVoyageNode(['node-ai'], 'node-ai'), ['node-ai']);
-  let nodes: string[] = [...start.state.completedNodes];
-  for (const n of VOYAGE_NODES.slice(1)) {
-    nodes = toggleVoyageNode(nodes, n.id);
-  }
-  const done = evaluateHarbor({ completedNodes: nodes, expressMode: true });
-  assert.equal(done.voyagePct, 100);
-  assert.equal(done.state.expressMode, true);
+
+  // Toggle never locks or re-adds node-ai.
+  assert.deepEqual(toggleVoyageNode([], 'node-github'), ['node-github']);
+  assert.deepEqual(toggleVoyageNode(['node-ai'], 'node-ai'), []);
+  assert.deepEqual(toggleVoyageNode(['node-ai', 'node-github'], 'node-github'), ['node-ai']);
+
+  // Legacy false-100% snapshot keeps claims visible as unverified with 0% verified progress.
+  const legacyAll = evaluateHarbor({
+    completedNodes: ['node-ai', 'node-github', 'node-cloudflare', 'node-live', 'node-adventures'],
+  });
+  assert.equal(legacyAll.voyagePct, 0);
+  assert.equal(legacyAll.verifiedVoyagePct, 0);
+  assert.deepEqual(legacyAll.verifiedNodes, []);
+  assert.deepEqual(legacyAll.claimedNodes, ['node-ai', 'node-github', 'node-cloudflare', 'node-live', 'node-adventures']);
+  assert.deepEqual(legacyAll.legacyClaimedNodes, legacyAll.claimedNodes);
+  assert.equal(legacyAll.nextNode?.id, 'node-ai');
+
+  // Scoped nodeEvidence earns ONLY its own node; mismatched sources and invalid ISO dates are rejected.
+  const iso = '2026-12-29T03:00:00.000Z';
+  const liveOnly = evaluateHarbor({
+    nodeEvidence: {
+      'node-live': { source: 'live-publish', verifiedAtIso: iso, target: 'https://demo.workers.dev' },
+    },
+  });
+  assert.deepEqual(liveOnly.verifiedNodes, ['node-live']);
+  assert.equal(liveOnly.voyagePct, 20);
+  assert.equal(liveOnly.verifiedVoyagePct, 20);
+
+  const mismatched = evaluateHarbor({
+    nodeEvidence: {
+      'node-ai': { source: 'live-publish', verifiedAtIso: iso },
+      'node-github': { source: 'cloudflare-oauth', verifiedAtIso: iso },
+      'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: '2026-02-30T00:00:00Z' },
+      'node-live': { source: 'live-publish', verifiedAtIso: 'not-a-date' },
+    } as Record<string, { source: 'live-publish' | 'cloudflare-oauth'; verifiedAtIso: string }>,
+  });
+  assert.deepEqual(mismatched.verifiedNodes, []);
+  assert.equal(mismatched.voyagePct, 0);
+
+  // Public export omits private nodeEvidence and only publishes verified nodes.
+  const liveExport = exportHarborSnapshot({
+    nodeEvidence: {
+      'node-live': { source: 'live-publish', verifiedAtIso: iso, target: 'https://private-target.workers.dev' },
+    },
+    completedNodes: ['node-ai', 'node-github'],
+  });
+  assert.deepEqual(liveExport.completedNodes, ['node-live']);
+  assert.equal(liveExport.voyagePct, 20);
+  assert.equal('nodeEvidence' in liveExport, false);
+
+  const verifiedAll = evaluateHarbor(
+    {
+      nodeEvidence: {
+        'node-ai': { source: 'mcp-handshake', verifiedAtIso: iso },
+        'node-github': { source: 'github-oauth', verifiedAtIso: iso },
+        'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: iso },
+        'node-live': { source: 'live-publish', verifiedAtIso: iso },
+      },
+      expressMode: true,
+    },
+    { verifiedNodeIds: ['node-adventures'] },
+  );
+  assert.equal(verifiedAll.voyagePct, 100);
+  assert.equal(verifiedAll.verifiedNodes.length, 5);
+  assert.equal(verifiedAll.state.expressMode, true);
 });
 
 test('5 Sea-Monster Boss Audits unlock Hull Shields ONLY with independent measured evidence (webseidon#69)', () => {
@@ -294,6 +359,9 @@ test('caller-supplied telemetry cannot award verified shields and invalid eviden
   const restoredV1 = parseHarborSnapshot(v1Text);
   assert.equal(restoredV1.state.siteName, 'boulder-photonics');
   assert.deepEqual(restoredV1.state.completedNodes, ['node-ai', 'node-cloudflare']);
+  assert.deepEqual(restoredV1.claimedNodes, ['node-ai', 'node-cloudflare']);
+  assert.deepEqual(restoredV1.verifiedNodes, []);
+  assert.equal(restoredV1.voyagePct, 0);
   assert.equal(restoredV1.claimedShields, 1);
   assert.equal(restoredV1.verifiedShields, 0);
   assert.equal(restoredV1.xp, 0);

@@ -347,7 +347,28 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
       body: JSON.stringify({ jsonrpc: '2.0', id: 15, method: 'tools/call', params: { name: 'get_voyage_status', arguments: { completedNodes: ['node-ai'] } } }),
     }),
   );
-  assert.equal(JSON.parse((await voyageRes.json()).result.content[0].text).voyagePct, 20);
+  const voyagePayload = JSON.parse((await voyageRes.json()).result.content[0].text);
+  assert.equal(voyagePayload.voyagePct, 0);
+  assert.deepEqual(voyagePayload.verifiedNodes, []);
+  assert.deepEqual(voyagePayload.claimedNodes, ['node-ai']);
+
+  const verifiedVoyageRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 151,
+        method: 'tools/call',
+        params: {
+          name: 'get_voyage_status',
+          arguments: { nodeEvidence: { 'node-ai': { source: 'mcp-handshake', verifiedAtIso: '2026-12-29T03:00:00.000Z' } } },
+        },
+      }),
+    }),
+  );
+  const verifiedVoyagePayload = JSON.parse((await verifiedVoyageRes.json()).result.content[0].text);
+  assert.equal(verifiedVoyagePayload.voyagePct, 20);
+  assert.deepEqual(verifiedVoyagePayload.verifiedNodes, ['node-ai']);
 
   const advRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
@@ -356,6 +377,27 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     }),
   );
   assert.equal(JSON.parse((await advRes.json()).result.content[0].text).totalAdventures, 8);
+
+  const unverifiedSuggestRes = await starterWorker.fetch(
+    new Request('https://example.org/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 170,
+        method: 'tools/call',
+        params: {
+          name: 'suggest_next_node',
+          arguments: {
+            completedNodes: ['node-ai', 'node-github', 'node-cloudflare', 'node-live', 'node-adventures'],
+            completedAdventureSteps: ['struct-roles'],
+          },
+        },
+      }),
+    }),
+  );
+  const unverifiedSuggestPayload = JSON.parse((await unverifiedSuggestRes.json()).result.content[0].text);
+  assert.equal(unverifiedSuggestPayload.recommendation.kind, 'voyage');
+  assert.equal(unverifiedSuggestPayload.recommendation.nodeId, 'node-ai');
 
   const suggestRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
@@ -367,7 +409,13 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
         params: {
           name: 'suggest_next_node',
           arguments: {
-            completedNodes: ['node-ai', 'node-github', 'node-cloudflare', 'node-live', 'node-adventures'],
+            nodeEvidence: {
+              'node-ai': { source: 'mcp-handshake', verifiedAtIso: '2026-12-29T03:00:00.000Z' },
+              'node-github': { source: 'github-oauth', verifiedAtIso: '2026-12-29T03:00:00.000Z' },
+              'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: '2026-12-29T03:00:00.000Z' },
+              'node-live': { source: 'live-publish', verifiedAtIso: '2026-12-29T03:00:00.000Z' },
+              'node-adventures': { source: 'adventures-verified', verifiedAtIso: '2026-12-29T03:00:00.000Z' },
+            },
             completedAdventureSteps: ['struct-roles'],
           },
         },
@@ -398,7 +446,8 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     }),
   );
   const exportPayload = JSON.parse((await exportRes.json()).result.content[0].text);
-  assert.equal(exportPayload.snapshot.voyagePct, 60);
+  assert.equal(exportPayload.snapshot.voyagePct, 0);
+  assert.deepEqual(exportPayload.snapshot.completedNodes, []);
   assert.equal(exportPayload.snapshot.expressMode, true);
   assert.equal(exportPayload.mcp.config.mcp.webseidon.type, 'remote');
 

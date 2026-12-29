@@ -517,6 +517,13 @@ function strictHttpsRootOrigin(raw) {
 }
 
 // packages/core/harbor-model.ts
+var BOSS_AUDITS = [
+  { id: "siren-secrets", order: 1, shield: "Shield 1: Clean Hull", monster: "Siren of Secrets", xp: 180, hpMax: 100, summary: "Zero secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, ML-DSA-65 signing." },
+  { id: "hydra-bloat", order: 2, shield: "Shield 2: Lean Rig", monster: "Hydra of Bloat", xp: 260, hpMax: 100, summary: "Startup JS <= 15 KB gzip, WebP/AVIF media, and lazy 3D asset loading." },
+  { id: "kraken-drift", order: 3, shield: "Shield 3: Zero-Card Edge", monster: "Kraken of Drift", xp: 320, hpMax: 100, summary: 'run_worker_first scoped to ["/mcp", "/api/*"] on $0 Free Workers.' },
+  { id: "leviathan-lag", order: 4, shield: "Shield 4: Navy Beacon", monster: "Leviathan of Lag", xp: 560, hpMax: 100, summary: "CLS <= 0.1, Lighthouse >= 95, #001970 light contrast, and Pause motion." },
+  { id: "phantom-fog", order: 5, shield: "Shield 5: Open Chart", monster: "Phantom of the Fog", xp: 880, hpMax: 100, summary: "/llms.txt, /mcp + server.json, JSON-LD, sitemap live, zero broken links." }
+].map((b) => ({ ...b, weakSpotPrompt: `Audit: ${b.summary}` }));
 var DEFAULT_HARBOR_STATE = Object.freeze({
   schemaVersion: 2,
   siteClass: "startup",
@@ -527,7 +534,8 @@ var DEFAULT_HARBOR_STATE = Object.freeze({
   cloudflareMode: "personal",
   client: "claude",
   expressMode: false,
-  completedNodes: ["node-ai"],
+  completedNodes: [],
+  nodeEvidence: {},
   clearedBosses: [],
   completedAdventureSteps: [],
   telemetry: {},
@@ -865,6 +873,7 @@ var HARBOR_STATE_PROPERTIES = {
   },
   expressMode: { type: "boolean" },
   completedNodes: { type: "array", items: { type: "string" } },
+  nodeEvidence: { type: "object", description: "Scoped per-node verification evidence keyed by VoyageNodeId" },
   clearedBosses: { type: "array", items: { type: "string" } },
   completedAdventureSteps: { type: "array", items: { type: "string" } },
   weeklyStreak: { type: "integer" },
@@ -890,7 +899,7 @@ var MCP_TOOLS = [
   {
     name: "get_voyage_status",
     title: "Get Voyage Status",
-    description: "Return AI-first 5-Node Setup Voyage progress (20% endowed base) and Express Mode status.",
+    description: "Return AI-first 5-Node Setup Voyage verified progress and Express Mode status.",
     annotations: readOnlyAnnotations("Get Voyage Status"),
     inputSchema: { type: "object", properties: HARBOR_STATE_PROPERTIES }
   },
@@ -1039,7 +1048,7 @@ function freezeSiteDefaults(siteDefaults) {
   return Object.freeze(picked);
 }
 function createMcpWorker(harbor, siteDefaults) {
-  const { BOSS_AUDITS, VOYAGE_NODES, evaluateHarbor: evaluateHarbor2, exportHarborSnapshot } = harbor;
+  const { BOSS_AUDITS: BOSS_AUDITS2, VOYAGE_NODES, evaluateHarbor: evaluateHarbor2, exportHarborSnapshot } = harbor;
   const defaults = freezeSiteDefaults(siteDefaults);
   const defaultSiteName = harbor.DEFAULT_HARBOR_STATE.siteName;
   const effectiveSiteName = (raw) => typeof raw === "string" && raw.trim() ? sanitizeSiteSlug(raw, defaultSiteName) : defaultSiteName;
@@ -1192,7 +1201,15 @@ function createMcpWorker(harbor, siteDefaults) {
         };
       } else if (name === "get_voyage_status") {
         const ev = evaluateHarbor2(stateArgs);
-        payload = { voyagePct: ev.voyagePct, nodes: VOYAGE_NODES, completedNodes: ev.state.completedNodes, expressMode: ev.state.expressMode };
+        payload = {
+          voyagePct: ev.voyagePct,
+          verifiedVoyagePct: ev.verifiedVoyagePct,
+          verifiedNodes: ev.verifiedNodes,
+          claimedNodes: ev.claimedNodes,
+          nodes: VOYAGE_NODES,
+          completedNodes: ev.verifiedNodes,
+          expressMode: ev.state.expressMode
+        };
       } else if (name === "suggest_next_node") {
         const ev = evaluateHarbor2(stateArgs);
         const nextAdv = ev.adventures.find((a) => !a.completed) ?? null;
@@ -1279,7 +1296,7 @@ function createMcpWorker(harbor, siteDefaults) {
         version: "2.0.0",
         voyageNodes: VOYAGE_NODES.length,
         adventures: harbor.ADVENTURES.length,
-        bossAudits: BOSS_AUDITS.length,
+        bossAudits: BOSS_AUDITS2.length,
         clients: harbor.DESKTOP_CLIENTS.length
       });
     }

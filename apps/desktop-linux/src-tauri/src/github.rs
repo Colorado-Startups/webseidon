@@ -75,8 +75,8 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str, de
         "siteName": repo_name,
         "workersUrl": workers_url,
         "expressMode": false,
-        "voyagePct": 40,
-        "completedNodes": ["node-ai", "node-github"],
+        "voyagePct": 0,
+        "completedNodes": [],
         "clearedBosses": [],
         "completedAdventureSteps": [],
         "telemetry": {},
@@ -442,7 +442,8 @@ mod tests {
         assert!(unsafe_seeds.iter().find(|(p, _)| p == ".github/workflows/deploy.yml").unwrap().1.contains("branches: [\"main\"]"));
         let harbor: serde_json::Value = serde_json::from_str(&seeds.iter().find(|(p, _)| p == ".webseidon/harbor.json").unwrap().1).unwrap();
         assert_eq!(harbor["schemaVersion"], 2);
-        assert_eq!(harbor["completedNodes"], serde_json::json!(["node-ai", "node-github"]));
+        assert_eq!(harbor["completedNodes"], serde_json::json!([]));
+        assert_eq!(harbor["voyagePct"], 0);
         let wrangler = &seeds.iter().find(|(p, _)| p == "wrangler.jsonc").unwrap().1;
         assert!(wrangler.contains("[\"/mcp\", \"/api/*\"]"));
         assert!(!wrangler.contains("r2_buckets"));

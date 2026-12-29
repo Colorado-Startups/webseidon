@@ -29,6 +29,7 @@ export interface DesktopState {
   client: string;
   expressMode: boolean;
   completedNodes: string[];
+  nodeEvidence?: Record<string, { verifiedAtIso: string; source: string; target?: string }>;
   clearedBosses: string[];
   completedAdventureSteps: string[];
   telemetry?: Record<string, unknown>;
@@ -188,7 +189,11 @@ export async function initDesktopBridge(opts: {
 
   const persist = async (): Promise<void> => {
     const snap = exportHarborSnapshot({ ...state, workersUrl: attachedOrLiveUrl ?? state.workersUrl ?? DEFAULT_STUDIO_URL });
-    const payload = { ...snap, client: state.client };
+    const payload = {
+      ...snap,
+      client: state.client,
+      ...(state.nodeEvidence && Object.keys(state.nodeEvidence).length > 0 ? { nodeEvidence: state.nodeEvidence } : {}),
+    };
     try {
       await tauri.invoke('harbor_state_save', { stateJson: JSON.stringify(payload, null, 2) });
     } catch (e) {
@@ -205,6 +210,9 @@ export async function initDesktopBridge(opts: {
       if (typeof saved.client === 'string' && saved.client) state.client = saved.client;
       if (typeof saved.expressMode === 'boolean') state.expressMode = saved.expressMode;
       if (Array.isArray(saved.completedNodes)) state.completedNodes = saved.completedNodes.map(String);
+      if (saved.nodeEvidence && typeof saved.nodeEvidence === 'object' && !Array.isArray(saved.nodeEvidence)) {
+        state.nodeEvidence = saved.nodeEvidence as DesktopState['nodeEvidence'];
+      }
       if (Array.isArray(saved.clearedBosses)) state.clearedBosses = saved.clearedBosses.map(String);
       if (Array.isArray(saved.completedAdventureSteps)) state.completedAdventureSteps = saved.completedAdventureSteps.map(String);
       if (saved.telemetry && typeof saved.telemetry === 'object' && !Array.isArray(saved.telemetry)) {
@@ -248,7 +256,6 @@ export async function initDesktopBridge(opts: {
         if (attachedOrLiveUrl !== cleanUrl) state.telemetry = {};
         attachedOrLiveUrl = cleanUrl;
         state.workersUrl = cleanUrl;
-        state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-cloudflare', 'node-live'])];
         refresh();
         await persist();
         setStatus(`Attached Worker ${cleanUrl} and upgraded /mcp snippets.`);
@@ -267,7 +274,11 @@ export async function initDesktopBridge(opts: {
       const accts = await kitIpc.cfAccounts() as unknown as CfAccount[];
       if (runGen !== cfRunGen) return;
       cfConnected = true;
-      state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-cloudflare'])];
+      state.nodeEvidence = {
+        ...(state.nodeEvidence ?? {}),
+        'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: new Date().toISOString() },
+      };
+      state.completedNodes = [...new Set([...state.completedNodes, 'node-cloudflare'])];
       const sel = doc.getElementById('accountSelect') as HTMLSelectElement | null;
       const lbl = doc.getElementById('accountLabel');
       if (sel && lbl && accts.length) {
@@ -320,7 +331,11 @@ export async function initDesktopBridge(opts: {
         state.telemetry = {};
         attachedOrLiveUrl = url;
         state.workersUrl = url;
-        state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-cloudflare', 'node-live'])];
+        state.nodeEvidence = {
+          ...(state.nodeEvidence ?? {}),
+          'node-live': { source: 'live-publish', verifiedAtIso: new Date().toISOString(), target: url },
+        };
+        state.completedNodes = [...new Set([...state.completedNodes, 'node-live'])];
         const attachIn = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
         if (attachIn) attachIn.value = url;
         refresh();
@@ -359,7 +374,11 @@ export async function initDesktopBridge(opts: {
         if (runGen !== ghPollGen) return;
         if (poll?.status === 'complete') {
           ghConnected = true;
-          state.completedNodes = [...new Set([...state.completedNodes, 'node-ai', 'node-github'])];
+          state.nodeEvidence = {
+            ...(state.nodeEvidence ?? {}),
+            'node-github': { source: 'github-oauth', verifiedAtIso: new Date().toISOString() },
+          };
+          state.completedNodes = [...new Set([...state.completedNodes, 'node-github'])];
           const repoEl = doc.getElementById('createRepoBtn') as HTMLButtonElement | null;
           if (repoEl) repoEl.disabled = false;
           let orgs: OrgEntry[] = [];

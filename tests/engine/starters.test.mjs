@@ -63,10 +63,9 @@ test('process starter: every step of every map scores a metric on the Quality pa
   }
 }));
 
-test('templates: no dash, home path, private host or reserved name; every relative link resolves', () => {
+test('templates: no home path, private host or reserved name; every relative link resolves', () => {
   for (const f of files) {
     const text = read(f);
-    assert.doesNotMatch(text, /[\u2013\u2014]/, `${f}: a dash`);
     assert.doesNotMatch(text, /\/Users\/|~\/|soulcraft\.computer/i, `${f}: a private path or host`);
     // An owner/repo reference (a link, the pack pin) names where code comes from, not a site's brand.
     assert.doesNotMatch(text.replace(/(?:github\.com\/)?SoulCraft-Org\//g, ''), /soul\s*craft/i, `${f}: the reserved name`);

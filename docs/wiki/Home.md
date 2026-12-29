@@ -1,14 +1,16 @@
 # Webseidon Wiki
 
+> Webseidon is an open-source Hero Agent from Colorado Startups. It runs in your own AI tool and can make mistakes, so inspect its previews and review Cloudflare or DNS changes before shipping ([`Colorado-Startups/brand@v5.10.0`](https://github.com/Colorado-Startups/brand/releases/tag/v5.10.0), Decision 147).
+
 ![Webseidon banner](https://raw.githubusercontent.com/Colorado-Startups/webseidon/main/docs/webseidon-banner.png)
 
 | Surface | Verified baseline | Remaining v1 acceptance |
 |---|---|---|
-| Complete-site CLI | Complete starter, public-only site defaults and signed OIDC distribution; [published versions](https://www.npmjs.com/package/@colorado-startups/webseidon) | Complete desktop source/build/publish integration; require packed-consumer QA before publication |
+| Complete-site CLI | Complete static-only starter, opt-in `--with-auth` D1 member portal on `main` (PR #88 + WS-2 PR #91: `webcrypto_modern_algorithms`, HSTS preload, Passkeys `COSE -49/-48/-50` + `EdDSA`/`ES256`, ML-KEM-768 TOTP + local SVG QR + recovery codes, `audit_pq_edge`), public-only site defaults and signed OIDC distribution; [published versions](https://www.npmjs.com/package/@colorado-startups/webseidon) | Complete desktop source/build/publish integration; require packed-consumer QA before publication |
 | Free Linux app | Existing `v1.0.0` AppImage/deb and checksums | Full customer-journey parity and fresh reviewed-SHA installable release |
-| Game | Five voyage nodes, eight adventures, five boss evaluations and 3D Harbor | Separate measured evidence from manual state; isolate sites across restart |
+| Game | Five voyage nodes, eight adventures, five boss evaluations, 3D Harbor, and advisory-only caller telemetry/manual claims (`webseidon#69`, PR #91) | Ship independent quest/audit measurement harnesses (`#68`, `C3-01`/`C3-02`/`C3-03`); isolate sites across restart (`#70`, `C3-05`) |
 | Regional websites | Geometry, placement and HUD helpers; Website browser renderer | Reusable pages, records, search, 3D runtime, attribution and fallback in generated sites |
-| MCP | HTTPS `/mcp`, site-bound public defaults, explicit alternate origins, configuration packaging and shared registry | Actual client pairing and authorized repository edits |
+| MCP | HTTPS `/mcp`, 8 tools including `audit_pq_edge`, site-bound public defaults, explicit alternate origins, configuration packaging and shared registry | Actual client pairing and authorized repository edits |
 | Store companion | Naming and unsigned packaging verified | Product QA, final candidates and confirmed submissions; not currently store-ready |
 
 ## Priority pickup
@@ -40,7 +42,7 @@ flowchart LR
 | Contract | Rule |
 |---|---|
 | Public release | Free Linux AppImage/deb plus open-source engine, CLI and starter; see [releases](https://github.com/Colorado-Startups/webseidon/releases) |
-| Pairing | Generated configurations for 13+ surfaces are not proof that every client/version is tested; require an actual tool call |
+| Pairing | Generated AI app configs are not proof that every client/version is tested; require an actual tool call |
 | Provider accounts | Guide account creation and automate permitted configuration after authorization; account holders retain identity, consent and billing decisions |
 | Direct MCP | Required independently of marketplace or directory listing approval |
 | OpenAI directory | Identity/Persona-based submission is declined by owner policy, not completed; direct MCP support remains |

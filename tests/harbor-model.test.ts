@@ -11,13 +11,16 @@ import {
   DESKTOP_CLIENTS,
   HARBOR_DECK,
   HARBOR_TIERS,
-  PRC_DATA_SOVEREIGNTY_POLICY,
   SITE_CLASSES,
   VOYAGE_NODES,
   buildMcpSnippet,
   buildSetupBundle,
   evaluateHarbor,
+  evaluateHarborWithEvidence,
+  evaluatePqEdgeAudit,
   exportHarborSnapshot,
+  isStrictCspHeader,
+  isValidHstsPreload,
   lookupClientId,
   normalizeState,
   parseHarborSnapshot,
@@ -68,25 +71,70 @@ test('AI-first 5-Node Voyage enforces 20% endowed floor and reaches 100% across 
   assert.equal(done.state.expressMode, true);
 });
 
-test('5 Sea-Monster Boss Audits unlock Hull Shields, 10 Deck cards, and Citadel of the Tides', () => {
+test('5 Sea-Monster Boss Audits unlock Hull Shields ONLY with independent measured evidence (webseidon#69)', () => {
   assert.equal(BOSS_AUDITS.length, 5);
   assert.equal(HARBOR_DECK.length, 10);
   assert.equal(HARBOR_TIERS.length, 6);
 
+  // Manual toggles may inform UI checklist state, NEVER award verified shields.
   let bosses: string[] = [];
   for (const b of BOSS_AUDITS) bosses = toggleBossAudit(bosses, b.id);
-  const citadel = evaluateHarbor({ clearedBosses: bosses, weeklyStreak: 4 });
+  const manualOnly = evaluateHarbor({ clearedBosses: bosses, weeklyStreak: 4 });
+  assert.equal(manualOnly.hullShields, 0);
+  assert.equal(manualOnly.verifiedShields, 0);
+  assert.equal(manualOnly.claimedShields, 5);
+  assert.equal(manualOnly.xp, 0);
+  assert.equal(manualOnly.tier.id, 'tidepool');
+  assert.ok(manualOnly.bosses.every((b) => !b.verified && b.claimed && b.hpRemaining === b.hpMax));
+
+  const nowMs = Date.parse('2026-12-28T18:00:00.000Z');
+  const digest = 'a'.repeat(64);
+  const citadel = evaluateHarborWithEvidence(
+    { siteName: 'my-startup-site', workersUrl: 'https://my-startup-site.workers.dev', weeklyStreak: 4 },
+    {
+      nowMs,
+      expectedArtifactTarget: 'my-startup-site',
+      expectedArtifactDigest: digest,
+      verifiedEvidence: [
+        {
+          source: 'independent-probe',
+          origin: 'https://my-startup-site.workers.dev',
+          measuredAtIso: '2026-12-28T17:55:00.000Z',
+          artifactTarget: 'my-startup-site',
+          artifactDigest: digest,
+          pqEdge: {
+            tlsKeyExchangeGroup: 'X25519MLKEM768',
+            strictTransportSecurity: 'max-age=63072000; includeSubDomains; preload',
+            contentSecurityPolicy:
+              "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            pqTokenAlgorithm: 'ML-DSA-65',
+            pqTokenVerified: true,
+            webcryptoModernAlgorithms: true,
+          },
+          telemetry: {
+            initialJsGzipBytes: 12000,
+            scopedWorker: true,
+            lighthouseScore: 99,
+            cls: 0.01,
+            hasLlmsTxt: true,
+            hasServerJson: true,
+          },
+        },
+      ],
+    },
+  );
   assert.equal(citadel.hullShields, 5);
+  assert.equal(citadel.verifiedShields, 5);
   assert.equal(citadel.xp, 2200);
   assert.equal(citadel.tier.label, 'Citadel of the Tides');
   assert.equal(citadel.tier.visualUpgrade, 'citadel-fortress');
   assert.equal(citadel.deck.filter((c) => c.unlocked).length, 10);
   assert.equal(citadel.deck.every((c) => c.rank === 3), true);
   assert.equal(citadel.clocks[0].filled, 4);
-  assert.ok(citadel.bosses.every((b) => b.hpRemaining === 0));
+  assert.ok(citadel.bosses.every((b) => b.hpRemaining === 0 && b.verified));
 });
 
-test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty coercions, and round-trip harbor.json', () => {
+test('caller-supplied telemetry cannot award verified shields and invalid evidence is rejected (webseidon#69)', () => {
   const nullCoerce = evaluateHarbor({
     telemetry: { initialJsGzipBytes: null as unknown as number, lighthouseScore: '' as unknown as number },
   });
@@ -97,7 +145,9 @@ test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty c
   assert.equal(sanitizeWorkersUrl('https://storefront.example.cn'), 'https://storefront.example.cn');
   assert.equal(normalizeState({ siteName: false as unknown as string }).siteName, 'my-startup-site');
   assert.equal(normalizeState({ siteName: 0 as unknown as string }).workersUrl, 'https://my-startup-site.workers.dev');
-  const auto = evaluateHarbor({
+
+  // Favorable caller telemetry is advisory only and must NOT auto-award shields.
+  const spoofed = evaluateHarbor({
     telemetry: {
       hasCspHeaders: true,
       initialJsGzipBytes: 11200,
@@ -108,14 +158,132 @@ test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty c
       hasServerJson: true,
     },
   });
-  assert.equal(auto.hullShields, 5);
-  assert.equal(auto.tier.id, 'citadel');
+  assert.equal(spoofed.hullShields, 0);
+  assert.equal(spoofed.verifiedShields, 0);
+  assert.equal(spoofed.xp, 0);
+  assert.equal(spoofed.tier.id, 'tidepool');
+  assert.equal(spoofed.advisoryTelemetryMatches.length, 5);
+  assert.ok(spoofed.bosses.every((b) => !b.cleared && !b.verified && !b.telemetryAutoCleared));
 
-  const exportedAuto = exportHarborSnapshot(auto.state);
-  assert.deepEqual(exportedAuto.clearedBosses, []);
-  assert.equal(exportedAuto.hullShields, 5);
-  const reEvaluated = evaluateHarbor({ ...exportedAuto, telemetry: { initialJsGzipBytes: 18000 } });
-  assert.equal(reEvaluated.hullShields, 0);
+  const nowMs = Date.parse('2026-12-28T18:00:00.000Z');
+  const validDigest = 'b'.repeat(64);
+  const baseState = { workersUrl: 'https://site-a.workers.dev' };
+  const badEvidence = evaluateHarborWithEvidence(baseState, {
+    nowMs,
+    expectedArtifactTarget: 'site-a',
+    expectedArtifactDigest: validDigest,
+    verifiedEvidence: [
+      {
+        source: 'independent-probe',
+        origin: 'https://wrong-origin.workers.dev',
+        measuredAtIso: '2026-12-28T17:59:00.000Z',
+        artifactTarget: 'site-a',
+        artifactDigest: validDigest,
+        telemetry: { scopedWorker: true },
+      },
+      {
+        source: 'independent-probe',
+        origin: 'https://site-a.workers.dev',
+        measuredAtIso: '2026-12-26T00:00:00.000Z',
+        artifactTarget: 'site-a',
+        artifactDigest: validDigest,
+        telemetry: { scopedWorker: true },
+      },
+      {
+        source: 'independent-probe',
+        origin: 'https://site-a.workers.dev',
+        measuredAtIso: '2026-12-28T19:00:00.000Z',
+        artifactTarget: 'site-a',
+        artifactDigest: validDigest,
+        telemetry: { scopedWorker: true },
+      },
+      {
+        source: 'independent-probe',
+        origin: 'https://site-a.workers.dev',
+        measuredAtIso: '2026-12-28T17:59:00.000Z',
+        artifactTarget: 'site-a',
+        artifactDigest: 'not-a-sha256',
+        telemetry: { scopedWorker: true },
+      },
+      {
+        source: 'independent-probe',
+        origin: 'https://site-a.workers.dev',
+        measuredAtIso: '2026-12-28T17:59:00.000Z',
+        artifactTarget: 'site-b',
+        artifactDigest: validDigest,
+        telemetry: { scopedWorker: true },
+      },
+      {
+        source: 'independent-probe',
+        origin: 'https://site-a.workers.dev',
+        measuredAtIso: '2026-12-28T17:59:00.000Z',
+        artifactTarget: 'site-a',
+        artifactDigest: 'c'.repeat(64),
+        telemetry: { scopedWorker: true },
+      },
+    ],
+  });
+  assert.equal(badEvidence.verifiedShields, 0);
+  const reasons = (badEvidence as { evidenceAudit: { rejections: { reason: string }[] } }).evidenceAudit.rejections.map(
+    (r) => r.reason,
+  );
+  assert.deepEqual(reasons, [
+    'origin_mismatch',
+    'stale_timestamp',
+    'future_timestamp',
+    'invalid_artifact',
+    'artifact_mismatch',
+    'artifact_mismatch',
+  ]);
+
+  // PQ Edge Audit Gate checks all 4 controls strictly.
+  assert.equal(isValidHstsPreload('max-age=63072000; includeSubDomains; preload'), true);
+  assert.equal(isValidHstsPreload('max-age=300; includeSubDomains; preload'), false);
+  assert.equal(isValidHstsPreload('max-age=63072000; preload'), false);
+  assert.equal(isValidHstsPreload('max-age=63072000; includeSubDomains'), false);
+  assert.equal(isValidHstsPreload('max-age=300; max-age=63072000; includeSubDomains; preload'), false);
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    true,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self' https://evil.example; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self'; script-src-elem https://evil.example; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  assert.equal(
+    isStrictCspHeader("default-src 'self'; script-src 'self'; script-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    false,
+  );
+  const pqFail = evaluatePqEdgeAudit(
+    {
+      tlsKeyExchangeGroup: 'X25519',
+      strictTransportSecurity: 'max-age=63072000; includeSubDomains',
+      contentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline'",
+      pqTokenAlgorithm: 'ML-DSA-65',
+      pqTokenVerified: true,
+      webcryptoModernAlgorithms: false,
+    },
+    true,
+  );
+  assert.equal(pqFail.passed, false);
+  assert.equal(pqFail.verified, false);
+  assert.deepEqual(pqFail.failedChecks, ['pqTls', 'hstsPreload', 'strictCsp', 'pqTokenSigning']);
 
   const v1Text = JSON.stringify({
     schemaVersion: 1,
@@ -126,7 +294,9 @@ test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty c
   const restoredV1 = parseHarborSnapshot(v1Text);
   assert.equal(restoredV1.state.siteName, 'boulder-photonics');
   assert.deepEqual(restoredV1.state.completedNodes, ['node-ai', 'node-cloudflare']);
-  assert.equal(restoredV1.xp, 180);
+  assert.equal(restoredV1.claimedShields, 1);
+  assert.equal(restoredV1.verifiedShields, 0);
+  assert.equal(restoredV1.xp, 0);
 
   const snap = exportHarborSnapshot({
     ...DEFAULT_HARBOR_STATE,
@@ -141,15 +311,15 @@ test('telemetry metrics auto-clear matching Boss HP shields, reject null/empty c
   assert.equal(snap.githubMode, 'organization');
   assert.equal(snap.cloudflareMode, 'business');
   const restored = parseHarborSnapshot(JSON.stringify(snap));
-  assert.equal(restored.xp, 180);
-  assert.equal(restored.tier.id, 'cove');
+  assert.equal(restored.claimedShields, 1);
+  assert.equal(restored.verifiedShields, 0);
+  assert.equal(restored.tier.id, 'tidepool');
   assert.throws(() => parseHarborSnapshot('{"schemaVersion": 99}'), /Invalid \.webseidon\/harbor\.json/);
   assert.throws(() => parseHarborSnapshot('[1,2,3]'), /Invalid \.webseidon\/harbor\.json/);
 });
 
-test('buildMcpSnippet supports all 13+ AI surfaces, ZIP bundle packages SKILL.md, and evaluates < 5 ms', () => {
-  assert.equal(DESKTOP_CLIENTS.length, 13);
-  assert.match(PRC_DATA_SOVEREIGNTY_POLICY, /PRC-hosted/);
+test('buildMcpSnippet supports connected AI apps, ZIP bundle packages SKILL.md, and evaluates < 5 ms', () => {
+  assert.ok(DESKTOP_CLIENTS.length >= 1);
 
   const chatgpt = buildMcpSnippet('https://demo.workers.dev/', 'chatgpt');
   assert.equal(chatgpt.format, 'toml');

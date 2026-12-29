@@ -343,7 +343,6 @@ function getClient(idOrAlias) {
 }
 
 // packages/core/clients.ts
-var PRC_DATA_SOVEREIGNTY_POLICY = `PRC-hosted cloud AI backends (${PRC_BLOCKED_DOMAINS.length} blocked domains) remain excluded for data sovereignty; all non-PRC desktop, local, and enterprise AI surfaces are supported.`;
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
@@ -720,8 +719,8 @@ var BOSS_AUDITS = [
     monster: "Siren of Secrets",
     xp: 180,
     hpMax: 100,
-    summary: "Zero secrets in git, zero inline scripts, strict SHA-256 CSP, cookie-free GPC headers.",
-    weakSpotPrompt: "Audit my repo for secret patterns, inline scripts, and generate strict public/_headers CSP."
+    summary: "Zero secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, ML-DSA-65 signing.",
+    weakSpotPrompt: "Audit secrets, CSP, HSTS preload, X25519MLKEM768 TLS, and ML-DSA-65 signing."
   },
   {
     id: "hydra-bloat",
@@ -821,24 +820,23 @@ function uniqueValid(list, validSet, legacyMap) {
 }
 function clampTelemetry(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const src = raw;
-  const num = (v, min, max) => {
-    if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return void 0;
+  const s = raw;
+  const out = {};
+  const setN = (k, max) => {
+    const v = s[k];
+    if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return;
     const n = Number(v);
-    return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
+    if (Number.isFinite(n) && n >= 0 && n <= max) out[k] = n;
   };
-  const bool = (v) => typeof v === "boolean" ? v : void 0;
-  return {
-    ...num(src.lighthouseScore, 0, 100) !== void 0 ? { lighthouseScore: num(src.lighthouseScore, 0, 100) } : {},
-    ...num(src.cls, 0, 10) !== void 0 ? { cls: num(src.cls, 0, 10) } : {},
-    ...num(src.initialJsGzipBytes, 0, 5e6) !== void 0 ? { initialJsGzipBytes: num(src.initialJsGzipBytes, 0, 5e6) } : {},
-    ...num(src.pageViewsMonthly, 0, 1e8) !== void 0 ? { pageViewsMonthly: num(src.pageViewsMonthly, 0, 1e8) } : {},
-    ...bool(src.hasLlmsTxt) !== void 0 ? { hasLlmsTxt: bool(src.hasLlmsTxt) } : {},
-    ...bool(src.hasServerJson) !== void 0 ? { hasServerJson: bool(src.hasServerJson) } : {},
-    ...bool(src.hasCspHeaders) !== void 0 ? { hasCspHeaders: bool(src.hasCspHeaders) } : {},
-    ...bool(src.scopedWorker) !== void 0 ? { scopedWorker: bool(src.scopedWorker) } : {},
-    ...typeof src.measuredAtIso === "string" && src.measuredAtIso ? { measuredAtIso: src.measuredAtIso.slice(0, 64) } : {}
-  };
+  setN("lighthouseScore", 100);
+  setN("cls", 10);
+  setN("initialJsGzipBytes", 5e6);
+  setN("pageViewsMonthly", 1e8);
+  for (const k of ["hasLlmsTxt", "hasServerJson", "hasCspHeaders", "scopedWorker"]) {
+    if (typeof s[k] === "boolean") out[k] = s[k];
+  }
+  if (typeof s.measuredAtIso === "string" && s.measuredAtIso) out.measuredAtIso = s.measuredAtIso.slice(0, 64);
+  return out;
 }
 function normalizeState(raw = {}) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -883,7 +881,7 @@ function computeTier(xp) {
   const nextTier = HARBOR_TIERS[idx + 1] ?? null;
   return { current, nextTier, xpToNext: nextTier ? Math.max(0, nextTier.minXp - xp) : 0 };
 }
-function autoClearedFromTelemetry(t) {
+function advisoryFromTelemetry(t) {
   const out = /* @__PURE__ */ new Set();
   if (t.hasCspHeaders) out.add("siren-secrets");
   if (t.initialJsGzipBytes !== void 0 && t.initialJsGzipBytes <= 15360) out.add("hydra-bloat");
@@ -894,42 +892,51 @@ function autoClearedFromTelemetry(t) {
   if (t.hasLlmsTxt && t.hasServerJson) out.add("phantom-fog");
   return out;
 }
-function evaluateHarbor(raw = {}) {
+function evaluateHarbor(raw = {}, verified) {
   const state = normalizeState(raw);
   const nodeSet = new Set(state.completedNodes);
-  const telemetryCleared = autoClearedFromTelemetry(state.telemetry);
-  const bossSet = /* @__PURE__ */ new Set([...state.clearedBosses, ...telemetryCleared]);
+  const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
+  const manualSet = new Set(state.clearedBosses);
+  const advisorySet = advisoryFromTelemetry(state.telemetry);
+  const verifiedSet = new Set(uniqueValid(verified?.verifiedBossIds, bossIds));
   const voyagePct = Math.round(state.completedNodes.length / VOYAGE_NODES.length * 100);
-  const bossXp = BOSS_AUDITS.reduce((sum, b) => sum + (bossSet.has(b.id) ? b.xp : 0), 0);
+  const bossXp = BOSS_AUDITS.reduce((sum, b) => sum + (verifiedSet.has(b.id) ? b.xp : 0), 0);
   const maxXp = BOSS_AUDITS.reduce((sum, b) => sum + b.xp, 0);
   const advEval = evaluateAdventures(state.completedAdventureSteps);
   const xp = bossXp;
   const totalScoreXp = bossXp + advEval.adventureXp;
-  const hullShields = bossSet.size;
+  const hullShields = verifiedSet.size;
   const tierInfo = computeTier(xp);
   const nextNode = VOYAGE_NODES.find((n) => !nodeSet.has(n.id)) ?? null;
-  const nextBoss = BOSS_AUDITS.find((b) => !bossSet.has(b.id)) ?? null;
+  const nextBoss = BOSS_AUDITS.find((b) => !verifiedSet.has(b.id)) ?? null;
   const mcp = buildMcpSnippet(state.workersUrl, state.client);
   const bosses = BOSS_AUDITS.map((b) => {
-    const cleared = bossSet.has(b.id);
+    const isVerified = verifiedSet.has(b.id);
+    const claimed = manualSet.has(b.id);
+    const advisoryMatch = advisorySet.has(b.id);
+    const verificationStatus = isVerified ? "verified" : claimed || advisoryMatch ? "unverified" : "guarding";
     return {
       ...b,
-      cleared,
-      hpRemaining: cleared ? 0 : b.hpMax,
-      telemetryAutoCleared: telemetryCleared.has(b.id)
+      cleared: isVerified,
+      verified: isVerified,
+      claimed,
+      advisoryMatch,
+      verificationStatus,
+      hpRemaining: isVerified ? 0 : b.hpMax,
+      telemetryAutoCleared: false
     };
   });
   const deck = HARBOR_DECK.map((card) => ({
     ...card,
-    unlocked: bossSet.has(card.bossId),
-    rank: bossSet.has(card.bossId) ? xp >= 1400 ? 3 : xp >= 800 ? 2 : 1 : 0
+    unlocked: verifiedSet.has(card.bossId),
+    rank: verifiedSet.has(card.bossId) ? xp >= 1400 ? 3 : xp >= 800 ? 2 : 1 : 0
   }));
   const clocks = [
     { id: "clock-cadence", label: "Shipping Cadence", filled: Math.min(4, state.weeklyStreak), segments: 4 },
-    { id: "clock-js", label: "JS Budget <= 15 KB", filled: bossSet.has("hydra-bloat") ? 4 : 1, segments: 4 },
-    { id: "clock-secrets", label: "Clean Secrets & CSP", filled: bossSet.has("siren-secrets") ? 4 : 1, segments: 4 },
-    { id: "clock-edge", label: "$0 Edge Route Lock", filled: bossSet.has("kraken-drift") ? 4 : 1, segments: 4 },
-    { id: "clock-aeo", label: "AEO & Lighthouse 95+", filled: bossSet.has("leviathan-lag") && bossSet.has("phantom-fog") ? 4 : bossSet.has("leviathan-lag") || bossSet.has("phantom-fog") ? 2 : 1, segments: 4 }
+    { id: "clock-js", label: "JS Budget <= 15 KB", filled: verifiedSet.has("hydra-bloat") ? 4 : 1, segments: 4 },
+    { id: "clock-secrets", label: "Clean Secrets & PQ Edge", filled: verifiedSet.has("siren-secrets") ? 4 : 1, segments: 4 },
+    { id: "clock-edge", label: "$0 Edge Route Lock", filled: verifiedSet.has("kraken-drift") ? 4 : 1, segments: 4 },
+    { id: "clock-aeo", label: "AEO & Lighthouse 95+", filled: verifiedSet.has("leviathan-lag") && verifiedSet.has("phantom-fog") ? 4 : verifiedSet.has("leviathan-lag") || verifiedSet.has("phantom-fog") ? 2 : 1, segments: 4 }
   ];
   return {
     state,
@@ -943,7 +950,12 @@ function evaluateHarbor(raw = {}) {
     adventures: advEval.adventures,
     bosses,
     hullShields,
+    verifiedShields: verifiedSet.size,
+    claimedShields: manualSet.size,
+    advisoryTelemetryMatches: [...advisorySet],
     maxShields: BOSS_AUDITS.length,
+    ...verified?.pqEdgeAudit !== void 0 ? { pqEdgeAudit: verified.pqEdgeAudit } : {},
+    ...verified?.evidenceAudit !== void 0 ? { evidenceAudit: verified.evidenceAudit } : {},
     tier: tierInfo.current,
     nextTier: tierInfo.nextTier,
     xpToNext: tierInfo.xpToNext,
@@ -1268,7 +1280,7 @@ function mcpMergeGuide(endpoint) {
   return [
     `# Untested MCP Config Exports (${DESKTOP_CLIENTS.length} Surfaces)`,
     "",
-    `Remote Streamable HTTP endpoint: ${endpoint}`,
+    `Remote endpoint: ${endpoint}`,
     "",
     "Generated config files are untested exports; run an actual `/mcp` tool call in your client to verify pairing.",
     "",
@@ -1277,7 +1289,7 @@ function mcpMergeGuide(endpoint) {
     "- Cloud and commercial AI clients require your own separate account or subscription with that provider; Webseidon never bills or subscribes automatically.",
     "- Direct Streamable HTTP `/mcp` pairing remains required; identity/Persona-based OpenAI directory submission is declined by owner policy.",
     "- GitHub and Cloudflare account creation, 2FA/recovery, terms, and any billing stay provider-owned (`https://github.com/signup` and `https://dash.cloudflare.com/sign-up`).",
-    `- Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
+    "- Requests go only to your connected AI app and Worker; blocked domains use isBlockedPrcDomain().",
     "",
     "Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:",
     "",
@@ -1332,7 +1344,7 @@ function buildSetupBundle({
 
 // packages/cli/index.ts
 var VALUE_FLAGS = /* @__PURE__ */ new Set(["--dir", "--url", "--class", "--client", "--out", "--file", "--site"]);
-var BOOL_FLAGS = /* @__PURE__ */ new Set(["--json", "--help", "-h", "--force"]);
+var BOOL_FLAGS = /* @__PURE__ */ new Set(["--json", "--help", "-h", "--force", "--with-auth"]);
 function parseSubArgs(args) {
   const flags = /* @__PURE__ */ new Map();
   const bools = /* @__PURE__ */ new Set();
@@ -1365,8 +1377,8 @@ function formatHelp() {
     "Usage: webseidon <command> [options]",
     "",
     "Commands:",
-    "  create [site-name] --url <https-site-origin> [--dir <empty-path>] [--class <site-class>] [--json]",
-    "      Generate a complete Astro + Worker site in an empty directory. Never overwrites existing files.",
+    "  create [site-name] --url <https-site-origin> [--dir <empty-path>] [--class <site-class>] [--with-auth] [--json]",
+    "      Generate a complete Astro + Worker site in an empty directory (static-only by default; pass --with-auth for opt-in D1 login and /account/ portal). Never overwrites existing files.",
     "  init [site-name] [--dir <path>] [--url <workers-url>] [--class <site-class>] [--force] [--json]",
     "      Create <dir>/.webseidon/harbor.json (schemaVersion 2) without overwriting existing progress unless --force.",
     "  pair [--client <id>] [--url <workers-url>] [--json]",
@@ -1385,7 +1397,8 @@ function requireSiteOrigin(raw) {
   }
   return origin;
 }
-function scaffoldStarter(targetDir, siteName, origin) {
+function scaffoldStarter(targetDir, siteName, origin, options = {}) {
+  const withAuth = options.withAuth === true;
   if (existsSync(targetDir) && (lstatSync(targetDir).isSymbolicLink() || !lstatSync(targetDir).isDirectory() || readdirSync(targetDir).length > 0)) {
     throw new Error(`Site directory must be empty and not a symlink: ${targetDir}`);
   }
@@ -1393,20 +1406,36 @@ function scaffoldStarter(targetDir, siteName, origin) {
   const starter = [resolve(moduleDir, "../starter"), resolve(moduleDir, "../../starter")].find((candidate) => existsSync(join(candidate, "astro.config.mjs")));
   if (!starter) throw new Error("Complete starter is missing from the Webseidon installation.");
   const files = /* @__PURE__ */ new Map();
-  const collect = (dir, prefix = "") => {
+  const collect = (dir, prefix = "", skipDirs) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon"].includes(entry.name)) continue;
+      if (skipDirs.has(entry.name)) continue;
       const relative = join(prefix, entry.name);
-      if (entry.isDirectory()) collect(join(dir, entry.name), relative);
+      if (entry.isDirectory()) collect(join(dir, entry.name), relative, skipDirs);
       else if (entry.isFile()) files.set(relative, readFileSync(join(dir, entry.name)));
       else throw new Error(`Unsupported starter entry: ${relative}`);
     }
   };
-  collect(starter);
-  files.set(".gitignore", Buffer.from("node_modules/\ndist/\n.astro/\n.wrangler/\n.env\n.env.*\n!.env.example\n"));
+  const baseSkip = /* @__PURE__ */ new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon", "auth"]);
+  collect(starter, "", baseSkip);
+  if (withAuth) {
+    const authOverlay = join(starter, "auth");
+    if (!existsSync(join(authOverlay, "migrations/0001_core_auth.sql"))) {
+      throw new Error("Auth starter overlay is missing from the Webseidon installation.");
+    }
+    const authSkip = /* @__PURE__ */ new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon"]);
+    collect(authOverlay, "", authSkip);
+  }
+  files.set(".gitignore", Buffer.from("node_modules/\ndist/\n.astro/\n.wrangler/\n.env\n.env.*\n!.env.example\n.dev.vars\n.dev.vars.*\n"));
   for (const name of ["LICENSE", "NOTICE"]) files.set(name, readFileSync(join(starter, "..", name)));
   const manifest = JSON.parse(files.get("package.json").toString());
   manifest.name = siteName;
+  if (withAuth) {
+    manifest.scripts = {
+      ...manifest.scripts,
+      "db:migrate:local": "wrangler d1 migrations apply DB --local",
+      "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+    };
+  }
   files.set("package.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}
 `));
   const lock = JSON.parse(files.get("package-lock.json").toString());
@@ -1416,6 +1445,27 @@ function scaffoldStarter(targetDir, siteName, origin) {
 `));
   const wrangler = JSON.parse(files.get("wrangler.jsonc").toString());
   wrangler.name = siteName;
+  if (withAuth) {
+    wrangler.d1_databases = [
+      {
+        binding: "DB",
+        database_name: `${siteName}-db`,
+        database_id: "REPLACE_WITH_D1_DATABASE_ID",
+        migrations_dir: "migrations"
+      }
+    ];
+    wrangler.ratelimits = [
+      {
+        name: "AUTH_RATE_LIMIT",
+        namespace_id: "1001",
+        simple: { limit: 10, period: 60 }
+      }
+    ];
+    wrangler.vars = {
+      ...wrangler.vars ?? {},
+      TURNSTILE_SITE_KEY: ""
+    };
+  }
   files.set("wrangler.jsonc", Buffer.from(`${JSON.stringify(wrangler, null, 2)}
 `));
   const config = files.get("astro.config.mjs").toString();
@@ -1444,13 +1494,23 @@ function runCli(argv, cwd = process.cwd()) {
 ${formatHelp()}` };
   }
   const asJson = parsed.bools.has("--json");
+  const withAuth = parsed.bools.has("--with-auth");
+  if (withAuth && sub !== "create") {
+    return {
+      code: 2,
+      stdout: "",
+      stderr: `webseidon argument error: --with-auth is only supported with create
+
+${formatHelp()}`
+    };
+  }
   try {
     if (sub === "init" || sub === "create") {
       const rawSite = parsed.flags.get("--site") ?? parsed.positionals[0] ?? "my-webseidon-site";
       const siteName = sanitizeSiteSlug(rawSite);
       const targetDir = resolve(cwd, parsed.flags.get("--dir") ?? (sub === "create" ? siteName : "."));
       const workersUrl = sub === "create" ? requireSiteOrigin(parsed.flags.get("--url")) : sanitizeWorkersUrl(parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev", siteName);
-      if (sub === "create") scaffoldStarter(targetDir, siteName, workersUrl);
+      if (sub === "create") scaffoldStarter(targetDir, siteName, workersUrl, { withAuth });
       const siteClass = parsed.flags.get("--class") ?? "startup";
       const state = normalizeState({ siteName, workersUrl, siteClass, ...sub === "create" ? { completedNodes: [] } : {} });
       const snapshot = exportHarborSnapshot(state);
@@ -1478,11 +1538,15 @@ ${formatHelp()}` };
         mcpEndpoint: `${state.workersUrl.replace(/\/+$/, "")}/mcp`,
         clientsSupported: DESKTOP_CLIENTS.length,
         harbor: snapshot,
-        ...sub === "create" ? { directory: targetDir, nextSteps: ["npm install", "npm run build", "npm run preview"] } : {}
+        ...sub === "create" ? {
+          directory: targetDir,
+          ...withAuth ? { authEnabled: true } : {},
+          nextSteps: withAuth ? ["npm install", "npm run db:migrate:local", "npm run build", "npm run preview"] : ["npm install", "npm run build", "npm run preview"]
+        } : {}
       };
       return {
         code: 0,
-        stdout: asJson ? JSON.stringify(summary, null, 2) : sub === "create" ? `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.` : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
+        stdout: asJson ? JSON.stringify(summary, null, 2) : sub === "create" ? withAuth ? `Created auth-enabled site at ${targetDir}. In that directory, run npm install, npm run db:migrate:local, npm run build, then npm run preview. Set PASSWORD_PEPPER, RESEND_API_KEY, AUTH_FROM_EMAIL, PQ_KEM_PRIVATE_SEED, and PQ_SIGNING_PRIVATE_SEED with wrangler secret put before deploying (and if enabling Turnstile, set both build-time PUBLIC_TURNSTILE_SITE_KEY before npm run build and Worker secret TURNSTILE_SECRET_KEY).` : `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.` : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
         stderr: ""
       };
     }

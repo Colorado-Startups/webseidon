@@ -14,7 +14,7 @@ Use the channels below to ask questions, report bugs, or propose new starter rul
 | Check | Command |
 |---|---|
 | Plugin manifest and skills | `node tools/check_plugin.ts` |
-| Voice and dash rules | `node tools/voice_lint.ts` |
+| Human voice guidance (non-blocking) | `plugin/skills/human-copy/SKILL.md` |
 | Engine starters and maps | `node tests/engine.ts` |
 | Hook guard rules | `node templates/hooks/guards.mts --self-test` |
 

@@ -15,12 +15,17 @@ const starterWorker = (
   }
 ).default;
 
-test('starter wrangler.jsonc scopes run_worker_first to /mcp and /api/* on $0 edge', () => {
+test('starter wrangler.jsonc scopes run_worker_first to /mcp and /api/* and enables webcrypto_modern_algorithms', () => {
   const cfg = JSON.parse(readFileSync(join(ROOT, 'starter/wrangler.jsonc'), 'utf8'));
   assert.deepEqual(cfg.assets.run_worker_first, ['/mcp', '/api/*']);
+  assert.deepEqual(cfg.compatibility_flags, ['webcrypto_modern_algorithms']);
   assert.equal(cfg.r2_buckets, undefined);
   assert.equal(cfg.d1_databases, undefined);
   assert.equal(cfg.account_id, undefined);
+  for (const rel of ['starter/public/_headers', 'starter/auth/public/_headers']) {
+    const headers = readFileSync(join(ROOT, rel), 'utf8');
+    assert.match(headers, /Strict-Transport-Security:\s*max-age=63072000;\s*includeSubDomains;\s*preload/i);
+  }
 });
 
 test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 telemetry, and #5 preview', async () => {
@@ -124,6 +129,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     'list_adventures',
     'export_blueprint',
     'get_preview_url',
+    'audit_pq_edge',
     'ingest_boss_telemetry',
   ]);
   for (const tool of listJson.result.tools) {
@@ -157,10 +163,16 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
       }),
     }),
   );
+  assert.match(
+    callRes.headers.get('strict-transport-security') ?? '',
+    /max-age=63072000;\s*includeSubDomains;\s*preload/i,
+  );
   const payload = JSON.parse((await callRes.json()).result.content[0].text);
-  assert.equal(payload.hullShields, 2);
-  assert.equal(payload.xp, 440);
-  assert.equal(payload.tier.label, 'Breakwater');
+  assert.equal(payload.hullShields, 0);
+  assert.equal(payload.verifiedShields, 0);
+  assert.equal(payload.claimedShields, 2);
+  assert.equal(payload.xp, 0);
+  assert.equal(payload.tier.label, 'Tidepool');
 
   const previewRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
@@ -203,8 +215,101 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   );
   const telePayload = JSON.parse((await teleRes.json()).result.content[0].text);
   assert.equal(telePayload.source, 'lighthouse-lhr');
+  assert.equal(telePayload.verified, false);
   assert.equal(telePayload.telemetry.lighthouseScore, 98);
-  assert.equal(telePayload.evaluation.hullShields, 2);
+  assert.equal(telePayload.evaluation.hullShields, 0);
+  assert.equal(telePayload.evaluation.verifiedShields, 0);
+  assert.deepEqual(telePayload.advisoryMatches.sort(), ['leviathan-lag', 'phantom-fog']);
+  assert.ok(telePayload.warnings.some((w: string) => /advisory only/i.test(w)));
+
+  // audit_pq_edge ignores caller-supplied headers/pqEdge and requires runtime cf.tlsClientKeyExchangeGroup + matching origin.
+  const spoofReq = new Request('https://my-site.workers.dev/mcp', {
+    method: 'POST',
+    headers: { 'x-pq-tls-status': 'pq:X25519MLKEM768' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 90,
+      method: 'tools/call',
+      params: {
+        name: 'audit_pq_edge',
+        arguments: {
+          siteName: 'my-site',
+          workersUrl: 'https://my-site.workers.dev',
+          pqEdge: {
+            tlsKeyExchangeGroup: 'X25519MLKEM768',
+            strictTransportSecurity: 'max-age=63072000; includeSubDomains; preload',
+            contentSecurityPolicy: "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            pqTokenAlgorithm: 'ML-DSA-65',
+            pqTokenVerified: true,
+            webcryptoModernAlgorithms: true,
+          },
+          verifiedEvidence: [
+            {
+              source: 'independent-probe',
+              origin: 'https://my-site.workers.dev',
+              measuredAtIso: new Date().toISOString(),
+              telemetry: { scopedWorker: true },
+            },
+          ],
+        },
+      },
+    }),
+  });
+  const spoofRes = await starterWorker.fetch(spoofReq);
+  assert.equal(spoofRes.headers.get('x-pq-tls-status'), 'unavailable:none');
+  const spoofPayload = JSON.parse((await spoofRes.json()).result.content[0].text);
+  assert.equal(spoofPayload.pqEdgeAudit.checks.pqTls, false);
+  assert.equal(spoofPayload.verifiedShields, 0);
+  assert.equal(spoofPayload.hullShields, 0);
+
+  const pqReq = new Request('https://my-site.workers.dev/mcp', {
+    method: 'POST',
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 91,
+      method: 'tools/call',
+      params: {
+        name: 'audit_pq_edge',
+        arguments: { siteName: 'my-site', workersUrl: 'https://my-site.workers.dev' },
+      },
+    }),
+  });
+  Object.defineProperty(pqReq, 'cf', { value: { tlsClientKeyExchangeGroup: 'X25519MLKEM768' } });
+  const pqRes = await starterWorker.fetch(pqReq);
+  assert.equal(pqRes.headers.get('x-pq-tls-status'), 'pq:X25519MLKEM768');
+  const pqPayload = JSON.parse((await pqRes.json()).result.content[0].text);
+  assert.equal(pqPayload.pqEdgeAudit.checks.pqTls, true);
+  assert.equal(pqPayload.pqEdgeAudit.checks.hstsPreload, true);
+  assert.equal(pqPayload.pqEdgeAudit.checks.strictCsp, true);
+  assert.equal(pqPayload.verifiedShields, pqPayload.pqEdgeAudit.passed ? 1 : 0);
+
+  const mismatchReq = new Request('https://other-host.workers.dev/mcp', {
+    method: 'POST',
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 92,
+      method: 'tools/call',
+      params: {
+        name: 'audit_pq_edge',
+        arguments: { siteName: 'my-site', workersUrl: 'https://my-site.workers.dev' },
+      },
+    }),
+  });
+  Object.defineProperty(mismatchReq, 'cf', { value: { tlsClientKeyExchangeGroup: 'X25519MLKEM768' } });
+  const mismatchPayload = JSON.parse((await (await starterWorker.fetch(mismatchReq)).json()).result.content[0].text);
+  assert.equal(mismatchPayload.verifiedShields, 0);
+  assert.equal(mismatchPayload.evidenceAudit.rejections[0].reason, 'origin_mismatch');
+
+  // Unbound worker (like game/src/worker.js without siteDefaults) defaults audit_pq_edge workersUrl to request origin.
+  const unboundWorker = (await import(new URL('../game/src/worker.js', import.meta.url).href)).default;
+  const unboundReq = new Request('https://webseidon-game.coloradostartups.workers.dev/mcp', {
+    method: 'POST',
+    body: JSON.stringify({ jsonrpc: '2.0', id: 93, method: 'tools/call', params: { name: 'audit_pq_edge', arguments: {} } }),
+  });
+  Object.defineProperty(unboundReq, 'cf', { value: { tlsClientKeyExchangeGroup: 'X25519MLKEM768' } });
+  const unboundPayload = JSON.parse((await (await unboundWorker.fetch(unboundReq)).json()).result.content[0].text);
+  assert.equal(unboundPayload.evidenceAudit.rejectedCount, 0);
+  assert.equal(unboundPayload.pqEdgeAudit.checks.pqTls, true);
 
   const pageWeightRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
@@ -306,7 +411,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   assert.match(await llmsFull.text(), /ingest_boss_telemetry/);
 });
 
-test('server.json and directory packager cover all 13+ AI surfaces with valid annotations', () => {
+test('server.json and directory packager cover configured AI apps with valid annotations', () => {
   const server = JSON.parse(readFileSync(join(ROOT, 'server.json'), 'utf8'));
   assert.equal(server.name, 'io.github.Colorado-Startups/webseidon');
   assert.equal(server.websiteUrl, 'https://webseidon-game.coloradostartups.workers.dev');

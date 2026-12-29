@@ -22,6 +22,10 @@ flowchart LR
 | `Bastion` | `1400` | Reach Rank 3 Deck upgrades (`+1320` to `2199 XP`) |
 | `Citadel of the Tides` | `2200` | Defeat all 5 Sea-Monster Bosses cleanly |
 
+## Verified vs. Advisory Boss Audits (`webseidon#69`)
+
+Boss shield evaluation separates `verified` status (requires independent receipts) from `claimed` and `advisoryMatch`: caller-supplied telemetry and manual `clearedBosses` never award verified shields. `audit_pq_edge` gates `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, plus `script-src-elem`/`script-src-attr` when present), and `ML-DSA-65` token signing.
+
 ## Zero-Cost Snapshot Persistence
 
 Progress exports cleanly to `.webseidon/harbor.json` (`schemaVersion: 2`) with zero external database costs or telemetry.

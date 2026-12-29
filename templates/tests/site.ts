@@ -16,20 +16,16 @@ export const ALLOWED_HOSTS: Record<string, string> = {};
 // The pause button's accessible name. Its state lives in aria-pressed, so the name never changes.
 export const PAUSE_LABEL = "Pause motion";
 
-// The words lint's rules, craft-site rule 5. banned: words your site must never say, matched whole and ignoring case.
-// block: a match fails the test; flags default to "giu", ignoring case. warn: a long sentence adds a warning to the
-// report, and the test passes.
+// HTML ship-blocker checks (craft-site rule 5): catches unfilled placeholders, leaked local paths,
+// and missing title/meta/alt metadata on rendered HTML. No prose policing, dash bans, or word counts.
 export const WORDS = {
-  banned: [
-    // "a word your site never says",
-    ...(process.env.SITE_BANNED ?? "").split(","), // SITE_BANNED="word,another" adds more in CI
-  ].map((w) => w.trim()).filter(Boolean),
   block: [
-    { id: "dash", pattern: "[\\u2013\\u2014]", why: "an en or em dash: use a comma, a colon or two sentences" },
-    { id: "placeholder", pattern: "\\b(lorem ipsum|todo|tbd|fixme)\\b", why: "placeholder text left on the page" },
-    { id: "slop", pattern: "\\b(delve into|testament to|tapestry of|in today's fast-paced|game-changer|unlock the power of)\\b", why: "generic AI filler phrase" },
+    { id: "placeholder", pattern: "\\b(?:lorem ipsum|todo|tbd|fixme)\\b|\\[TBD\\]", why: "placeholder text left on the page" },
+    { id: "local-path", pattern: "(?:/[U]sers/[\\w.-]+|[~]/(?:Developer|Claude|Documents|Library)\\b)", flags: "gu", why: "leaked local machine path" },
     // Case matters here: "nan" is a word, "NaN" is a number that never filled in.
-    { id: "unfilled", pattern: "\\{\\{|\\}\\}|\\[object Object\\]|\\bNaN\\b", flags: "gu", why: "a template value that never filled in" },
+    { id: "unfilled", pattern: "\\{\\{|\\}\\}|\\[object Object\\]|\\bNaN\\b|\\bundefined\\b", flags: "gu", why: "a template value that never filled in" },
   ] as { id: string; pattern: string; flags?: string; why: string }[],
-  warn: { max_words: 30, why: "one idea per sentence, under about 30 words" },
+  requireTitle: true,
+  requireDescription: true,
+  requireImageAlt: true,
 };

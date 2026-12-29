@@ -1,0 +1,714 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+<BaseLayout
+  title="Account"
+  description="Manage your member settings, security overview, AI apps, quests, profile, and privacy controls."
+  noindex={true}
+>
+  <section class="section">
+    <div class="wrap acct-wrap" data-account-portal>
+      <p class="kicker">Member Account</p>
+      <h1>Your Account</h1>
+
+      {/* Default guest state: rendered immediately with zero /api/auth/me calls. */}
+      <div class="card acct-guest" data-account-guest>
+        <h2>Sign in to view your account</h2>
+        <p class="status-box" data-guest-notice role="status" aria-live="polite" hidden></p>
+        <p>
+          Manage your settings, password status, connected AI apps, quests, profile details,
+          active sessions, and data exports.
+        </p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="/login/">Log in</a>
+          <a class="btn btn--stone" href="/login/?mode=magic">Send 1-click email link</a>
+          <a class="btn btn--stone" href="/#join">Create an account</a>
+        </div>
+      </div>
+
+      {/* One-time email link flow (?verify=, ?magic=, ?reset=). */}
+      <div class="card acct-token" data-account-token-flow hidden>
+        <p class="status-box" data-token-status role="status" aria-live="polite" hidden></p>
+        <form class="auth-form" method="post" data-form="token-reset" hidden>
+          <h2>Set a new password</h2>
+          <p class="status-box" data-reset-status role="alert" hidden></p>
+          <div class="field">
+            <label for="token-reset-password">New password</label>
+            <span class="meta">At least 10 characters.</span>
+            <div class="pw-row">
+              <input id="token-reset-password" name="password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required />
+              <button type="button" class="btn btn--stone" aria-controls="token-reset-password" aria-pressed="false" data-toggle-password>
+                Show
+              </button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button type="submit" class="btn btn--primary">Update password</button>
+          </div>
+        </form>
+        <div data-token-login-link hidden>
+          <a class="btn btn--primary" href="/login/">Go to Log in</a>
+        </div>
+      </div>
+
+      {/* Authenticated 6-tab shell: hidden until /api/auth/me or /api/auth/verify succeeds. */}
+      <div class="acct-shell" data-account-shell hidden>
+        <div class="card acct-member-bar">
+          <div class="acct-member-info">
+            <strong class="acct-member-name" data-member-name>Member</strong>
+            <span class="meta" data-member-email></span>
+            <span class="badge" data-member-verified>Checking status</span>
+          </div>
+          <button type="button" class="btn btn--stone" data-sign-out>Sign out</button>
+        </div>
+
+        <div class="acct-tabs">
+          <div class="acct-tablist" role="tablist" aria-label="Account sections">
+            <button type="button" id="tab-settings" role="tab" aria-selected="true" aria-controls="panel-settings" tabindex="0" data-tab="settings">
+              Settings
+            </button>
+            <button type="button" id="tab-security" role="tab" aria-selected="false" aria-controls="panel-security" tabindex="-1" data-tab="security">
+              Security
+            </button>
+            <button type="button" id="tab-ai-apps" role="tab" aria-selected="false" aria-controls="panel-ai-apps" tabindex="-1" data-tab="ai-apps">
+              AI Apps
+            </button>
+            <button type="button" id="tab-quests" role="tab" aria-selected="false" aria-controls="panel-quests" tabindex="-1" data-tab="quests">
+              Quests
+            </button>
+            <button type="button" id="tab-profile" role="tab" aria-selected="false" aria-controls="panel-profile" tabindex="-1" data-tab="profile">
+              Profile
+            </button>
+            <button type="button" id="tab-privacy" role="tab" aria-selected="false" aria-controls="panel-privacy" tabindex="-1" data-tab="privacy">
+              Privacy
+            </button>
+          </div>
+
+          <div class="acct-panels">
+            <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" data-panel="settings">
+              <div class="acct-panel-body">
+                <div class="card acct-stack">
+                  <h2>Account Settings</h2>
+                  <p class="status-box" data-settings-verify-status role="status" aria-live="polite" hidden></p>
+                  <div class="acct-verify-row" data-verify-resend-row hidden>
+                    <span>Your email address is not verified yet.</span>
+                    <button type="button" class="btn btn--stone" data-resend-verify>Resend verification email</button>
+                  </div>
+                  <form class="auth-form" method="post" data-form="settings">
+                    <p class="status-box" data-form-status role="status" aria-live="polite" hidden></p>
+                    <div class="field">
+                      <label for="settings-display-name">Display name</label>
+                      <input id="settings-display-name" name="display_name" type="text" maxlength="120" autocomplete="name" />
+                    </div>
+                    <fieldset class="acct-fieldset">
+                      <legend>Profile visibility</legend>
+                      <label class="check">
+                        <input type="radio" name="settings_visibility" value="private" checked />
+                        <span>Private (only you)</span>
+                      </label>
+                      <label class="check">
+                        <input type="radio" name="settings_visibility" value="community" />
+                        <span>Community directory</span>
+                      </label>
+                    </fieldset>
+                    <div class="btn-row">
+                      <button type="submit" class="btn btn--primary">Save settings</button>
+                    </div>
+                  </form>
+                </div>
+
+                <div class="card acct-stack">
+                  <h3>Password</h3>
+                  <form class="auth-form" method="post" data-form="password-update">
+                    <p class="status-box" data-form-status role="status" aria-live="polite" hidden></p>
+                    <div class="field" data-current-password-field hidden>
+                      <label for="settings-current-password">Current password</label>
+                      <input id="settings-current-password" name="current_password" type="password" autocomplete="current-password" />
+                    </div>
+                    <div class="field">
+                      <label for="settings-new-password">New password</label>
+                      <span class="meta">At least 10 characters. Updating signs out other sessions.</span>
+                      <div class="pw-row">
+                        <input id="settings-new-password" name="new_password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required />
+                        <button type="button" class="btn btn--stone" aria-controls="settings-new-password" aria-pressed="false" data-toggle-password>
+                          Show
+                        </button>
+                      </div>
+                    </div>
+                    <div class="btn-row">
+                      <button type="submit" class="btn btn--primary">Update password</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </section>
+
+            <section id="panel-security" role="tabpanel" aria-labelledby="tab-security" data-panel="security" hidden>
+              <div class="acct-panel-body">
+                <div class="card acct-stack">
+                  <h2>Security</h2>
+                  <p>Sign-in method status: <strong data-security-password-status>Checking...</strong></p>
+                  <div class="acct-badges">
+                    <span class="badge" data-security-passkey-badge>No passkeys</span>
+                    <span class="badge" data-security-totp-badge>Authenticator off</span>
+                    <span class="badge" data-security-recovery-badge>Recovery codes off</span>
+                    <span class="badge" data-security-pq-token-badge>Checking token signing...</span>
+                  </div>
+                  <p class="meta">
+                    Sessions use host-only <code>HttpOnly; Secure; SameSite=Lax</code> cookies with zero cross-domain leakage.
+                  </p>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn--stone" data-jump-tab="privacy">Review active sessions</button>
+                  </div>
+                </div>
+
+                <div class="card acct-stack" data-passkey-section>
+                  <h3>Passkeys</h3>
+                  <p class="meta">
+                    Sign in with a device passkey or hardware security key. Advertises post-quantum ML-DSA (<code>-49</code>, <code>-48</code>, <code>-50</code>) first, with EdDSA and ES256 fallbacks.
+                  </p>
+                  <p class="status-box" data-passkey-status role="status" aria-live="polite" hidden></p>
+                  <p class="meta" data-passkey-unsupported hidden>
+                    This browser does not support WebAuthn passkeys. Use an authenticator app or email link instead.
+                  </p>
+                  <form class="auth-form" method="post" data-form="passkey-register">
+                    <div class="field">
+                      <label for="passkey-nickname">Passkey label (optional)</label>
+                      <input id="passkey-nickname" name="nickname" type="text" maxlength="64" autocomplete="off" placeholder="e.g. Laptop or security key" />
+                    </div>
+                    <div class="btn-row">
+                      <button type="submit" class="btn btn--primary" data-passkey-add>Add a passkey</button>
+                    </div>
+                  </form>
+                  <div data-passkeys-list>
+                    <p class="meta">Loading passkeys...</p>
+                  </div>
+                </div>
+
+                <div class="card acct-stack" data-totp-section>
+                  <h3>Authenticator app (TOTP)</h3>
+                  <p class="meta">
+                    Require a 6-digit code from an authenticator app after password sign-in. Secrets are encrypted at rest with ML-KEM-768.
+                  </p>
+                  <p class="status-box" data-totp-status role="status" aria-live="polite" hidden></p>
+                  <p class="meta" data-totp-unconfigured hidden>
+                    Authenticator app enrollment is not configured yet. Set <code>PQ_KEM_PRIVATE_SEED</code> in Worker secrets to enable it.
+                  </p>
+
+                  <div data-totp-idle>
+                    <button type="button" class="btn btn--primary" data-totp-start>Set up authenticator app</button>
+                  </div>
+
+                  <div class="acct-stack" data-totp-pending-resume hidden>
+                    <p class="meta">You have an unfinished authenticator setup. Generate a fresh QR code to finish, or cancel.</p>
+                    <div class="btn-row">
+                      <button type="button" class="btn btn--primary" data-totp-restart>Generate fresh QR code</button>
+                      <button type="button" class="btn btn--stone" data-totp-cancel-pending>Cancel pending setup</button>
+                    </div>
+                  </div>
+
+                  <div class="acct-stack" data-totp-enroll-box hidden>
+                    <div class="acct-totp-grid">
+                      <div class="acct-qr-box" data-totp-qr></div>
+                      <div class="acct-stack">
+                        <p class="meta">Scan this QR code with your authenticator app, or enter the key manually:</p>
+                        <div class="acct-mcp-row">
+                          <code data-totp-secret></code>
+                          <button type="button" class="btn btn--stone" data-totp-copy-secret>Copy key</button>
+                        </div>
+                        <p class="meta">6 digits, 30-second period, SHA-1.</p>
+                      </div>
+                    </div>
+                    <form class="auth-form" method="post" data-form="totp-confirm">
+                      <div class="field">
+                        <label for="totp-confirm-code">6-digit verification code</label>
+                        <input id="totp-confirm-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" spellcheck="false" autocapitalize="none" required />
+                      </div>
+                      <div class="btn-row">
+                        <button type="submit" class="btn btn--primary">Verify and enable</button>
+                        <button type="button" class="btn btn--stone" data-totp-cancel>Cancel</button>
+                      </div>
+                    </form>
+                  </div>
+
+                  <div class="acct-stack" data-totp-enabled-box hidden>
+                    <p class="meta" data-totp-meta>Authenticator app enabled.</p>
+                    <div class="btn-row">
+                      <button type="button" class="btn btn--danger" data-totp-disable-open>Disable authenticator app</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card acct-stack" data-recovery-section>
+                  <h3>Recovery codes</h3>
+                  <p class="meta">Single-use backup codes let you sign in if you lose your authenticator app.</p>
+                  <p class="status-box" data-recovery-status role="status" aria-live="polite" hidden></p>
+                  <p class="meta" data-recovery-requires-totp>Enable an authenticator app above to generate single-use recovery codes.</p>
+                  <div class="acct-stack" data-recovery-controls hidden>
+                    <p class="meta" data-recovery-count></p>
+                    <div class="btn-row">
+                      <button type="button" class="btn btn--stone" data-recovery-regen-open>Regenerate recovery codes</button>
+                    </div>
+                  </div>
+                  <div class="acct-stack" data-recovery-codes-box hidden>
+                    <p class="meta"><strong>Save these codes now.</strong> Each code works once and will not be shown again.</p>
+                    <ol class="acct-recovery-grid" data-recovery-codes-list></ol>
+                    <div class="btn-row">
+                      <button type="button" class="btn btn--stone" data-recovery-copy>Copy all codes</button>
+                      <button type="button" class="btn btn--stone" data-recovery-download>Download .txt</button>
+                      <button type="button" class="btn btn--primary" data-recovery-dismiss>Done, hide codes</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section id="panel-ai-apps" role="tabpanel" aria-labelledby="tab-ai-apps" data-panel="ai-apps" hidden>
+              <div class="acct-panel-body">
+                <div class="card acct-stack">
+                  <h2>AI Apps</h2>
+                  <p class="meta">
+                    Public read-only <code>/mcp</code> is keyless by default. Connect any Streamable HTTP MCP client to the endpoint below.
+                  </p>
+                  <div class="acct-mcp-row">
+                    <code data-site-mcp-url>/mcp</code>
+                    <button type="button" class="btn btn--stone" data-copy-mcp>Copy URL</button>
+                  </div>
+                </div>
+
+                <div class="card acct-stack">
+                  <h3>Linked External Sign-in &amp; AI Identities</h3>
+                  <ul class="acct-list" data-oauth-list>
+                    <li>No linked external sign-in or AI identities yet.</li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+
+            <section id="panel-quests" role="tabpanel" aria-labelledby="tab-quests" data-panel="quests" hidden>
+              <div class="acct-panel-body">
+                <div class="card acct-stack">
+                  <h2>Quests</h2>
+                  <p class="meta">Completed site quests linked to your account are listed below.</p>
+                  <ul class="acct-list" data-quests-list>
+                    <li>No completed quests recorded yet.</li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+
+            <section id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" data-panel="profile" hidden>
+              <div class="acct-panel-body">
+                <div class="card acct-stack">
+                  <h2>Profile</h2>
+                  <form class="auth-form" method="post" data-form="profile">
+                    <p class="status-box" data-form-status role="status" aria-live="polite" hidden></p>
+                    <div class="field">
+                      <label for="profile-display-name">Display name</label>
+                      <input id="profile-display-name" name="display_name" type="text" maxlength="120" autocomplete="name" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-company">Company or organization</label>
+                      <input id="profile-company" name="company" type="text" maxlength="120" autocomplete="organization" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-role">Role</label>
+                      <input id="profile-role" name="role" type="text" maxlength="80" autocomplete="organization-title" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-region">Region</label>
+                      <input id="profile-region" name="region" type="text" maxlength="80" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-bio">Bio</label>
+                      <textarea id="profile-bio" name="bio" maxlength="500"></textarea>
+                    </div>
+                    <div class="field">
+                      <label for="profile-website">Website URL</label>
+                      <input id="profile-website" name="website_url" type="url" maxlength="300" placeholder="https://example.org" />
+                    </div>
+                    <div class="field">
+                      <label for="profile-linkedin">LinkedIn URL</label>
+                      <input id="profile-linkedin" name="linkedin_url" type="url" maxlength="300" placeholder="https://linkedin.com/in/..." />
+                    </div>
+                    <div class="btn-row">
+                      <button type="submit" class="btn btn--primary">Save profile</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </section>
+
+            <section id="panel-privacy" role="tabpanel" aria-labelledby="tab-privacy" data-panel="privacy" hidden>
+              <div class="acct-panel-body">
+                <div class="card acct-stack">
+                  <h2>Email Preferences</h2>
+                  <p class="status-box" data-suppression-note role="status" hidden>
+                    Your email address is on the suppression list. Opt-ins remain paused until removed manually.
+                  </p>
+                  <form class="auth-form" method="post" data-form="preferences">
+                    <p class="status-box" data-form-status role="status" aria-live="polite" hidden></p>
+                    <label class="check">
+                      <input id="pref-newsletter" name="newsletter_opt_in" type="checkbox" value="true" />
+                      <span>Site newsletter</span>
+                    </label>
+                    <label class="check">
+                      <input id="pref-product" name="product_updates_opt_in" type="checkbox" value="true" />
+                      <span>Product updates</span>
+                    </label>
+                    <label class="check">
+                      <input id="pref-events" name="events_opt_in" type="checkbox" value="true" />
+                      <span>Event announcements</span>
+                    </label>
+                    <div class="btn-row">
+                      <button type="submit" class="btn btn--primary">Save preferences</button>
+                    </div>
+                  </form>
+                </div>
+
+                <div class="card acct-stack">
+                  <div class="acct-sessions-head">
+                    <h3>Active Sessions</h3>
+                    <button type="button" class="btn btn--stone" data-revoke-others>Sign out other sessions</button>
+                  </div>
+                  <p class="status-box" data-sessions-status role="status" aria-live="polite" hidden></p>
+                  <ul class="acct-list" data-sessions-list>
+                    <li>Loading sessions...</li>
+                  </ul>
+                </div>
+
+                <div class="card acct-stack">
+                  <h3>Export Your Data</h3>
+                  <p class="meta">Download a JSON copy of your profile, preferences, quests, and session timestamps.</p>
+                  <p class="status-box" data-export-status role="status" aria-live="polite" hidden></p>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn--stone" data-export-account>Download my data</button>
+                  </div>
+                </div>
+
+                <div class="card acct-stack acct-danger-zone">
+                  <h3>Delete Account</h3>
+                  <p class="meta">
+                    Permanently deletes your account row and cascades sessions, tokens, preferences, and quests.
+                    Opt-out suppressions are preserved as a one-way SHA-256 hash.
+                  </p>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn--danger" data-delete-open>Delete account</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <dialog class="acct-dialog" data-delete-dialog aria-labelledby="delete-dialog-title">
+          <div class="acct-stack">
+            <h2 id="delete-dialog-title">Delete your account?</h2>
+            <p class="meta">This cannot be undone. All sessions and profile data will be permanently removed.</p>
+            <p class="status-box" data-delete-status role="alert" hidden></p>
+            <form method="post" class="acct-stack" data-form="delete-confirm">
+              <label class="check">
+                <input type="checkbox" name="suppress_email" value="true" checked />
+                <span>Keep my email suppressed from future messages (stored as SHA-256 hash only)</span>
+              </label>
+              <div class="btn-row">
+                <button type="submit" class="btn btn--danger">Confirm delete</button>
+              </div>
+            </form>
+            <form method="dialog">
+              <button type="submit" class="btn btn--stone">Cancel</button>
+            </form>
+          </div>
+        </dialog>
+
+        <dialog class="acct-dialog" data-delete-passkey-dialog aria-labelledby="delete-passkey-title">
+          <div class="acct-stack">
+            <h2 id="delete-passkey-title">Remove passkey?</h2>
+            <p>Remove <strong data-delete-passkey-name>this passkey</strong> from your account?</p>
+            <p class="status-box" data-delete-passkey-status role="alert" hidden></p>
+            <div class="btn-row">
+              <button type="button" class="btn btn--danger" data-delete-passkey-confirm>Remove passkey</button>
+              <form method="dialog">
+                <button type="submit" class="btn btn--stone">Cancel</button>
+              </form>
+            </div>
+          </div>
+        </dialog>
+
+        <dialog class="acct-dialog" data-disable-totp-dialog aria-labelledby="disable-totp-title">
+          <div class="acct-stack">
+            <h2 id="disable-totp-title">Disable authenticator app?</h2>
+            <p>Enter a 6-digit authenticator code or a single-use recovery code to confirm.</p>
+            <form class="auth-form" method="post" data-form="totp-disable">
+              <fieldset class="acct-fieldset">
+                <legend>Verification method</legend>
+                <label class="check">
+                  <input type="radio" name="disable_method" value="totp" checked />
+                  <span>Authenticator code</span>
+                </label>
+                <label class="check">
+                  <input type="radio" name="disable_method" value="recovery" />
+                  <span>Recovery code</span>
+                </label>
+              </fieldset>
+              <div class="field" data-disable-totp-wrap>
+                <label for="disable-totp-code">6-digit authenticator code</label>
+                <input id="disable-totp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required />
+              </div>
+              <div class="field" data-disable-recovery-wrap hidden>
+                <label for="disable-recovery-code">Recovery code</label>
+                <input id="disable-recovery-code" name="recovery_code" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" disabled />
+              </div>
+              <p class="status-box" data-disable-totp-status role="alert" hidden></p>
+              <div class="btn-row">
+                <button type="submit" class="btn btn--danger">Disable authenticator</button>
+                <button type="button" class="btn btn--stone" data-disable-totp-cancel>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </dialog>
+
+        <dialog class="acct-dialog" data-regen-recovery-dialog aria-labelledby="regen-recovery-title">
+          <div class="acct-stack">
+            <h2 id="regen-recovery-title">Regenerate recovery codes?</h2>
+            <p>All previous recovery codes stop working immediately. Enter your current 6-digit code to continue.</p>
+            <form class="auth-form" method="post" data-form="recovery-regen">
+              <div class="field">
+                <label for="regen-totp-code">6-digit authenticator code</label>
+                <input id="regen-totp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required />
+              </div>
+              <p class="status-box" data-regen-recovery-status role="alert" hidden></p>
+              <div class="btn-row">
+                <button type="submit" class="btn btn--primary">Replace recovery codes</button>
+                <button type="button" class="btn btn--stone" data-regen-recovery-cancel>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </dialog>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { initAccountPortal } from '../../scripts/account-portal.client';
+
+  initAccountPortal();
+</script>
+
+<style is:global>
+  .acct-wrap {
+    max-width: 60rem;
+  }
+
+  .acct-guest,
+  .acct-token,
+  .acct-shell {
+    margin-top: 1.25rem;
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .acct-member-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .acct-member-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .acct-member-name {
+    font-size: 1.15rem;
+  }
+
+  .acct-tablist {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+    gap: 0.25rem;
+    border-bottom: 1.5px solid var(--border);
+  }
+
+  .acct-tablist [role='tab'] {
+    position: relative;
+    flex: none;
+    min-height: 44px;
+    padding: 0.5rem 0.95rem;
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .acct-tablist [role='tab']:hover,
+  .acct-tablist [role='tab'][aria-selected='true'] {
+    color: var(--ink);
+  }
+
+  .acct-tablist [role='tab'][aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    border-bottom: 3px solid var(--accent);
+  }
+
+  .acct-panel-body {
+    display: grid;
+    gap: 1.25rem;
+    padding-top: 1.25rem;
+  }
+
+  .acct-stack {
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  .acct-fieldset {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .acct-fieldset legend {
+    font-weight: 700;
+    padding-inline: 0.25rem;
+  }
+
+  .acct-verify-row,
+  .acct-sessions-head,
+  .acct-mcp-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .acct-mcp-row code {
+    overflow-wrap: anywhere;
+    padding: 0.35rem 0.6rem;
+    background: var(--band);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  .acct-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .acct-list li {
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--band);
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .acct-session-row {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .acct-session-info {
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  .acct-danger-zone {
+    border-color: var(--danger);
+  }
+
+  .acct-dialog {
+    width: min(calc(100% - 2rem), 30rem);
+    padding: 1.5rem;
+    border: 2px solid var(--danger);
+    border-radius: 12px;
+    background: var(--ground);
+    color: var(--ink);
+  }
+
+  .acct-dialog::backdrop {
+    background: rgba(0, 25, 112, 0.45);
+  }
+
+  .acct-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .badge--ok {
+    border-color: var(--accent);
+    background: var(--mist);
+    color: var(--ink);
+  }
+
+  .acct-inline-rename {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    width: 100%;
+    margin-top: 0.35rem;
+  }
+
+  .acct-inline-rename input {
+    min-height: 44px;
+    padding: 0.45rem 0.65rem;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    color: var(--ink);
+    background: var(--ground);
+    font: inherit;
+  }
+
+  .acct-totp-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1.25rem;
+  }
+
+  .acct-qr-box {
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--ground);
+    line-height: 0;
+  }
+
+  .acct-recovery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding-left: 1.4rem;
+  }
+
+  .acct-recovery-grid code {
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+</style>

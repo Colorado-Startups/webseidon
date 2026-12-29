@@ -31,9 +31,14 @@ test('create generates a complete site with matching origin and refuses existing
     assert.deepEqual(lock.packages[''].devDependencies, manifest.devDependencies);
     const gitEnv = isolatedGitEnv(tmp);
     execFileSync('git', ['init', '--quiet', '--template=', target], { env: gitEnv });
-    const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, env: gitEnv, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n', encoding: 'utf8' }).trim().split('\n');
-    assert.deepEqual(ignored, ['node_modules/pkg/index.js', 'dist/index.html', '.astro/types.d.ts', '.wrangler/state', '.env', '.env.local']);
+    const ignored = execFileSync('git', ['check-ignore', '--stdin'], { cwd: target, env: gitEnv, input: 'node_modules/pkg/index.js\ndist/index.html\n.astro/types.d.ts\n.wrangler/state\n.env\n.env.local\n.env.example\n.dev.vars\n.dev.vars.local\n', encoding: 'utf8' }).trim().split('\n');
+    assert.deepEqual(ignored, ['node_modules/pkg/index.js', 'dist/index.html', '.astro/types.d.ts', '.wrangler/state', '.env', '.env.local', '.dev.vars', '.dev.vars.local']);
     assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).name, 'regional-site');
+    assert.equal(JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8')).d1_databases, undefined);
+    assert.equal(existsSync(join(target, 'migrations')), false);
+    assert.equal(existsSync(join(target, 'src/pages/login.astro')), false);
+    assert.equal(existsSync(join(target, 'src/pages/account')), false);
+    assert.equal(existsSync(join(target, 'src/auth-handler.mjs')), false);
     assert.match(readFileSync(join(target, 'astro.config.mjs'), 'utf8'), /https:\/\/regional\.example\.org/);
     for (const file of ['src/pages/index.astro', 'src/worker.mjs', 'src/mcp-handler.mjs', 'src/harbor-model.mjs', 'public/_headers', 'LICENSE', 'NOTICE', '.webseidon/harbor.json']) {
       assert.ok(existsSync(join(target, file)), file);
@@ -100,7 +105,107 @@ test('published tarball contains a self-contained create command and complete st
       execFileSync('npm', ['ci', '--ignore-scripts'], { cwd: target, encoding: 'utf8', env });
       execFileSync('npm', ['run', 'build'], { cwd: target, encoding: 'utf8', env });
       assert.equal(readFileSync(join(target, 'package-lock.json'), 'utf8'), locked);
+
+      const authTarget = join(tmp, 'generated-auth');
+      execFileSync(
+        process.execPath,
+        [join(tmp, 'package/bin/webseidon.js'), 'create', 'Packed Auth Site', '--dir', authTarget, '--url', 'https://packed-auth.example.org', '--with-auth', '--json'],
+        { encoding: 'utf8' },
+      );
+      const authLocked = readFileSync(join(authTarget, 'package-lock.json'), 'utf8');
+      execFileSync('npm', ['ci', '--ignore-scripts'], { cwd: authTarget, encoding: 'utf8', env });
+      execFileSync('npm', ['run', 'build'], { cwd: authTarget, encoding: 'utf8', env });
+      assert.equal(readFileSync(join(authTarget, 'package-lock.json'), 'utf8'), authLocked);
+      assert.ok(existsSync(join(authTarget, 'dist/login/index.html')));
+      assert.ok(existsSync(join(authTarget, 'dist/account/index.html')));
     }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('create --with-auth adds D1 auth overlay without mutating starter lock graph or leaking brand copy', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'webseidon-create-auth-'));
+  try {
+    const root = fileURLToPath(new URL('../', import.meta.url));
+    const target = join(tmp, 'member-site');
+    const result = runCli(['create', 'Member Site', '--dir', target, '--url', 'https://members.example.org', '--with-auth', '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    const summary = JSON.parse(result.stdout);
+    assert.equal(summary.authEnabled, true);
+    assert.ok(summary.nextSteps.includes('npm run db:migrate:local'));
+
+    const wrangler = JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8'));
+    assert.equal(wrangler.name, 'member-site');
+    assert.deepEqual(wrangler.assets.run_worker_first, ['/mcp', '/api/*']);
+    assert.deepEqual(wrangler.compatibility_flags, ['webcrypto_modern_algorithms']);
+    assert.equal(wrangler.d1_databases[0].binding, 'DB');
+    assert.equal(wrangler.d1_databases[0].migrations_dir, 'migrations');
+    assert.equal(wrangler.ratelimits[0].name, 'AUTH_RATE_LIMIT');
+
+    // Plain-text CLI guidance mentions email secrets, PQ seeds, and BOTH Turnstile keys.
+    const textResult = runCli(['create', 'Member Text', '--dir', join(tmp, 'member-text'), '--url', 'https://text.example.org', '--with-auth']);
+    assert.equal(textResult.code, 0, textResult.stderr);
+    for (const token of [
+      'PASSWORD_PEPPER',
+      'RESEND_API_KEY',
+      'AUTH_FROM_EMAIL',
+      'PQ_KEM_PRIVATE_SEED',
+      'PQ_SIGNING_PRIVATE_SEED',
+      'PUBLIC_TURNSTILE_SITE_KEY',
+      'TURNSTILE_SECRET_KEY',
+    ]) {
+      assert.ok(textResult.stdout.includes(token), `missing ${token} in CLI output`);
+    }
+
+    const lock = JSON.parse(readFileSync(join(target, 'package-lock.json'), 'utf8'));
+    const canonical = JSON.parse(readFileSync(join(root, 'starter/package-lock.json'), 'utf8'));
+    const { '': rootPkg, ...deps } = lock.packages;
+    const { '': canonicalRoot, ...canonicalDeps } = canonical.packages;
+    assert.deepEqual(rootPkg, { ...canonicalRoot, name: 'member-site' });
+    assert.deepEqual(deps, canonicalDeps);
+
+    const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+    assert.equal(manifest.scripts['db:migrate:local'], 'wrangler d1 migrations apply DB --local');
+    assert.equal(manifest.scripts['db:migrate:remote'], 'wrangler d1 migrations apply DB --remote');
+
+    for (const file of [
+      'migrations/0001_core_auth.sql',
+      'migrations/0002_webauthn_totp.sql',
+      '.env.example',
+      'src/auth-handler.mjs',
+      'src/worker.mjs',
+      'src/worker.test.mjs',
+      'src/pages/index.astro',
+      'src/pages/login.astro',
+      'src/pages/account/index.astro',
+      'src/scripts/account-slot.ts',
+      'src/scripts/account-tabs.ts',
+      'src/scripts/account-portal.client.ts',
+      'src/scripts/login.client.ts',
+      'src/scripts/join-form.client.ts',
+      'src/scripts/turnstile.ts',
+      'src/scripts/webauthn-client.ts',
+      'src/scripts/qr-svg.ts',
+      'src/scripts/security-tab.client.ts',
+    ]) {
+      assert.ok(existsSync(join(target, file)), file);
+    }
+
+    // Zero hardcoded Colorado Startups brand/data in generated customer pages.
+    for (const page of ['src/pages/index.astro', 'src/pages/login.astro', 'src/pages/account/index.astro', 'src/layouts/BaseLayout.astro']) {
+      const txt = readFileSync(join(target, page), 'utf8');
+      assert.doesNotMatch(txt, /coloradostartups\.org|Founders Guild|Gameia|Startupers/i, page);
+    }
+
+    // Generated worker test suite passes cleanly using built-in node:sqlite.
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    execFileSync(process.execPath, ['--test', 'src/worker.test.mjs'], { cwd: target, encoding: 'utf8', env });
+
+    // --with-auth is rejected on non-create subcommands.
+    assert.equal(runCli(['init', '--with-auth', '--dir', join(tmp, 'init-bad')], tmp).code, 2);
+    assert.equal(runCli(['pair', '--with-auth'], tmp).code, 2);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

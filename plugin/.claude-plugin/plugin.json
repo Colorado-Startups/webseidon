@@ -2,7 +2,7 @@
   "name": "webseidon",
   "displayName": "Webseidon",
   "version": "1.0.0",
-  "description": "Webseidon: website-building AI harbor warden for Colorado Startups ($0 Cloudflare Workers + Static Assets, Astro starter, Remote /mcp, strict CSP, and Brand Navy light gate).",
+  "description": "Webseidon: open-source AI-powered Hero Agent (website-building harbor warden) for Colorado Startups ($0 Cloudflare Workers + Static Assets, Astro starter, Remote /mcp, strict CSP, and Brand Navy light gate).",
   "author": {
     "name": "Colorado-Startups",
     "url": "https://github.com/Colorado-Startups"

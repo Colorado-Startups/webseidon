@@ -9,13 +9,15 @@
 
 ![Webseidon Autonomous Crafting Loop](docs/webseidon-workflow.svg)
 
-Open-source website-building AI harbor warden for **Colorado Startups**: Astro 7 static starter, Remote Streamable HTTP `/mcp` Worker, **5-Node Setup Voyage**, and **Citadel of the Tides** 3D Harbor game. Planned companion store app (`$99.99` one-time US base target in Mac App Store & Microsoft Store): [Webseidon App](https://coloradostartups.org/webseidon-app/).
+Open-source AI-powered **Hero Agent** (website-building harbor warden) for **Colorado Startups**: connect the AI apps you already use (like Hermes, OpenCode, and Devin) to build and ship static sites on Cloudflare Free Edge. Planned companion store app: [Webseidon App](https://coloradostartups.org/webseidon-app/).
+
+> Webseidon is an open-source Hero Agent from Colorado Startups. It runs in your own AI tool and can make mistakes, so inspect its previews and review Cloudflare or DNS changes before shipping ([`Colorado-Startups/brand@v5.10.0`](https://github.com/Colorado-Startups/brand/releases/tag/v5.10.0), Decision 147).
 
 ## End-to-End Architecture
 
 ```mermaid
 flowchart LR
-  AI["1. Connect AI (13+ Clients · 20% Endowed)"] --> GH["2. GitHub Repo (Device Flow)"]
+  AI["1. Connect Your AI (Optional)"] --> GH["2. GitHub Repo (Device Flow)"]
   GH --> CF["3. Cloudflare Free Edge ($0 PKCE)"]
   CF --> MCP["4. Live /mcp & 8 Adventures"]
   MCP --> BOSS["5. Defeat 5 Boss Audits (Shields 1..5)"]
@@ -52,6 +54,8 @@ flowchart LR
 | **Leviathan of Lag** | `Shield 4: Navy Beacon` | `+560` | `CLS <= 0.1`, Lighthouse `>= 95`, `#001970` light-first palette |
 | **Phantom of the Fog** | `Shield 5: Open Chart` | `+880` | Sitemap live, custom domain verified, zero stale links |
 
+> Boss shield verification (`webseidon#69`, PR #91): `audit_pq_edge` checks `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, plus `script-src-elem`/`script-src-attr` when present), and `ML-DSA-65` token signing. Caller-supplied telemetry and manual claims are advisory-only and never award verified shields.
+
 ![Webseidon Quality, Speed, and Consumption Budgets](docs/webseidon-architecture.svg)
 
 ## Quickstart & Verification
@@ -67,7 +71,6 @@ node tools/install.ts --dry-run
 # Sync generated bundles and run unit, Harbor, starter MCP, and security gates
 npm run sync:core && npm run build:studio && npm run build:bin
 npm test
-node tools/check_dashes.ts
 node tools/check_plugin.ts --self-test && node tools/check_plugin.ts
 npm run test:engine
 ```
@@ -86,7 +89,7 @@ npm run test:engine
 | Build CSP & Overlay | Deterministic SHA-256 script hashes & synthetic fixture overlays | [templates/csp/README.md](templates/csp/README.md) · [templates/overlay/README.md](templates/overlay/README.md) |
 | Quality & Process Packs | Six-tab scorecard, 4 Bastion Process maps (`media`, `stage`, `reveal`, `open`) | [templates/quality/README.md](templates/quality/README.md) · [templates/process/README.md](templates/process/README.md) · [maps/README.md](maps/README.md) |
 | Board & Visual Wiki Starters | Copyable Project v2 board & Mermaid Wiki Home templates (`templates/`) | [templates/board-template/README.md](templates/board-template/README.md) · [templates/wiki-starter/README.md](templates/wiki-starter/README.md) |
-| `@colorado-startups/webseidon` CLI | `webseidon create my-site --url https://your-site.example.org` generates a complete Astro/Worker site; `init` remains state-only. Run `npm install`, `npm run build`, then `npm run preview` inside it. Pair 13+ AI clients and build ZIPs | [`packages/cli/index.ts`](packages/cli/index.ts) |
+| `@colorado-startups/webseidon` CLI | `webseidon create my-site --url https://your-site.example.org` generates a static-only Astro/Worker site; add `--with-auth` (`main`, PR #88 + WS-2 PR #91) for opt-in D1 join, `/login/`, and 6-tab `/account/` portal with `webcrypto_modern_algorithms`, HSTS preload, Passkeys (`COSE -49/-48/-50` + `EdDSA`/`ES256`), ML-KEM-768 TOTP with local SVG QR and 10 recovery codes, and `audit_pq_edge`; `init` remains state-only. Run `npm install`, `npm run build`, then `npm run preview` inside it. Pair 13+ AI clients and build ZIPs | [`packages/cli/index.ts`](packages/cli/index.ts) |
 | Free Linux Desktop App | Apache-2.0 Tauri 2 `.AppImage` & `.deb` (`ubuntu-22.04`) | [`apps/desktop-linux/README.md`](apps/desktop-linux/README.md) · [Releases](https://github.com/Colorado-Startups/webseidon/releases) |
 | Live Telemetry | Public Quality, Speed, Consumption, and Process pages | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
 

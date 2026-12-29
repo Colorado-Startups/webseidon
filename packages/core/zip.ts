@@ -1,7 +1,7 @@
 /**
  * Zero-dependency stored PKZIP archive builder and multi-surface MCP setup ZIP generator.
  */
-import { DESKTOP_CLIENTS, PRC_DATA_SOVEREIGNTY_POLICY, buildM365PluginManifest, buildMcpSnippet } from './clients.ts';
+import { DESKTOP_CLIENTS, buildM365PluginManifest, buildMcpSnippet } from './clients.ts';
 import { exportHarborSnapshot, normalizeState } from './harbor-model.ts';
 
 const CRC_TABLE = (() => {
@@ -83,7 +83,7 @@ function mcpMergeGuide(endpoint: string): string {
   return [
     `# Untested MCP Config Exports (${DESKTOP_CLIENTS.length} Surfaces)`,
     '',
-    `Remote Streamable HTTP endpoint: ${endpoint}`,
+    `Remote endpoint: ${endpoint}`,
     '',
     'Generated config files are untested exports; run an actual `/mcp` tool call in your client to verify pairing.',
     '',
@@ -92,7 +92,7 @@ function mcpMergeGuide(endpoint: string): string {
     '- Cloud and commercial AI clients require your own separate account or subscription with that provider; Webseidon never bills or subscribes automatically.',
     '- Direct Streamable HTTP `/mcp` pairing remains required; identity/Persona-based OpenAI directory submission is declined by owner policy.',
     '- GitHub and Cloudflare account creation, 2FA/recovery, terms, and any billing stay provider-owned (`https://github.com/signup` and `https://dash.cloudflare.com/sign-up`).',
-    `- Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
+    '- Requests go only to your connected AI app and Worker; blocked domains use isBlockedPrcDomain().',
     '',
     'Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:',
     '',

@@ -20,9 +20,10 @@ export interface DesktopClient {
 
 export const PRC_BLOCKED_DOMAINS: readonly string[] = Object.freeze([
   'deepseek.com', 'moonshot.ai', 'moonshot.cn', 'zhipuai.cn', 'zhipuai.com', 'bigmodel.cn',
-  'baichuan-ai.com', 'minimaxi.com', 'minimax.chat', 'dashscope.aliyuncs.com', 'aliyuncs.com',
-  'alibabacloud.com', 'qianfan.baidubce.com', 'baidubce.com', 'baidu.com', 'hunyuan.tencent.com',
-  'volces.com', 'doubao.com', 'trae.ai', 'sensetime.com', 'lingyiwanwu.com', '01.ai', 'qwen.ai',
+  'baichuan-ai.com', 'minimax.chat', 'minimaxi.com', '01.ai', 'aliyun.com', 'alibabacloud.com',
+  'aliyuncs.com', 'volces.com', 'bytedance.com', 'baidu.com', 'baidubce.com', 'bcebos.com',
+  'tencent.com', 'qcloud.com', 'huaweicloud.com', 'sensetime.com', 'lingyiwanwu.com', 'gitee.com',
+  'doubao.com', 'qwen.ai', 'trae.ai',
 ]);
 
 const AI_CLIENTS: readonly AiClientEntry[] = aiClientsData.clients as readonly AiClientEntry[];

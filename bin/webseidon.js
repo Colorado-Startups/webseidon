@@ -516,22 +516,26 @@ var PRC_BLOCKED_DOMAINS = Object.freeze([
   "zhipuai.com",
   "bigmodel.cn",
   "baichuan-ai.com",
-  "minimaxi.com",
   "minimax.chat",
-  "dashscope.aliyuncs.com",
-  "aliyuncs.com",
+  "minimaxi.com",
+  "01.ai",
+  "aliyun.com",
   "alibabacloud.com",
-  "qianfan.baidubce.com",
-  "baidubce.com",
-  "baidu.com",
-  "hunyuan.tencent.com",
+  "aliyuncs.com",
   "volces.com",
-  "doubao.com",
-  "trae.ai",
+  "bytedance.com",
+  "baidu.com",
+  "baidubce.com",
+  "bcebos.com",
+  "tencent.com",
+  "qcloud.com",
+  "huaweicloud.com",
   "sensetime.com",
   "lingyiwanwu.com",
-  "01.ai",
-  "qwen.ai"
+  "gitee.com",
+  "doubao.com",
+  "qwen.ai",
+  "trae.ai"
 ]);
 var AI_CLIENTS = ai_clients_default.clients;
 function getClient(rawId) {
@@ -2168,7 +2172,7 @@ var PROVIDER_ONBOARDING = Object.freeze({
 var UNTESTED_EXPORT_LABEL = "Untested config export: run a live /mcp tool call inside this client to verify pairing.";
 var CLIENT_DISCLOSURES = Object.freeze(
   DESKTOP_CLIENTS.map((client) => {
-    const isOssOrLocal = client.oss === true || client.category === "generic" || client.category === "desktop" && client.mcpConfigPath.endsWith("/mcp.json");
+    const isOssOrLocal = client.oss === true || client.category === "generic" || client.format === "json" && client.category === "desktop" && client.mcpConfigPath.startsWith("mcp-configs/") && client.mcpConfigPath.endsWith("/mcp.json");
     const requirement = isOssOrLocal ? "own-model-or-local" : "separate-paid-or-account";
     const label = isOssOrLocal ? client.category === "generic" ? "Requires a compatible Streamable HTTP MCP client and your own model provider or local model." : "Open-source or local client; connect your own separate model provider account or local model." : `Requires your own separate ${client.label} account or subscription (not included with Webseidon).`;
     const isOpenAiToml = client.category === "cloud" && client.format === "toml";

@@ -514,7 +514,7 @@ export const CLIENT_DISCLOSURES: ReadonlyArray<ClientDisclosure> = Object.freeze
     const isOssOrLocal =
       client.oss === true
       || client.category === 'generic'
-      || (client.category === 'desktop' && client.mcpConfigPath.endsWith('/mcp.json'));
+      || (client.format === 'json' && client.category === 'desktop' && client.mcpConfigPath.startsWith('mcp-configs/') && client.mcpConfigPath.endsWith('/mcp.json'));
     const requirement: ClientDisclosure['subscriptionRequirement'] = isOssOrLocal
       ? 'own-model-or-local'
       : 'separate-paid-or-account';

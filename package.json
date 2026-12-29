@@ -36,6 +36,7 @@
     "webseidon-install": "bin/webseidon-install.js"
   },
   "devDependencies": {
+    "@colorado-startups/post-quantum-encrypted-logins": "^0.2.0",
     "@playwright/test": "1.65.1",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",

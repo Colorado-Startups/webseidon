@@ -65,6 +65,10 @@ export function evaluateHarbor(state: Record<string, unknown>): {
     hpMax: number;
     hpRemaining: number;
     cleared: boolean;
+    verified: boolean;
+    claimed: boolean;
+    advisoryMatch: boolean;
+    verificationStatus: string;
     weakSpotPrompt: string;
   }>;
   clocks: ReadonlyArray<{ id: string; label: string; filled: number; segments: number }>;

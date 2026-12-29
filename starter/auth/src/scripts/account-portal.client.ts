@@ -4,6 +4,7 @@
 
 import { clearLoggedInCookie, hasLoggedInCookie } from './account-slot';
 import { initAccountTabs } from './account-tabs';
+import { initSecurityTab } from './security-tab.client';
 
 interface SafeMember {
   id: string;
@@ -437,7 +438,16 @@ export async function initAccountPortal(): Promise<void> {
     });
   };
 
-  await Promise.all([loadSettings(), loadProfile(), loadPreferences(), loadQuests(), loadSessions()]);
+  const securityTab = initSecurityTab(root);
+
+  await Promise.all([
+    loadSettings(),
+    loadProfile(),
+    loadPreferences(),
+    loadQuests(),
+    loadSessions(),
+    securityTab.hydrate(),
+  ]);
 
   // Wire Settings form.
   const settingsForm = root.querySelector('[data-form="settings"]');

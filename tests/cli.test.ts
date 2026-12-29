@@ -138,14 +138,23 @@ test('create --with-auth adds D1 auth overlay without mutating starter lock grap
     const wrangler = JSON.parse(readFileSync(join(target, 'wrangler.jsonc'), 'utf8'));
     assert.equal(wrangler.name, 'member-site');
     assert.deepEqual(wrangler.assets.run_worker_first, ['/mcp', '/api/*']);
+    assert.deepEqual(wrangler.compatibility_flags, ['webcrypto_modern_algorithms']);
     assert.equal(wrangler.d1_databases[0].binding, 'DB');
     assert.equal(wrangler.d1_databases[0].migrations_dir, 'migrations');
     assert.equal(wrangler.ratelimits[0].name, 'AUTH_RATE_LIMIT');
 
-    // Plain-text CLI guidance mentions email secrets and BOTH Turnstile keys.
+    // Plain-text CLI guidance mentions email secrets, PQ seeds, and BOTH Turnstile keys.
     const textResult = runCli(['create', 'Member Text', '--dir', join(tmp, 'member-text'), '--url', 'https://text.example.org', '--with-auth']);
     assert.equal(textResult.code, 0, textResult.stderr);
-    for (const token of ['PASSWORD_PEPPER', 'RESEND_API_KEY', 'AUTH_FROM_EMAIL', 'PUBLIC_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']) {
+    for (const token of [
+      'PASSWORD_PEPPER',
+      'RESEND_API_KEY',
+      'AUTH_FROM_EMAIL',
+      'PQ_KEM_PRIVATE_SEED',
+      'PQ_SIGNING_PRIVATE_SEED',
+      'PUBLIC_TURNSTILE_SITE_KEY',
+      'TURNSTILE_SECRET_KEY',
+    ]) {
       assert.ok(textResult.stdout.includes(token), `missing ${token} in CLI output`);
     }
 
@@ -162,6 +171,7 @@ test('create --with-auth adds D1 auth overlay without mutating starter lock grap
 
     for (const file of [
       'migrations/0001_core_auth.sql',
+      'migrations/0002_webauthn_totp.sql',
       '.env.example',
       'src/auth-handler.mjs',
       'src/worker.mjs',
@@ -175,6 +185,9 @@ test('create --with-auth adds D1 auth overlay without mutating starter lock grap
       'src/scripts/login.client.ts',
       'src/scripts/join-form.client.ts',
       'src/scripts/turnstile.ts',
+      'src/scripts/webauthn-client.ts',
+      'src/scripts/qr-svg.ts',
+      'src/scripts/security-tab.client.ts',
     ]) {
       assert.ok(existsSync(join(target, file)), file);
     }

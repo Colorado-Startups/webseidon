@@ -7,6 +7,35 @@
  */
 
 import {
+  consumeWebAuthnChallenge,
+  createAuthenticationOptions,
+  createRegistrationOptions,
+  createWebAuthnChallenge,
+  deletePasskeyWithLockoutGuard,
+  getPasskeyById,
+  isPostQuantumCoseAlg,
+  listMemberPasskeys,
+  savePasskey,
+  toSafePasskey,
+  updatePasskeySignCountAtomic,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type AuthenticationResponseJson,
+  type RegistrationResponseJson,
+} from '@colorado-startups/post-quantum-encrypted-logins/webauthn';
+import { constantTimeEqual } from '@colorado-startups/post-quantum-encrypted-logins/core';
+import {
+  confirmPendingMemberTotpWithRecoveryCodes,
+  countRemainingRecoveryCodes,
+  disableMemberTotpWithLockoutGuard,
+  enrollEncryptedTotp,
+  issueStepUpToken,
+  redeemMemberRecoveryCode,
+  replaceVerifiedMemberRecoveryCodes,
+  verifyMemberTotp,
+} from '@colorado-startups/post-quantum-encrypted-logins/totp';
+
+import {
   DUMMY_PASSWORD_HASH,
   hashPassword,
   isValidPassword,
@@ -14,6 +43,17 @@ import {
   MIN_PASSWORD_LENGTH,
   verifyPassword,
 } from './password.ts';
+import {
+  buildClearMfaPendingCookie,
+  encodeUserIdBase64Url,
+  issueMfaPendingCookie,
+  MFA_PENDING_HEADER,
+  resolveRpConfig,
+  tryLoadKemKeyring,
+  tryLoadSigningKeyring,
+  verifyMfaPendingCookie,
+  withPqTlsObservation,
+} from './pq.ts';
 import {
   AUTH_TOKEN_TTL_SECONDS,
   buildClearSessionCookieHeaders,
@@ -40,6 +80,7 @@ import {
   authenticateWithPassword,
   confirmPasswordReset,
   createAuthToken,
+  createMemberSession,
   deleteMemberPreservingSuppression,
   exportMemberData,
   getMemberPreferences,
@@ -70,11 +111,61 @@ import type {
 } from './types.ts';
 
 export * from './password.ts';
+export * from './pq.ts';
 export * from './security.ts';
 export * from './store.ts';
 export * from './types.ts';
 
 const SESSION_UI_ID_PATTERN = /^[0-9a-f]{16}$/;
+const CREDENTIAL_ID_CONTROL_PATTERN = /[\s\u0000-\u001f\u007f]/;
+const TOTP_STEP_UP_TTL_SECONDS = 300;
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function isRegistrationPayload(value: unknown): value is RegistrationResponseJson {
+  if (!isPlainObject(value)) return false;
+  if (value['type'] !== 'public-key' || !isNonEmptyString(value['id'])) return false;
+  if (value['rawId'] !== undefined && !isNonEmptyString(value['rawId'])) return false;
+  const nested = value['response'];
+  if (!isPlainObject(nested)) return false;
+  if (!isNonEmptyString(nested['clientDataJSON']) || !isNonEmptyString(nested['attestationObject'])) return false;
+  const transports = nested['transports'];
+  if (transports !== undefined && (!Array.isArray(transports) || !transports.every((t) => typeof t === 'string'))) {
+    return false;
+  }
+  return true;
+}
+
+function isAuthenticationPayload(value: unknown): value is AuthenticationResponseJson {
+  if (!isPlainObject(value)) return false;
+  if (value['type'] !== 'public-key' || !isNonEmptyString(value['id'])) return false;
+  if (value['rawId'] !== undefined && !isNonEmptyString(value['rawId'])) return false;
+  const nested = value['response'];
+  if (!isPlainObject(nested)) return false;
+  if (
+    !isNonEmptyString(nested['clientDataJSON']) ||
+    !isNonEmptyString(nested['authenticatorData']) ||
+    !isNonEmptyString(nested['signature'])
+  ) {
+    return false;
+  }
+  const userHandle = nested['userHandle'];
+  if (userHandle !== undefined && userHandle !== null && typeof userHandle !== 'string') return false;
+  return true;
+}
+
+function isValidCredentialId(raw: unknown): raw is string {
+  return (
+    typeof raw === 'string' &&
+    raw.length > 0 &&
+    raw.length <= 512 &&
+    !raw.includes('/') &&
+    !raw.includes('\\') &&
+    !CREDENTIAL_ID_CONTROL_PATTERN.test(raw)
+  );
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -425,6 +516,32 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     });
     if (!auth.ok) {
       return jsonResponse({ error: auth.code }, 401);
+    }
+
+    if (auth.mfaRequired) {
+      const pending = await issueMfaPendingCookie(
+        env,
+        auth.memberId,
+        auth.passwordHash,
+        resolveSecureCookies(request, options.secureCookies),
+        getNow(),
+      );
+      if (!pending) {
+        return jsonResponse({ error: 'unavailable' }, 503);
+      }
+      return jsonWithCookies(
+        {
+          ok: true,
+          mode: 'mfa_required',
+          mfa_required: true,
+          methods: ['totp', 'recovery_code'],
+          mfa_token: pending.token,
+          mfa_token_version: pending.version,
+          mfa_token_algorithm: pending.algorithm,
+        },
+        200,
+        [pending.cookie],
+      );
     }
 
     return jsonWithCookies(
@@ -955,7 +1072,729 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     );
   }
 
-  async function handleRequest(
+  async function handlePasskeyList(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    const { rpId } = resolveRpConfig(request, options);
+    const rows = await listMemberPasskeys(db, member.id);
+    return jsonResponse(
+      {
+        passkeys: rows.map(toSafePasskey),
+        rp_id: rpId,
+        user_id: encodeUserIdBase64Url(member.id),
+      },
+      200,
+    );
+  }
+
+  async function handlePasskeyRegisterOptions(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/passkey/register/options`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    const { rpId, expectedOrigin } = resolveRpConfig(request, options);
+    const existing = await listMemberPasskeys(db, member.id);
+    const creation = createRegistrationOptions({
+      rpId,
+      rpName: options.siteName || rpId,
+      userId: member.id,
+      userName: member.email,
+      userDisplayName: member.display_name || member.email,
+      requirePostQuantum: options.requirePostQuantumPasskeys,
+      residentKey: 'required',
+      userVerification: 'preferred',
+      excludeCredentialIds: existing.map((k) => k.credential_id),
+    });
+
+    await createWebAuthnChallenge(db, {
+      challenge: creation.challenge,
+      memberId: member.id,
+      ceremony: 'registration',
+      rpId,
+      expectedOrigin,
+      requirePostQuantum: options.requirePostQuantumPasskeys,
+      now: getNow(),
+    });
+    return jsonResponse({ options: creation }, 200);
+  }
+
+  async function handlePasskeyRegisterVerify(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/passkey/register/verify`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    const body = await readJsonBodyCapped(request, maxJsonBytes);
+    if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+    const challenge = body.data['challenge'];
+    const response = body.data['response'];
+    const nicknameRaw = optionalString(body.data, 'nickname', 64);
+    const nickname = nicknameRaw ? singleLine(nicknameRaw).slice(0, 64) || null : null;
+    if (!isNonEmptyString(challenge) || !isRegistrationPayload(response)) {
+      return jsonResponse({ error: 'invalid' }, 400);
+    }
+
+    const { rpId, expectedOrigin } = resolveRpConfig(request, options);
+    const now = getNow();
+    const challengeRow = await consumeWebAuthnChallenge(db, challenge, 'registration', now, member.id, {
+      rpId,
+      expectedOrigin,
+    });
+    if (!challengeRow || challengeRow.rp_id !== rpId || challengeRow.expected_origin !== expectedOrigin) {
+      return jsonResponse({ error: 'invalid_challenge' }, 400);
+    }
+
+    const verified = await verifyRegistrationResponse({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: challengeRow.expected_origin,
+      expectedRpId: challengeRow.rp_id,
+      requireUserVerification: false,
+      requirePostQuantum: Boolean(options.requirePostQuantumPasskeys) || challengeRow.require_post_quantum === 1,
+    });
+    if (!verified.ok) return jsonResponse({ error: verified.code }, 400);
+
+    try {
+      await savePasskey(db, {
+        credentialId: verified.credentialId,
+        memberId: member.id,
+        coseAlg: verified.coseAlg,
+        publicKeyCose: verified.publicKeyCose,
+        signCount: verified.signCount,
+        aaguid: verified.aaguid,
+        transports: verified.transports,
+        backupEligible: verified.backupEligible,
+        backupState: verified.backupState,
+        nickname,
+        now,
+      });
+    } catch {
+      return jsonResponse({ error: 'conflict' }, 409);
+    }
+
+    return jsonResponse(
+      {
+        ok: true,
+        credential_id: verified.credentialId,
+        cose_alg: verified.coseAlg,
+        post_quantum: verified.isPostQuantum,
+      },
+      201,
+    );
+  }
+
+  async function handlePasskeyAuthenticateOptions(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/passkey/authenticate/options`);
+    if (blocked) return blocked;
+
+    const { rpId, expectedOrigin } = resolveRpConfig(request, options);
+    const reqOptions = createAuthenticationOptions({ rpId, userVerification: 'preferred' });
+    await createWebAuthnChallenge(db, {
+      challenge: reqOptions.challenge,
+      memberId: null,
+      ceremony: 'authentication',
+      rpId,
+      expectedOrigin,
+      requirePostQuantum: options.requirePostQuantumPasskeys,
+      now: getNow(),
+    });
+    return jsonResponse({ options: reqOptions }, 200);
+  }
+
+  async function handlePasskeyAuthenticateVerify(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/passkey/authenticate/verify`);
+    if (blocked) return blocked;
+
+    const body = await readJsonBodyCapped(request, maxJsonBytes);
+    if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+    const challenge = body.data['challenge'];
+    const response = body.data['response'];
+    if (!isNonEmptyString(challenge) || !isAuthenticationPayload(response)) {
+      return jsonResponse({ error: 'invalid' }, 400);
+    }
+
+    const { rpId, expectedOrigin } = resolveRpConfig(request, options);
+    const now = getNow();
+    const challengeRow = await consumeWebAuthnChallenge(db, challenge, 'authentication', now, undefined, {
+      rpId,
+      expectedOrigin,
+    });
+    if (!challengeRow || challengeRow.rp_id !== rpId || challengeRow.expected_origin !== expectedOrigin) {
+      return jsonResponse({ error: 'invalid_challenge' }, 400);
+    }
+
+    const passkey = await getPasskeyById(db, response.id);
+    if (!passkey) return jsonResponse({ error: 'invalid_credentials' }, 401);
+    const requirePq = Boolean(options.requirePostQuantumPasskeys) || challengeRow.require_post_quantum === 1;
+    if (requirePq && !isPostQuantumCoseAlg(passkey.cose_alg)) {
+      return jsonResponse({ error: 'POST_QUANTUM_REQUIRED' }, 401);
+    }
+
+    const verified = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: challengeRow.expected_origin,
+      expectedRpId: challengeRow.rp_id,
+      storedPublicKeyCose: passkey.public_key_cose,
+      storedSignCount: passkey.sign_count,
+      requireUserVerification: false,
+    });
+    if (!verified.ok) return jsonResponse({ error: verified.code }, 401);
+
+    const updated = await updatePasskeySignCountAtomic(
+      db,
+      passkey.credential_id,
+      verified.signCount,
+      verified.backupState,
+      now,
+    );
+    if (!updated) return jsonResponse({ error: 'SIGN_COUNT_REPLAY' }, 401);
+
+    const memberRow = await db
+      .prepare('SELECT * FROM community_members WHERE id = ?')
+      .bind(passkey.member_id)
+      .first<{
+        id: string;
+        email: string;
+        password_hash: string | null;
+        display_name: string | null;
+        company: string | null;
+        role: string | null;
+        region: string | null;
+        bio: string | null;
+        website_url: string | null;
+        linkedin_url: string | null;
+        email_verified_at: string | null;
+        consent_terms_at: string | null;
+        consent_privacy_at: string | null;
+        consent_version: string | null;
+        resend_contact_id: string | null;
+        resend_synced: number;
+        resend_sync_status: string;
+        resend_synced_at: string | null;
+        created_at: string;
+        updated_at: string;
+        last_login_at: string | null;
+      }>();
+    if (!memberRow) return jsonResponse({ error: 'invalid_credentials' }, 401);
+
+    const nowIso = now.toISOString();
+    const session = await createMemberSession(db, memberRow.id, now, sessionTtl);
+    await db
+      .prepare('UPDATE community_members SET last_login_at = ?, updated_at = ? WHERE id = ?')
+      .bind(nowIso, nowIso, memberRow.id)
+      .run();
+
+    let stepUpFields: { step_up_token: string; step_up_expires_at: string } | undefined;
+    const pqSigning = await tryLoadSigningKeyring(env);
+    if (pqSigning) {
+      const issued = await issueStepUpToken(
+        { memberId: memberRow.id, sessionTokenHash: session.tokenHash, method: 'passkey' },
+        pqSigning.signingKey,
+        { ttlSeconds: TOTP_STEP_UP_TTL_SECONDS, now },
+      );
+      stepUpFields = { step_up_token: issued.token, step_up_expires_at: issued.expiresAt };
+    }
+
+    return jsonWithCookies(
+      {
+        ok: true,
+        member: toSafeMember({ ...memberRow, last_login_at: nowIso, updated_at: nowIso }),
+        cose_alg: passkey.cose_alg,
+        post_quantum: isPostQuantumCoseAlg(passkey.cose_alg),
+        ...(stepUpFields ?? {}),
+      },
+      200,
+      buildSessionCookieHeaders(session.token, cookieOptsFor(request)),
+    );
+  }
+
+  async function handlePasskeyRename(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/passkey/rename`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    const body = await readJsonBodyCapped(request, maxJsonBytes);
+    if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+    const credentialId = body.data['credential_id'];
+    if (!isValidCredentialId(credentialId)) return jsonResponse({ error: 'invalid' }, 400);
+    const nickRes = optionalNullableString(body.data, 'nickname', 64);
+    if (!nickRes.ok || nickRes.value === undefined) return jsonResponse({ error: 'invalid' }, 400);
+    const nickname = nickRes.value === null ? null : singleLine(nickRes.value).slice(0, 64) || null;
+
+    const nowIso = getNow().toISOString();
+    const res = await db
+      .prepare('UPDATE member_passkeys SET nickname = ?, updated_at = ? WHERE credential_id = ? AND member_id = ?')
+      .bind(nickname, nowIso, credentialId, member.id)
+      .run();
+    if ((res.meta.changes ?? 0) === 0) return jsonResponse({ error: 'not_found' }, 404);
+    return jsonResponse({ ok: true, credential_id: credentialId, nickname }, 200);
+  }
+
+  async function handlePasskeyDelete(
+    request: Request,
+    env: StarterAuthEnv,
+    pathCredentialId?: string,
+  ): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/passkey/delete`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    let credentialId: unknown = pathCredentialId;
+    if (credentialId === undefined) {
+      const body = await readJsonBodyCapped(request, maxJsonBytes);
+      if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+      credentialId = body.data['credential_id'];
+    }
+    if (!isValidCredentialId(credentialId)) return jsonResponse({ error: 'invalid' }, 400);
+
+    const deleted = await deletePasskeyWithLockoutGuard(db, member.id, credentialId, {
+      allowEmailMagicLinkFallback: true,
+      allowOAuthAsFallback: true,
+      allowTotpAsFallback: true,
+      requirePostQuantum: options.requirePostQuantumPasskeys,
+    });
+    if (!deleted.ok) {
+      return jsonResponse({ error: deleted.code }, deleted.code === 'not_found' ? 404 : 409);
+    }
+    return jsonResponse({ ok: true, deleted: deleted.deleted }, 200);
+  }
+
+  async function handleTotpStatus(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    const [factor, remaining, totalRow, kemKeys, sigKeys] = await Promise.all([
+      db
+        .prepare('SELECT algorithm, digits, period, verified_at FROM member_totp_factors WHERE member_id = ?')
+        .bind(member.id)
+        .first<{ algorithm: string; digits: number; period: number; verified_at: string | null }>(),
+      countRemainingRecoveryCodes(db, member.id),
+      db
+        .prepare('SELECT COUNT(*) AS cnt FROM member_recovery_codes WHERE member_id = ?')
+        .bind(member.id)
+        .first<{ cnt: number }>(),
+      tryLoadKemKeyring(env),
+      tryLoadSigningKeyring(env),
+    ]);
+
+    return jsonResponse(
+      {
+        configured: kemKeys !== null,
+        enabled: factor !== null && factor.verified_at !== null,
+        pending: factor !== null && factor.verified_at === null,
+        verified_at: factor?.verified_at ?? null,
+        algorithm: factor?.algorithm ?? null,
+        digits: factor?.digits ?? null,
+        period: factor?.period ?? null,
+        recovery_codes_remaining: remaining,
+        recovery_codes_total: Number(totalRow?.cnt ?? 0),
+        pq_token_signing: sigKeys !== null,
+      },
+      200,
+    );
+  }
+
+  async function handleTotpEnroll(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/totp/enroll`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
+
+    const kem = await tryLoadKemKeyring(env);
+    if (!kem) return jsonResponse({ error: 'unavailable' }, 503);
+
+    const existing = await db
+      .prepare('SELECT verified_at FROM member_totp_factors WHERE member_id = ?')
+      .bind(member.id)
+      .first<{ verified_at: string | null }>();
+    if (existing?.verified_at !== null && existing?.verified_at !== undefined) {
+      return jsonResponse({ error: 'already_enrolled' }, 409);
+    }
+
+    const { rpId } = resolveRpConfig(request, options);
+    const enrolled = await enrollEncryptedTotp({
+      memberId: member.id,
+      accountName: member.email,
+      issuer: options.siteName || rpId,
+      recipient: kem.recipient,
+      algorithm: 'SHA-1',
+      digits: 6,
+      period: 30,
+    });
+
+    const nowIso = getNow().toISOString();
+    const res = await db
+      .prepare(
+        `INSERT INTO member_totp_factors
+           (member_id, encrypted_secret, algorithm, digits, period, verified_at, last_used_step, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+         ON CONFLICT(member_id) DO UPDATE SET
+           encrypted_secret = excluded.encrypted_secret,
+           algorithm = excluded.algorithm,
+           digits = excluded.digits,
+           period = excluded.period,
+           verified_at = NULL,
+           last_used_step = NULL,
+           updated_at = excluded.updated_at
+         WHERE member_totp_factors.verified_at IS NULL`,
+      )
+      .bind(member.id, enrolled.encryptedSecret, enrolled.algorithm, enrolled.digits, enrolled.period, nowIso, nowIso)
+      .run();
+    if ((res.meta.changes ?? 0) === 0) {
+      return jsonResponse({ error: 'already_enrolled' }, 409);
+    }
+
+    return jsonResponse(
+      {
+        ok: true,
+        secret: enrolled.secretBase32,
+        otpauth_uri: enrolled.otpauthUri,
+        algorithm: enrolled.algorithm,
+        digits: enrolled.digits,
+        period: enrolled.period,
+      },
+      201,
+    );
+  }
+
+  async function handleTotpConfirm(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/totp/confirm`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
+
+    const kem = await tryLoadKemKeyring(env);
+    if (!kem || !env.PASSWORD_PEPPER) return jsonResponse({ error: 'unavailable' }, 503);
+
+    const body = await readJsonBodyCapped(request, maxJsonBytes);
+    if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+    const rawCode = body.data['code'];
+    if (typeof rawCode !== 'string') return jsonResponse({ error: 'invalid' }, 400);
+    const code = rawCode.trim();
+    if (code.length === 0 || code.length > 32) return jsonResponse({ error: 'invalid' }, 400);
+
+    const now = getNow();
+    const result = await confirmPendingMemberTotpWithRecoveryCodes(db, {
+      memberId: member.id,
+      code,
+      pepper: env.PASSWORD_PEPPER,
+      keyring: kem.keyring,
+      recoveryCodeCount: 10,
+      timestampSeconds: Math.floor(now.getTime() / 1000),
+      now,
+    });
+    if (!result.confirmed) {
+      const status = result.code === 'not_enrolled' ? 404 : result.code === 'already_verified' ? 409 : 400;
+      return jsonResponse({ error: result.code }, status);
+    }
+
+    return jsonResponse(
+      {
+        ok: true,
+        verified: true,
+        recovery_codes: result.recoveryCodes,
+        remaining_recovery_codes: result.recoveryCodes.length,
+      },
+      200,
+    );
+  }
+
+  async function verifyFactorForMember(
+    db: D1LikeDatabase,
+    env: StarterAuthEnv,
+    memberId: string,
+    payload: Record<string, unknown>,
+    now: Date,
+  ): Promise<
+    | { ok: true; method: 'totp' }
+    | { ok: true; method: 'recovery_code'; remaining: number }
+    | { ok: false; status: number; code: string }
+  > {
+    const hasCode = Object.prototype.hasOwnProperty.call(payload, 'code') && payload['code'] !== undefined;
+    const hasRecovery =
+      Object.prototype.hasOwnProperty.call(payload, 'recovery_code') && payload['recovery_code'] !== undefined;
+    if (hasCode === hasRecovery) {
+      return { ok: false, status: 400, code: 'invalid' };
+    }
+
+    if (hasCode) {
+      const rawCode = payload['code'];
+      if (typeof rawCode !== 'string') return { ok: false, status: 400, code: 'invalid' };
+      const code = rawCode.trim();
+      if (code.length === 0 || code.length > 32) return { ok: false, status: 400, code: 'invalid' };
+      const kem = await tryLoadKemKeyring(env);
+      if (!kem) return { ok: false, status: 503, code: 'unavailable' };
+      const verified = await verifyMemberTotp(db, {
+        memberId,
+        code,
+        keyring: kem.keyring,
+        timestampSeconds: Math.floor(now.getTime() / 1000),
+        now,
+      });
+      if (!verified.valid) return { ok: false, status: 401, code: 'invalid_code' };
+      return { ok: true, method: 'totp' };
+    }
+
+    const rawRecovery = payload['recovery_code'];
+    if (typeof rawRecovery !== 'string') return { ok: false, status: 400, code: 'invalid' };
+    const recoveryCode = rawRecovery.trim();
+    if (recoveryCode.length === 0 || recoveryCode.length > 64) return { ok: false, status: 400, code: 'invalid' };
+    if (!env.PASSWORD_PEPPER) return { ok: false, status: 503, code: 'unavailable' };
+    const redeemed = await redeemMemberRecoveryCode(db, memberId, recoveryCode, env.PASSWORD_PEPPER, now);
+    if (!redeemed) return { ok: false, status: 401, code: 'invalid_code' };
+    const remaining = await countRemainingRecoveryCodes(db, memberId);
+    return { ok: true, method: 'recovery_code', remaining };
+  }
+
+  async function handleTotpVerify(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/totp/verify`);
+    if (blocked) return blocked;
+
+    const now = getNow();
+    const hasMfaHeader = request.headers.has(MFA_PENDING_HEADER);
+    const pending = hasMfaHeader ? await verifyMfaPendingCookie(request, env, now) : null;
+    if (hasMfaHeader && !pending) {
+      return jsonWithCookies({ error: 'unauthorized' }, 401, [
+        buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies)),
+      ]);
+    }
+    const sessionMember = pending ? null : await readSessionMember(db, request, { now, cookieName: sessionCookieName });
+    if (!sessionMember && !pending) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    const body = await readJsonBodyCapped(request, maxJsonBytes);
+    if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+
+    if (sessionMember) {
+      if (
+        await isRateLimited(env.AUTH_RATE_LIMIT, `member:${sessionMember.id}:${prefix}/verify`, {
+          failClosed: rateLimitFailClosed,
+        })
+      ) {
+        return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+      }
+      const check = await verifyFactorForMember(db, env, sessionMember.id, body.data, now);
+      if (!check.ok) return jsonResponse({ error: check.code }, check.status);
+
+      let stepUpFields: { step_up_token: string; step_up_expires_at: string } | undefined;
+      const pqSigning = await tryLoadSigningKeyring(env);
+      if (pqSigning) {
+        const issued = await issueStepUpToken(
+          { memberId: sessionMember.id, sessionTokenHash: sessionMember.token_hash, method: check.method },
+          pqSigning.signingKey,
+          { ttlSeconds: TOTP_STEP_UP_TTL_SECONDS, now },
+        );
+        stepUpFields = { step_up_token: issued.token, step_up_expires_at: issued.expiresAt };
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          method: check.method,
+          ...(check.method === 'recovery_code' ? { remaining_recovery_codes: check.remaining } : {}),
+          ...(stepUpFields ?? {}),
+        },
+        200,
+      );
+    }
+
+    // Pending MFA login flow via cs_mfa_pending cookie.
+    const pendingMember = await db
+      .prepare('SELECT * FROM community_members WHERE id = ?')
+      .bind(pending!.memberId)
+      .first<{
+        id: string;
+        email: string;
+        password_hash: string | null;
+        display_name: string | null;
+        company: string | null;
+        role: string | null;
+        region: string | null;
+        bio: string | null;
+        website_url: string | null;
+        linkedin_url: string | null;
+        email_verified_at: string | null;
+        consent_terms_at: string | null;
+        consent_privacy_at: string | null;
+        consent_version: string | null;
+        resend_contact_id: string | null;
+        resend_synced: number;
+        resend_sync_status: string;
+        resend_synced_at: string | null;
+        created_at: string;
+        updated_at: string;
+        last_login_at: string | null;
+      }>();
+    if (!pendingMember || !pendingMember.password_hash || pendingMember.email_verified_at === null) {
+      return jsonWithCookies({ error: 'unauthorized' }, 401, [
+        buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies)),
+      ]);
+    }
+    const enc = new TextEncoder();
+    const currentPwFp = (await sha256Hex(pendingMember.password_hash)).slice(0, 24);
+    if (!constantTimeEqual(enc.encode(currentPwFp), enc.encode(pending!.pwFp))) {
+      return jsonWithCookies({ error: 'unauthorized' }, 401, [
+        buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies)),
+      ]);
+    }
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${pendingMember.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
+
+    const check = await verifyFactorForMember(db, env, pendingMember.id, body.data, now);
+    if (!check.ok) return jsonResponse({ error: check.code }, check.status);
+
+    const nowIso = now.toISOString();
+    const session = await createMemberSession(db, pendingMember.id, now, sessionTtl);
+    await db
+      .prepare('UPDATE community_members SET last_login_at = ?, updated_at = ? WHERE id = ?')
+      .bind(nowIso, nowIso, pendingMember.id)
+      .run();
+
+    const clearPending = buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies));
+    return jsonWithCookies(
+      {
+        ok: true,
+        method: check.method,
+        member: toSafeMember({ ...pendingMember, last_login_at: nowIso, updated_at: nowIso }),
+        ...(check.method === 'recovery_code' ? { remaining_recovery_codes: check.remaining } : {}),
+      },
+      200,
+      [clearPending, ...buildSessionCookieHeaders(session.token, cookieOptsFor(request))],
+    );
+  }
+
+  async function handleTotpRotateRecoveryCodes(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/totp/recovery-codes/rotate`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+    if (!env.PASSWORD_PEPPER) return jsonResponse({ error: 'unavailable' }, 503);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
+
+    const body = await readJsonBodyCapped(request, maxJsonBytes);
+    if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+    const now = getNow();
+    const check = await verifyFactorForMember(db, env, member.id, body.data, now);
+    if (!check.ok) return jsonResponse({ error: check.code }, check.status);
+
+    const recoveryCodes = await replaceVerifiedMemberRecoveryCodes(db, member.id, env.PASSWORD_PEPPER, {
+      count: 10,
+      now,
+    });
+    if (!recoveryCodes) return jsonResponse({ error: 'totp_not_enabled' }, 404);
+    return jsonResponse(
+      { ok: true, recovery_codes: recoveryCodes, remaining_recovery_codes: recoveryCodes.length },
+      200,
+    );
+  }
+
+  async function handleTotpDisable(request: Request, env: StarterAuthEnv): Promise<Response> {
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+    const blocked = await guardMutation(request, env, `${prefix}/totp/disable`);
+    if (blocked) return blocked;
+    const member = await readSessionMember(db, request, { now: getNow(), cookieName: sessionCookieName });
+    if (!member) return jsonResponse({ error: 'unauthorized' }, 401);
+
+    const factor = await db
+      .prepare('SELECT verified_at FROM member_totp_factors WHERE member_id = ?')
+      .bind(member.id)
+      .first<{ verified_at: string | null }>();
+    if (!factor) return jsonResponse({ error: 'not_found' }, 404);
+
+    // Pending (unverified) enrollments can be canceled atomically without a code.
+    if (factor.verified_at === null) {
+      const [delFactor] = await db.batch([
+        db.prepare('DELETE FROM member_totp_factors WHERE member_id = ? AND verified_at IS NULL').bind(member.id),
+        db
+          .prepare(
+            'DELETE FROM member_recovery_codes WHERE member_id = ? AND NOT EXISTS (SELECT 1 FROM member_totp_factors WHERE member_id = ?)',
+          )
+          .bind(member.id, member.id),
+      ]);
+      if ((delFactor?.meta.changes ?? 0) === 0) {
+        return jsonResponse({ error: 'already_verified' }, 409);
+      }
+      return jsonResponse({ ok: true, disabled: true }, 200);
+    }
+
+    const body = await readJsonBodyCapped(request, maxJsonBytes);
+    if (!body.ok || !isPlainObject(body.data)) return jsonResponse({ error: 'invalid' }, 400);
+    if (
+      await isRateLimited(env.AUTH_RATE_LIMIT, `member:${member.id}:${prefix}/verify`, {
+        failClosed: rateLimitFailClosed,
+      })
+    ) {
+      return jsonResponse({ error: 'rate-limit' }, 429, { 'Retry-After': '60' });
+    }
+    const check = await verifyFactorForMember(db, env, member.id, body.data, getNow());
+    if (!check.ok) return jsonResponse({ error: check.code }, check.status);
+
+    const disabled = await disableMemberTotpWithLockoutGuard(db, member.id, {
+      allowEmailMagicLinkFallback: true,
+      allowPasskeyAsFallback: true,
+      allowOAuthAsFallback: true,
+    });
+    if (!disabled.ok) {
+      return jsonResponse({ error: disabled.code }, disabled.code === 'not_found' ? 404 : 409);
+    }
+    return jsonResponse({ ok: true, disabled: true }, 200);
+  }
+
+  async function dispatchAuthRoute(
     request: Request,
     env: StarterAuthEnv,
     ctx?: ExecutionContextLike,
@@ -987,6 +1826,72 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
       if (request.method !== 'POST') return methodNotAllowed('POST');
       return await handleReset(request, env, ctx);
     }
+    if (pathname === '/api/auth/passkey/list') {
+      if (request.method !== 'GET') return methodNotAllowed('GET');
+      return await handlePasskeyList(request, env);
+    }
+    if (pathname === '/api/auth/passkey/register/options') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handlePasskeyRegisterOptions(request, env);
+    }
+    if (pathname === '/api/auth/passkey/register/verify') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handlePasskeyRegisterVerify(request, env);
+    }
+    if (pathname === '/api/auth/passkey/authenticate/options') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handlePasskeyAuthenticateOptions(request, env);
+    }
+    if (pathname === '/api/auth/passkey/authenticate/verify') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handlePasskeyAuthenticateVerify(request, env);
+    }
+    if (pathname === '/api/auth/passkey/rename') {
+      if (request.method !== 'PATCH') return methodNotAllowed('PATCH');
+      return await handlePasskeyRename(request, env);
+    }
+    if (pathname === '/api/auth/passkey/delete') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handlePasskeyDelete(request, env);
+    }
+    if (pathname.startsWith('/api/auth/passkey/') && pathname.slice('/api/auth/passkey/'.length).indexOf('/') === -1) {
+      if (request.method !== 'DELETE') return methodNotAllowed('DELETE');
+      let credId: string;
+      try {
+        credId = decodeURIComponent(pathname.slice('/api/auth/passkey/'.length));
+      } catch {
+        return jsonResponse({ error: 'invalid' }, 400);
+      }
+      return await handlePasskeyDelete(request, env, credId);
+    }
+    if (pathname === '/api/auth/totp/status') {
+      if (request.method !== 'GET') return methodNotAllowed('GET');
+      return await handleTotpStatus(request, env);
+    }
+    if (pathname === '/api/auth/totp/enroll') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handleTotpEnroll(request, env);
+    }
+    if (pathname === '/api/auth/totp/confirm') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handleTotpConfirm(request, env);
+    }
+    if (pathname === '/api/auth/totp/verify') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handleTotpVerify(request, env);
+    }
+    if (pathname === '/api/auth/totp/recovery-codes/rotate') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handleTotpRotateRecoveryCodes(request, env);
+    }
+    if (pathname === '/api/auth/totp/disable') {
+      if (request.method !== 'POST') return methodNotAllowed('POST');
+      return await handleTotpDisable(request, env);
+    }
+    if (pathname === '/api/auth/totp') {
+      if (request.method !== 'DELETE') return methodNotAllowed('DELETE');
+      return await handleTotpDisable(request, env);
+    }
     if (pathname === '/api/account/settings') {
       return await handleAccountSettings(request, env, ctx);
     }
@@ -1012,6 +1917,15 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     return jsonResponse({ error: 'not_found' }, 404);
   }
 
+  async function handleRequest(
+    request: Request,
+    env: StarterAuthEnv,
+    ctx?: ExecutionContextLike,
+  ): Promise<Response | null> {
+    const res = await dispatchAuthRoute(request, env, ctx);
+    return res ? withPqTlsObservation(request, res) : null;
+  }
+
   return {
     handleJoin,
     handleLogin,
@@ -1019,6 +1933,19 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     handleLogout,
     handleMe,
     handleReset,
+    handlePasskeyList,
+    handlePasskeyRegisterOptions,
+    handlePasskeyRegisterVerify,
+    handlePasskeyAuthenticateOptions,
+    handlePasskeyAuthenticateVerify,
+    handlePasskeyRename,
+    handlePasskeyDelete,
+    handleTotpStatus,
+    handleTotpEnroll,
+    handleTotpConfirm,
+    handleTotpVerify,
+    handleTotpRotateRecoveryCodes,
+    handleTotpDisable,
     handleAccountSettings,
     handleAccountProfile,
     handleAccountPreferences,

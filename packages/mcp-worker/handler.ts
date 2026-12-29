@@ -8,6 +8,7 @@ import {
   SUPPORTED_PROTOCOL_VERSIONS,
 } from '@colorado-startups/character-kit/worker';
 import { DESKTOP_CLIENTS, lookupClientId, sanitizeSiteSlug, strictHttpsRootOrigin } from '../core/clients.ts';
+import { verifyMeasuredEvidence } from '../core/pq-edge-audit.ts';
 import type * as HarborModule from '../core/runtime-entry.ts';
 import { buildWorkersPreviewUrl } from './preview.ts';
 import { ingestBossTelemetryPayload } from './telemetry.ts';
@@ -15,11 +16,79 @@ import { ingestBossTelemetryPayload } from './telemetry.ts';
 const SECURITY_HEADERS: Record<string, string> = {
   'content-security-policy':
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
+
+function readRuntimePqTlsGroup(request?: Request): string | undefined {
+  const cf = (request as { cf?: { tlsClientKeyExchangeGroup?: unknown } } | undefined)?.cf;
+  return typeof cf?.tlsClientKeyExchangeGroup === 'string' ? cf.tlsClientKeyExchangeGroup : undefined;
+}
+
+function pqTlsStatusHeader(request?: Request): string {
+  const group = readRuntimePqTlsGroup(request);
+  if (!group) return 'unavailable:none';
+  if (group === 'X25519MLKEM768') return `pq:${group}`;
+  if (group === 'UNK') return 'unknown:UNK';
+  return `classical:${group}`;
+}
+
+let cachedPqProbe: Promise<{
+  webcryptoModernAlgorithms: boolean;
+  pqTokenAlgorithm: string;
+  pqTokenVerified: boolean;
+}> | null = null;
+
+function probePqTokenSigning(): Promise<{
+  webcryptoModernAlgorithms: boolean;
+  pqTokenAlgorithm: string;
+  pqTokenVerified: boolean;
+}> {
+  if (!cachedPqProbe) {
+    cachedPqProbe = runPqTokenSelfCheck();
+  }
+  return cachedPqProbe;
+}
+
+async function runPqTokenSelfCheck(): Promise<{
+  webcryptoModernAlgorithms: boolean;
+  pqTokenAlgorithm: string;
+  pqTokenVerified: boolean;
+}> {
+  const ctor = (globalThis as { SubtleCrypto?: { supports?: (op: string, alg: string) => boolean } }).SubtleCrypto;
+  if (typeof ctor?.supports === 'function') {
+    try {
+      if (
+        !ctor.supports('sign', 'ML-DSA-65') ||
+        !ctor.supports('verify', 'ML-DSA-65') ||
+        !ctor.supports('encapsulateBits', 'ML-KEM-768')
+      ) {
+        return { webcryptoModernAlgorithms: false, pqTokenAlgorithm: 'none', pqTokenVerified: false };
+      }
+    } catch {
+      return { webcryptoModernAlgorithms: false, pqTokenAlgorithm: 'none', pqTokenVerified: false };
+    }
+  }
+  try {
+    const pair = (await crypto.subtle.generateKey('ML-DSA-65' as AlgorithmIdentifier, false, [
+      'sign',
+      'verify',
+    ])) as CryptoKeyPair;
+    const msg = new TextEncoder().encode('webseidon-pq-edge-self-check');
+    const sig = await crypto.subtle.sign('ML-DSA-65' as AlgorithmIdentifier, pair.privateKey, msg);
+    const verified = await crypto.subtle.verify('ML-DSA-65' as AlgorithmIdentifier, pair.publicKey, sig, msg);
+    return {
+      webcryptoModernAlgorithms: true,
+      pqTokenAlgorithm: verified ? 'ML-DSA-65' : 'none',
+      pqTokenVerified: verified,
+    };
+  } catch {
+    return { webcryptoModernAlgorithms: false, pqTokenAlgorithm: 'none', pqTokenVerified: false };
+  }
+}
 
 const HARBOR_STATE_PROPERTIES = {
   siteClass: { type: 'string', description: 'portfolio | startup | docs | waitlist' },
@@ -109,10 +178,19 @@ export const MCP_TOOLS = [
     },
   },
   {
+    name: 'audit_pq_edge',
+    title: 'Audit Post-Quantum Edge Gate',
+    description:
+      'Verify runtime X25519MLKEM768 TLS, HSTS preload, strict CSP, webcrypto_modern_algorithms, and ML-DSA-65 token signing without trusting caller telemetry.',
+    annotations: readOnlyAnnotations('Audit Post-Quantum Edge Gate'),
+    inputSchema: { type: 'object', properties: HARBOR_STATE_PROPERTIES },
+  },
+  {
     name: 'ingest_boss_telemetry',
-    title: 'Ingest Boss Audit Telemetry',
-    description: 'Ingest Lighthouse LHR or Cloudflare Web Analytics summary JSON into Boss Audit HP evaluation.',
-    annotations: readOnlyAnnotations('Ingest Boss Audit Telemetry'),
+    title: 'Ingest Boss Audit Telemetry (Advisory)',
+    description:
+      'Normalize Lighthouse LHR or Cloudflare Web Analytics JSON as advisory metrics. Never awards verified Boss shields from caller-supplied telemetry.',
+    annotations: readOnlyAnnotations('Ingest Boss Audit Telemetry (Advisory)'),
     inputSchema: {
       type: 'object',
       properties: {
@@ -131,9 +209,10 @@ export const MCP_TOOLS = [
   },
 ] as const;
 
-export function withSecurityHeaders(response: Response): Response {
+export function withSecurityHeaders(response: Response, request?: Request): Response {
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+  if (request) headers.set('x-pq-tls-status', pqTlsStatusHeader(request));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -199,7 +278,7 @@ export const HEADERLESS_FALLBACK_VERSION = SUPPORTED_PROTOCOL_VERSIONS.at(-2) ??
 export { DEFAULT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS };
 
 const PUBLIC_SITE_KEYS = ['siteName', 'workersUrl', 'siteClass'] as const;
-const STATE_TOOLS = new Set(['audit_harbor', 'get_voyage_status', 'suggest_next_node', 'list_adventures', 'export_blueprint', 'ingest_boss_telemetry']);
+const STATE_TOOLS = new Set(['audit_harbor', 'audit_pq_edge', 'get_voyage_status', 'suggest_next_node', 'list_adventures', 'export_blueprint', 'ingest_boss_telemetry']);
 const SITE_IDENTITY_ERROR = 'Changing siteName or workersUrl requires workersUrl to be an explicit HTTPS root origin without credentials, path, query or fragment.';
 
 function freezeSiteDefaults(siteDefaults: unknown): Readonly<Record<string, unknown>> {
@@ -286,7 +365,12 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
     return null;
   }
 
-  function handleMcp(rpc: unknown, headerVersion: string, hasSupportedHeader: boolean): Response {
+  async function handleMcp(
+    rpc: unknown,
+    headerVersion: string,
+    hasSupportedHeader: boolean,
+    request?: Request,
+  ): Promise<Response> {
     const id = isPlainObject(rpc) ? (rpc.id ?? null) : null;
     const defaultHeaders = { 'mcp-protocol-version': headerVersion };
 
@@ -346,11 +430,39 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
       if (identityErr) {
         return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: identityErr } }, 400, mcpHeaders);
       }
-      const stateArgs = withSiteDefaults(rawArgs);
+      const sanitizedArgs: Record<string, unknown> = { ...rawArgs };
+      delete sanitizedArgs.verifiedEvidence;
+      delete sanitizedArgs.pqEdge;
+      const stateArgs = withSiteDefaults(sanitizedArgs);
       let payload: unknown;
       let isError = false;
       if (name === 'audit_harbor') {
         payload = evaluateHarbor(stateArgs);
+      } else if (name === 'audit_pq_edge') {
+        const pqProbe = await probePqTokenSigning();
+        const origin = request ? new URL(request.url).origin : '';
+        const edgeStateArgs =
+          stateArgs.workersUrl === undefined && origin ? { ...stateArgs, workersUrl: origin } : stateArgs;
+        const evidence = {
+          source: 'independent-probe' as const,
+          origin,
+          measuredAtIso: new Date().toISOString(),
+          pqEdge: {
+            tlsKeyExchangeGroup: readRuntimePqTlsGroup(request),
+            strictTransportSecurity: SECURITY_HEADERS['strict-transport-security'],
+            contentSecurityPolicy: SECURITY_HEADERS['content-security-policy'],
+            ...pqProbe,
+          },
+        };
+        const verified = verifyMeasuredEvidence(harbor.normalizeState(edgeStateArgs), [evidence]);
+        const ev = evaluateHarbor(edgeStateArgs, verified);
+        payload = {
+          pqEdgeAudit: verified.pqEdgeAudit,
+          evidenceAudit: verified.evidenceAudit,
+          verifiedShields: ev.verifiedShields,
+          hullShields: ev.hullShields,
+          bosses: ev.bosses,
+        };
       } else if (name === 'get_voyage_status') {
         const ev = evaluateHarbor(stateArgs);
         payload = { voyagePct: ev.voyagePct, nodes: VOYAGE_NODES, completedNodes: ev.state.completedNodes, expressMode: ev.state.expressMode };
@@ -379,9 +491,19 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
       } else if (name === 'ingest_boss_telemetry') {
         try {
           const ingested = ingestBossTelemetryPayload(rawArgs);
-          const baseState = withSiteDefaults(isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {});
+          const rawHarbor = isPlainObject(rawArgs.harborState) ? { ...rawArgs.harborState } : {};
+          delete rawHarbor.verifiedEvidence;
+          delete rawHarbor.pqEdge;
+          const baseState = withSiteDefaults(rawHarbor);
           const ev = evaluateHarbor({ ...baseState, telemetry: ingested.normalized });
-          payload = { source: ingested.source, warnings: ingested.warnings, telemetry: ingested.normalized, evaluation: ev };
+          payload = {
+            source: ingested.source,
+            verified: false,
+            advisoryMatches: ev.advisoryTelemetryMatches,
+            warnings: ingested.warnings,
+            telemetry: ingested.normalized,
+            evaluation: ev,
+          };
         } catch (err) {
           return jsonResponse({ jsonrpc: '2.0', id, error: { code: -32602, message: err instanceof Error ? err.message : 'Invalid telemetry' } }, 400, mcpHeaders);
         }
@@ -409,6 +531,15 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
       request: Request,
       env: { ASSETS?: { fetch: (req: Request) => Promise<Response> }; OPENAI_APPS_CHALLENGE?: string } = {},
     ): Promise<Response> {
+      const response = await handleFetch(request, env);
+      return withSecurityHeaders(response, request);
+    },
+  };
+
+  async function handleFetch(
+    request: Request,
+    env: { ASSETS?: { fetch: (req: Request) => Promise<Response> }; OPENAI_APPS_CHALLENGE?: string } = {},
+  ): Promise<Response> {
       const url = new URL(request.url);
       if (url.pathname === '/.well-known/openai-apps-challenge' && request.method === 'GET') {
         const challenge = typeof env.OPENAI_APPS_CHALLENGE === 'string' ? env.OPENAI_APPS_CHALLENGE.trim() : '';
@@ -418,6 +549,7 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
               status: 200,
               headers: { 'content-type': 'text/plain; charset=utf-8' },
             }),
+            request,
           );
         }
       }
@@ -446,7 +578,10 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
         if (identityErr) {
           return jsonResponse({ error: identityErr }, 400);
         }
-        return jsonResponse(evaluateHarbor(withSiteDefaults(body)));
+        const safeBody = { ...body };
+        delete safeBody.verifiedEvidence;
+        delete safeBody.pqEdge;
+        return jsonResponse(evaluateHarbor(withSiteDefaults(safeBody)));
       }
       if (url.pathname === '/api/mcp' && request.method === 'GET') {
         return jsonResponse({
@@ -471,7 +606,7 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
         const protocolVersion = isSupportedHeader ? rawHeaderVersion.trim() : HEADERLESS_FALLBACK_VERSION;
         const mcpHeaders = { 'mcp-protocol-version': protocolVersion };
         if (request.method === 'OPTIONS') {
-          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: 'POST, OPTIONS', ...mcpHeaders } }));
+          return withSecurityHeaders(new Response(null, { status: 204, headers: { allow: 'POST, OPTIONS', ...mcpHeaders } }), request);
         }
         if (request.method === 'POST') {
           let rpc: unknown;
@@ -488,14 +623,13 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
               mcpHeaders,
             );
           }
-          return handleMcp(rpc, protocolVersion, isSupportedHeader);
+          return await handleMcp(rpc, protocolVersion, isSupportedHeader, request);
         }
         return jsonResponse({ error: 'Method not allowed; use POST /mcp or GET /api/mcp' }, 405, { allow: 'POST, OPTIONS', ...mcpHeaders });
       }
       if (env.ASSETS?.fetch) {
-        return withSecurityHeaders(await env.ASSETS.fetch(request));
+        return withSecurityHeaders(await env.ASSETS.fetch(request), request);
       }
       return jsonResponse({ error: 'Not found' }, 404);
-    },
-  };
+  }
 }

@@ -719,8 +719,8 @@ var BOSS_AUDITS = [
     monster: "Siren of Secrets",
     xp: 180,
     hpMax: 100,
-    summary: "Zero secrets in git, zero inline scripts, strict SHA-256 CSP, cookie-free GPC headers.",
-    weakSpotPrompt: "Audit my repo for secret patterns, inline scripts, and generate strict public/_headers CSP."
+    summary: "Zero secrets, strict CSP, HSTS preload, X25519MLKEM768 TLS, ML-DSA-65 signing.",
+    weakSpotPrompt: "Audit secrets, CSP, HSTS preload, X25519MLKEM768 TLS, and ML-DSA-65 signing."
   },
   {
     id: "hydra-bloat",
@@ -820,24 +820,23 @@ function uniqueValid(list, validSet, legacyMap) {
 }
 function clampTelemetry(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const src = raw;
-  const num = (v, min, max) => {
-    if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return void 0;
+  const s = raw;
+  const out = {};
+  const setN = (k, max) => {
+    const v = s[k];
+    if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return;
     const n = Number(v);
-    return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
+    if (Number.isFinite(n) && n >= 0 && n <= max) out[k] = n;
   };
-  const bool = (v) => typeof v === "boolean" ? v : void 0;
-  return {
-    ...num(src.lighthouseScore, 0, 100) !== void 0 ? { lighthouseScore: num(src.lighthouseScore, 0, 100) } : {},
-    ...num(src.cls, 0, 10) !== void 0 ? { cls: num(src.cls, 0, 10) } : {},
-    ...num(src.initialJsGzipBytes, 0, 5e6) !== void 0 ? { initialJsGzipBytes: num(src.initialJsGzipBytes, 0, 5e6) } : {},
-    ...num(src.pageViewsMonthly, 0, 1e8) !== void 0 ? { pageViewsMonthly: num(src.pageViewsMonthly, 0, 1e8) } : {},
-    ...bool(src.hasLlmsTxt) !== void 0 ? { hasLlmsTxt: bool(src.hasLlmsTxt) } : {},
-    ...bool(src.hasServerJson) !== void 0 ? { hasServerJson: bool(src.hasServerJson) } : {},
-    ...bool(src.hasCspHeaders) !== void 0 ? { hasCspHeaders: bool(src.hasCspHeaders) } : {},
-    ...bool(src.scopedWorker) !== void 0 ? { scopedWorker: bool(src.scopedWorker) } : {},
-    ...typeof src.measuredAtIso === "string" && src.measuredAtIso ? { measuredAtIso: src.measuredAtIso.slice(0, 64) } : {}
-  };
+  setN("lighthouseScore", 100);
+  setN("cls", 10);
+  setN("initialJsGzipBytes", 5e6);
+  setN("pageViewsMonthly", 1e8);
+  for (const k of ["hasLlmsTxt", "hasServerJson", "hasCspHeaders", "scopedWorker"]) {
+    if (typeof s[k] === "boolean") out[k] = s[k];
+  }
+  if (typeof s.measuredAtIso === "string" && s.measuredAtIso) out.measuredAtIso = s.measuredAtIso.slice(0, 64);
+  return out;
 }
 function normalizeState(raw = {}) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -882,7 +881,7 @@ function computeTier(xp) {
   const nextTier = HARBOR_TIERS[idx + 1] ?? null;
   return { current, nextTier, xpToNext: nextTier ? Math.max(0, nextTier.minXp - xp) : 0 };
 }
-function autoClearedFromTelemetry(t) {
+function advisoryFromTelemetry(t) {
   const out = /* @__PURE__ */ new Set();
   if (t.hasCspHeaders) out.add("siren-secrets");
   if (t.initialJsGzipBytes !== void 0 && t.initialJsGzipBytes <= 15360) out.add("hydra-bloat");
@@ -893,42 +892,51 @@ function autoClearedFromTelemetry(t) {
   if (t.hasLlmsTxt && t.hasServerJson) out.add("phantom-fog");
   return out;
 }
-function evaluateHarbor(raw = {}) {
+function evaluateHarbor(raw = {}, verified) {
   const state = normalizeState(raw);
   const nodeSet = new Set(state.completedNodes);
-  const telemetryCleared = autoClearedFromTelemetry(state.telemetry);
-  const bossSet = /* @__PURE__ */ new Set([...state.clearedBosses, ...telemetryCleared]);
+  const bossIds = new Set(BOSS_AUDITS.map((b) => b.id));
+  const manualSet = new Set(state.clearedBosses);
+  const advisorySet = advisoryFromTelemetry(state.telemetry);
+  const verifiedSet = new Set(uniqueValid(verified?.verifiedBossIds, bossIds));
   const voyagePct = Math.round(state.completedNodes.length / VOYAGE_NODES.length * 100);
-  const bossXp = BOSS_AUDITS.reduce((sum, b) => sum + (bossSet.has(b.id) ? b.xp : 0), 0);
+  const bossXp = BOSS_AUDITS.reduce((sum, b) => sum + (verifiedSet.has(b.id) ? b.xp : 0), 0);
   const maxXp = BOSS_AUDITS.reduce((sum, b) => sum + b.xp, 0);
   const advEval = evaluateAdventures(state.completedAdventureSteps);
   const xp = bossXp;
   const totalScoreXp = bossXp + advEval.adventureXp;
-  const hullShields = bossSet.size;
+  const hullShields = verifiedSet.size;
   const tierInfo = computeTier(xp);
   const nextNode = VOYAGE_NODES.find((n) => !nodeSet.has(n.id)) ?? null;
-  const nextBoss = BOSS_AUDITS.find((b) => !bossSet.has(b.id)) ?? null;
+  const nextBoss = BOSS_AUDITS.find((b) => !verifiedSet.has(b.id)) ?? null;
   const mcp = buildMcpSnippet(state.workersUrl, state.client);
   const bosses = BOSS_AUDITS.map((b) => {
-    const cleared = bossSet.has(b.id);
+    const isVerified = verifiedSet.has(b.id);
+    const claimed = manualSet.has(b.id);
+    const advisoryMatch = advisorySet.has(b.id);
+    const verificationStatus = isVerified ? "verified" : claimed || advisoryMatch ? "unverified" : "guarding";
     return {
       ...b,
-      cleared,
-      hpRemaining: cleared ? 0 : b.hpMax,
-      telemetryAutoCleared: telemetryCleared.has(b.id)
+      cleared: isVerified,
+      verified: isVerified,
+      claimed,
+      advisoryMatch,
+      verificationStatus,
+      hpRemaining: isVerified ? 0 : b.hpMax,
+      telemetryAutoCleared: false
     };
   });
   const deck = HARBOR_DECK.map((card) => ({
     ...card,
-    unlocked: bossSet.has(card.bossId),
-    rank: bossSet.has(card.bossId) ? xp >= 1400 ? 3 : xp >= 800 ? 2 : 1 : 0
+    unlocked: verifiedSet.has(card.bossId),
+    rank: verifiedSet.has(card.bossId) ? xp >= 1400 ? 3 : xp >= 800 ? 2 : 1 : 0
   }));
   const clocks = [
     { id: "clock-cadence", label: "Shipping Cadence", filled: Math.min(4, state.weeklyStreak), segments: 4 },
-    { id: "clock-js", label: "JS Budget <= 15 KB", filled: bossSet.has("hydra-bloat") ? 4 : 1, segments: 4 },
-    { id: "clock-secrets", label: "Clean Secrets & CSP", filled: bossSet.has("siren-secrets") ? 4 : 1, segments: 4 },
-    { id: "clock-edge", label: "$0 Edge Route Lock", filled: bossSet.has("kraken-drift") ? 4 : 1, segments: 4 },
-    { id: "clock-aeo", label: "AEO & Lighthouse 95+", filled: bossSet.has("leviathan-lag") && bossSet.has("phantom-fog") ? 4 : bossSet.has("leviathan-lag") || bossSet.has("phantom-fog") ? 2 : 1, segments: 4 }
+    { id: "clock-js", label: "JS Budget <= 15 KB", filled: verifiedSet.has("hydra-bloat") ? 4 : 1, segments: 4 },
+    { id: "clock-secrets", label: "Clean Secrets & PQ Edge", filled: verifiedSet.has("siren-secrets") ? 4 : 1, segments: 4 },
+    { id: "clock-edge", label: "$0 Edge Route Lock", filled: verifiedSet.has("kraken-drift") ? 4 : 1, segments: 4 },
+    { id: "clock-aeo", label: "AEO & Lighthouse 95+", filled: verifiedSet.has("leviathan-lag") && verifiedSet.has("phantom-fog") ? 4 : verifiedSet.has("leviathan-lag") || verifiedSet.has("phantom-fog") ? 2 : 1, segments: 4 }
   ];
   return {
     state,
@@ -942,7 +950,12 @@ function evaluateHarbor(raw = {}) {
     adventures: advEval.adventures,
     bosses,
     hullShields,
+    verifiedShields: verifiedSet.size,
+    claimedShields: manualSet.size,
+    advisoryTelemetryMatches: [...advisorySet],
     maxShields: BOSS_AUDITS.length,
+    ...verified?.pqEdgeAudit !== void 0 ? { pqEdgeAudit: verified.pqEdgeAudit } : {},
+    ...verified?.evidenceAudit !== void 0 ? { evidenceAudit: verified.evidenceAudit } : {},
     tier: tierInfo.current,
     nextTier: tierInfo.nextTier,
     xpToNext: tierInfo.xpToNext,
@@ -1327,7 +1340,7 @@ ${formatHelp()}`
       };
       return {
         code: 0,
-        stdout: asJson ? JSON.stringify(summary, null, 2) : sub === "create" ? withAuth ? `Created auth-enabled site at ${targetDir}. In that directory, run npm install, npm run db:migrate:local, npm run build, then npm run preview. Set PASSWORD_PEPPER, RESEND_API_KEY, and AUTH_FROM_EMAIL with wrangler secret put before deploying (and if enabling Turnstile, set both build-time PUBLIC_TURNSTILE_SITE_KEY before npm run build and Worker secret TURNSTILE_SECRET_KEY).` : `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.` : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
+        stdout: asJson ? JSON.stringify(summary, null, 2) : sub === "create" ? withAuth ? `Created auth-enabled site at ${targetDir}. In that directory, run npm install, npm run db:migrate:local, npm run build, then npm run preview. Set PASSWORD_PEPPER, RESEND_API_KEY, AUTH_FROM_EMAIL, PQ_KEM_PRIVATE_SEED, and PQ_SIGNING_PRIVATE_SEED with wrangler secret put before deploying (and if enabling Turnstile, set both build-time PUBLIC_TURNSTILE_SITE_KEY before npm run build and Worker secret TURNSTILE_SECRET_KEY).` : `Created complete site at ${targetDir}. In that directory, run npm install, npm run build, then npm run preview. Confirm your actual site origin before deploying.` : `Initialized ${outFile} (site=${state.siteName}, mcp=${summary.mcpEndpoint}, clients=${DESKTOP_CLIENTS.length})`,
         stderr: ""
       };
     }

@@ -9,6 +9,7 @@ function createMemoryD1(sqlFileUrl) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON;');
   sqlite.exec(readFileSync(sqlFileUrl, 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0002_webauthn_totp.sql', import.meta.url), 'utf8'));
 
   const makeStatement = (query, params = []) => ({
     query,
@@ -214,6 +215,30 @@ test('starter auth worker fails closed without email delivery and delivers verif
   const meJson = await meRes.json();
   assert.equal(meJson.member.email, 'member@example.org');
   assert.equal(meJson.member.email_verified, true);
+  assert.match(meRes.headers.get('strict-transport-security') ?? '', /max-age=63072000;\s*includeSubDomains;\s*preload/i);
+  assert.ok(meRes.headers.get('x-pq-tls-status'));
+
+  const pkOptRes = await starterWorker.fetch(
+    new Request(`${origin}/api/auth/passkey/register/options`, {
+      method: 'POST',
+      headers: { ...sameOriginHeaders, cookie },
+      body: JSON.stringify({}),
+    }),
+    env,
+  );
+  assert.equal(pkOptRes.status, 200);
+  const pkOpts = (await pkOptRes.json()).options;
+  assert.deepEqual(
+    pkOpts.pubKeyCredParams.map((p) => p.alg),
+    [-49, -48, -50, -8, -7],
+  );
+
+  const totpStatusRes = await starterWorker.fetch(
+    new Request(`${origin}/api/auth/totp/status`, { headers: { cookie } }),
+    env,
+  );
+  assert.equal(totpStatusRes.status, 200);
+  assert.equal((await totpStatusRes.json()).configured, false);
 
   const exportRes = await starterWorker.fetch(
     new Request(`${origin}/api/account/export`, { headers: { cookie } }),

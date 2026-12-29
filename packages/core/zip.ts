@@ -79,13 +79,20 @@ export function createStoredZip(files: Record<string, Uint8Array | string>): Uin
 }
 
 function mcpMergeGuide(endpoint: string): string {
-  const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\``);
+  const rows = DESKTOP_CLIENTS.map((c) => `- **${c.label}** (\`${c.id}\`, \`${c.format}\`): \`${c.mcpConfigPath}\` (untested export)`);
   return [
-    `# Desktop AI MCP Setup (${DESKTOP_CLIENTS.length} Surfaces)`,
+    `# Untested MCP Config Exports (${DESKTOP_CLIENTS.length} Surfaces)`,
     '',
     `Remote Streamable HTTP endpoint: ${endpoint}`,
     '',
-    `Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
+    'Generated config files are untested exports; run an actual `/mcp` tool call in your client to verify pairing.',
+    '',
+    '## Provider Subscriptions & Policy',
+    '',
+    '- Cloud and commercial AI clients require your own separate account or subscription with that provider; Webseidon never bills or subscribes automatically.',
+    '- Direct Streamable HTTP `/mcp` pairing remains required; identity/Persona-based OpenAI directory submission is declined by owner policy.',
+    '- GitHub and Cloudflare account creation, 2FA/recovery, terms, and any billing stay provider-owned (`https://github.com/signup` and `https://dash.cloudflare.com/sign-up`).',
+    `- Policy: ${PRC_DATA_SOVEREIGNTY_POLICY}`,
     '',
     'Workspace configs at the ZIP root load directly in project folders; files under `mcp-configs/` merge cleanly into global client configs:',
     '',

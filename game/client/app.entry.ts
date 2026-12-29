@@ -380,6 +380,7 @@ if (typeof document !== 'undefined') {
   let glRenderer: { render(angle: number, pitch?: number, tierId?: string): void; dispose(): void } | null = null;
   let currentTier = 'tidepool';
   let bridge: { persist(): Promise<void>; saveFile(name: string, bytes: Uint8Array): Promise<string | null> } | null = null;
+  let onboarding: { updateClient(id: string): void } | null = null;
   let persistReady = false;
 
   const draw = () => {
@@ -447,7 +448,7 @@ if (typeof document !== 'undefined') {
   if (clientSel) {
     for (const c of DESKTOP_CLIENTS) clientSel.add(new Option(c.label, c.id));
     clientSel.value = state.client;
-    clientSel.onchange = () => { state.client = clientSel.value; refresh(); };
+    clientSel.onchange = () => { state.client = clientSel.value; onboarding?.updateClient(state.client); refresh(); };
   }
 
   el<HTMLButtonElement>('expressToggle')?.addEventListener('click', () => { state.expressMode = !state.expressMode; refresh(); });
@@ -472,10 +473,14 @@ if (typeof document !== 'undefined') {
 
   refresh();
 
+  const onboardingReady = import('../public/onboarding.js')
+    .then((m) => (onboarding = m.mountOnboardingUi({ initialClient: state.client })))
+    .catch(() => null);
+
   const tauriCore = (globalThis as { __TAURI__?: { core?: { invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> } } }).__TAURI__?.core;
   if (tauriCore) {
-    void import('../public/desktop-bridge.js')
-      .then((m) => m.initDesktopBridge({ tauri: tauriCore, state, refresh }))
+    void Promise.all([import('../public/desktop-bridge.js'), onboardingReady])
+      .then(([m, ob]) => m.initDesktopBridge({ tauri: tauriCore, state, refresh, onboarding: ob }))
       .then((h) => { bridge = h; persistReady = true; })
       .catch((err) => { console.warn('Desktop bridge init failed:', err); });
   }

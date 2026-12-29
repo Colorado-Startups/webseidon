@@ -50,7 +50,7 @@ body {
 
 .brand, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .brand-icon { border-radius: 6px; }
-.layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 16px; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 h1, h2, h3 { margin: 0; font-size: 1.05rem; }
@@ -163,4 +163,169 @@ pre {
   border-radius: 8px;
   max-height: 220px;
   overflow: auto;
+}
+
+.disclosure-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.disclosure-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.disclosure-policy {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--fg);
+  border-left: 3px solid var(--rule);
+  padding-left: 8px;
+}
+
+.onboarding-card {
+  gap: 10px;
+}
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+}
+
+.provider-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.provider-card h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.provider-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.provider-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.provider-link {
+  color: var(--accent);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.billing-note {
+  font-size: 0.8rem;
+}
+
+.provider-status-line {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+
+.boundary-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.status-idle,
+.status-signup-guided {
+  background: var(--mist);
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+.status-pending {
+  background: var(--bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status-authorized {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.status-cancelled,
+.status-expired {
+  background: var(--surface);
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+.status-denied,
+.status-error {
+  background: #fff5f7;
+  border-color: var(--rule);
+  color: var(--rule);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+.quest-btn:focus-visible,
+.boss-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[data-motion="paused"] * {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar, .layout, .foot {
+    padding: 12px;
+  }
+  .voyage-strip {
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+  .panel {
+    padding: 12px;
+  }
 }

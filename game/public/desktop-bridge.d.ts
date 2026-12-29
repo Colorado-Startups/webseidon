@@ -1,3 +1,5 @@
+import type { OnboardingUiController } from './onboarding.js';
+
 export const DEFAULT_STUDIO_URL: string;
 export interface DesktopBridgeHandle {
   persist(): Promise<void>;
@@ -17,4 +19,5 @@ export function initDesktopBridge(opts: {
     completedAdventureSteps: string[];
   };
   refresh: () => void;
+  onboarding?: OnboardingUiController | null;
 }): Promise<DesktopBridgeHandle>;

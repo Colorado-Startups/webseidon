@@ -40,7 +40,7 @@ flowchart LR
 | **Free Linux Desktop (`v1.0.0`)** | `.AppImage`, `.deb`, `SHA256SUMS` | [`Colorado-Startups/webseidon/releases`](https://github.com/Colorado-Startups/webseidon/releases) |
 | **Claude Connectors Directory** | `Webseidon` (`In review`) | [`claude.ai/directory/manage/webseidon`](https://claude.ai/directory/manage/webseidon) |
 | **npm Scope** | `@colorado-startups/character-kit` (`^1.1.3`) live | [`npmjs.com/org/colorado-startups`](https://www.npmjs.com/org/colorado-startups) |
-| **OpenAI Plugins** | Org Persona verification `In progress` | `node tools/package-directories.ts --openai-zip` |
+| **OpenAI Directory** | Declined by owner policy (identity/Persona verification refused); direct `/mcp` remains required | `node tools/package-directories.ts --openai-zip` |
 
 ## Harbor Progression & Boss Audits
 

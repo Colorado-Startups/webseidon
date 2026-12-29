@@ -1715,6 +1715,9 @@ function collectWorkerModules(rootDir, srcDir, mainEntryAbs) {
   while (queue.length > 0) {
     const item = queue.shift();
     assertNotSymlinkFile(item.abs, `Worker module ${item.modName}`);
+    if (item.modName === "harbor.json" && harborIncluded) {
+      throw new Error("Module name collision: src/harbor.json conflicts with .webseidon/harbor.json");
+    }
     if (item.modName.endsWith(".test.mjs") || item.modName.endsWith(".test.js")) {
       throw new Error(`Refusing test file inside Worker module graph: ${item.modName}`);
     }
@@ -1737,7 +1740,7 @@ function collectWorkerModules(rootDir, srcDir, mainEntryAbs) {
         const harborBuf = readFileSync(harborJsonAbs);
         JSON.parse(harborBuf.toString("utf8"));
         const targetModName = "harbor.json";
-        if (!harborIncluded && modules.has(targetModName)) {
+        if (!harborIncluded && (modules.has(targetModName) || queued.has(targetModName))) {
           throw new Error("Module name collision: src/harbor.json conflicts with .webseidon/harbor.json");
         }
         modules.set(targetModName, { contentType: "application/json", bytes: harborBuf });

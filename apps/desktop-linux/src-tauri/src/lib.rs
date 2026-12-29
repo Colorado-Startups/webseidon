@@ -86,6 +86,12 @@ where
     let clean_account = cloudflare::validate_account_id(account_id).map_err(|e| e.to_string())?.to_owned();
     let clean_script = cloudflare::validate_script_name(script_name).map_err(|e| e.to_string())?;
     let validated = artifact::validate_artifact_json(artifact_json, expected_artifact_digest)?;
+    if artifact_json.len() > artifact::MAX_HISTORY_ARTIFACT_BYTES {
+        return Err(format!(
+            "Artifact exceeds {} byte rollback archive cap",
+            artifact::MAX_HISTORY_ARTIFACT_BYTES
+        ));
+    }
 
     let gh_tok = gh_bearer()?;
     github::verify_branch_head(
@@ -126,11 +132,13 @@ where
 
     let fresh_bearer = cf_bearer()?;
     let fresh_client = cloudflare::Client { http, base: cf_base, bearer: &fresh_bearer };
-    if !allow_overwrite
-        && fresh_client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())?
-    {
+    let recheck_exists = fresh_client
+        .script_exists(&clean_account, &clean_script)
+        .await
+        .map_err(|e| e.to_string())?;
+    if (!allow_overwrite && recheck_exists) || (!exists && recheck_exists) {
         return Err(format!(
-            "Worker '{clean_script}' was created while approval was open. Pick a new name or explicitly check Replace existing live Worker."
+            "Worker '{clean_script}' was created while approval was open. Pick a new name or re-run approval to confirm replacing the live Worker."
         ));
     }
 
@@ -734,7 +742,8 @@ mod tests {
             assert!(err_race.contains("Stale source commit"));
             assert_eq!(put_count.load(Ordering::SeqCst), 0);
 
-            // 3. Overwrite TOCTOU: Worker created while approval open refuses when allow_overwrite=false.
+            // 3. Overwrite TOCTOU: Worker created while approval open refuses even when allow_overwrite=true
+            // because the modal showed replacesExistingLiveWorker=false.
             *gh_head.lock().unwrap() = commit_v1.to_owned();
             let cf_exists_hook = cf_exists.clone();
             let err_ov = execute_verified_publish(
@@ -748,6 +757,35 @@ mod tests {
             .await
             .unwrap_err();
             assert!(err_ov.contains("created while approval was open"));
+            assert_eq!(put_count.load(Ordering::SeqCst), 0);
+
+            cf_exists.store(false, Ordering::SeqCst);
+            let cf_exists_hook2 = cf_exists.clone();
+            let err_ov_allow = execute_verified_publish(
+                &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                &dir, acct, "my-site", &art_v1, &dig_v1, true,
+                |summary| async move {
+                    assert_eq!(summary["replacesExistingLiveWorker"], false);
+                    cf_exists_hook2.store(true, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(err_ov_allow.contains("created while approval was open"));
+            assert_eq!(put_count.load(Ordering::SeqCst), 0);
+
+            // 3b. Oversized artifact (> MAX_HISTORY_ARTIFACT_BYTES) fails closed BEFORE approval opens.
+            let mut oversized = art_v1.clone();
+            oversized.extend(std::iter::repeat_n(' ', artifact::MAX_HISTORY_ARTIFACT_BYTES));
+            let err_cap = execute_verified_publish(
+                &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                &dir, acct, "my-site", &oversized, &dig_v1, false,
+                |_| async { panic!("approval must not open when artifact exceeds rollback archive cap"); },
+            )
+            .await
+            .unwrap_err();
+            assert!(err_cap.contains("rollback archive cap"));
             assert_eq!(put_count.load(Ordering::SeqCst), 0);
 
             // 4. First publish v1 succeeds and archives deployment history.
@@ -764,8 +802,9 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(url1, "https://my-site.co-test.workers.dev");
-            let dep_v1 = artifact::load_deployment_history(&dir, "my-site").unwrap()[0].deployment_id.clone();
+            let dep_v1 = artifact::load_deployment_history(&dir, acct, "my-site").unwrap()[0].deployment_id.clone();
             assert!(worker_puts.lock().unwrap()[0].contains("v: 1"));
+            assert!(worker_puts.lock().unwrap()[0].contains("\"_headers\":\"/*\\n  X-Content-Type-Options: nosniff\\n\""));
 
             // 5. Same-site update v2 fails without allow_overwrite, succeeds with allow_overwrite=true.
             cf_exists.store(true, Ordering::SeqCst);
@@ -809,6 +848,7 @@ mod tests {
             .unwrap();
             assert_eq!(rb_url, "https://my-site.co-test.workers.dev");
             assert!(worker_puts.lock().unwrap()[2].contains("v: 1"));
+            assert!(worker_puts.lock().unwrap()[2].contains("\"_headers\":\"/*\\n  X-Content-Type-Options: nosniff\\n\""));
             assert_eq!(put_count.load(Ordering::SeqCst), 3);
 
             server.abort();

@@ -64,11 +64,17 @@ pub fn build_artifact_worker_multipart(
         );
     }
     if let Some(jwt) = assets_jwt {
+        let mut config = json!({
+            "run_worker_first": REQUIRED_RUN_WORKER_FIRST
+        });
+        if let Some(headers_entry) = artifact.assets.iter().find(|a| a.path == "/_headers") {
+            let headers_text = std::str::from_utf8(&headers_entry.bytes)
+                .map_err(|_| DeployError::Local(String::from("Static /_headers must be valid UTF-8")))?;
+            config["_headers"] = Value::String(headers_text.to_owned());
+        }
         meta["assets"] = json!({
             "jwt": jwt,
-            "config": {
-                "run_worker_first": REQUIRED_RUN_WORKER_FIRST
-            }
+            "config": config
         });
     }
     let meta_bytes = serde_json::to_vec(&meta).map_err(|e| DeployError::Local(e.to_string()))?;
@@ -129,6 +135,7 @@ impl<'a> Client<'a> {
         let static_assets: Vec<core_cf::StaticAsset<'_>> = artifact
             .assets
             .iter()
+            .filter(|a| a.path != "/_headers")
             .map(|a| core_cf::StaticAsset {
                 path: a.path.as_str(),
                 content_type: a.content_type.as_str(),
@@ -212,6 +219,7 @@ mod tests {
         let text = String::from_utf8_lossy(&body);
         assert!(text.contains("\"run_worker_first\":[\"/mcp\",\"/api/*\"]"));
         assert!(!text.contains("\"run_worker_first\":true"));
+        assert!(text.contains("\"_headers\":\"/*\\n  X-Content-Type-Options: nosniff\\n\""));
         assert!(text.contains("\"compatibility_flags\":[\"webcrypto_modern_algorithms\"]"));
         assert!(text.contains("name=\"worker.mjs\"; filename=\"worker.mjs\""));
         assert!(text.contains("name=\"harbor.json\"; filename=\"harbor.json\""));
@@ -249,7 +257,7 @@ mod tests {
                     let body = match step {
                         0 | 4 => String::from(r#"{"success":true,"result":{"subdomain":"co-harbor"}}"#),
                         1 => format!(
-                            r#"{{"success":true,"result":{{"jwt":"sess_jwt","buckets":[["{html_hash}","{hdr_hash}"]]}}}}"#
+                            r#"{{"success":true,"result":{{"jwt":"sess_jwt","buckets":[["{html_hash}"]]}}}}"#
                         ),
                         2 => String::from(r#"{"success":true,"result":{"jwt":"final_assets_jwt"}}"#),
                         _ => String::from(r#"{"success":true,"result":{"id":"ok"}}"#),
@@ -270,14 +278,22 @@ mod tests {
             assert_eq!(url, "https://harbor-site.co-harbor.workers.dev");
 
             let seen = rx.await.unwrap();
-            // Verify asset upload contains exact base64 of edited HTML and _headers.
+            // Verify /_headers is EXCLUDED from both assets-upload-session manifest and asset upload,
+            // and emitted verbatim inside metadata.assets.config._headers.
+            assert!(seen[1].1.contains("\"/index.html\""), "missing /index.html in session manifest");
+            assert!(!seen[1].1.contains("/_headers"), "/_headers must not appear in asset upload manifest");
+            assert!(!seen[1].1.contains(&hdr_hash), "/_headers hash must not appear in asset upload manifest");
+
             let html_b64 = base64::engine::general_purpose::STANDARD.encode(html);
             let hdr_b64 = base64::engine::general_purpose::STANDARD.encode(headers);
             assert!(seen[2].1.contains(&html_b64), "missing edited html in asset upload");
-            assert!(seen[2].1.contains(&hdr_b64), "missing _headers in asset upload");
+            assert!(!seen[2].1.contains(&hdr_b64), "/_headers must not be uploaded as a static asset");
 
-            // Verify Worker PUT contains real worker.mjs + harbor.json and zero placeholder text.
+            // Verify Worker PUT contains real worker.mjs + harbor.json, _headers in metadata.assets.config,
+            // and zero placeholder text.
             assert!(seen[3].0.starts_with(&format!("PUT /accounts/{ACCT}/workers/scripts/harbor-site ")));
+            assert!(seen[3].1.contains("\"_headers\":\"/*\\n  X-Content-Type-Options: nosniff\\n\""));
+            assert!(seen[3].1.contains("\"run_worker_first\":[\"/mcp\",\"/api/*\"]"));
             assert!(seen[3].1.contains("real-edited-site"));
             assert!(seen[3].1.contains("name=\"worker.mjs\"; filename=\"worker.mjs\""));
             assert!(seen[3].1.contains("name=\"harbor.json\"; filename=\"harbor.json\""));

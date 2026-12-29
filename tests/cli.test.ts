@@ -415,6 +415,22 @@ test('pack-artifact builds reproducible source-bound manifest and rejects widene
     assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]).code, 1);
     rmSync(join(distDir, 'leak.json'));
 
+    // Reject ./harbor.json vs ../.webseidon/harbor.json collision in both import orders.
+    const workerPath = join(siteDir, 'src/worker.mjs');
+    const origWorker = readFileSync(workerPath, 'utf8');
+    writeFileSync(join(siteDir, 'src/harbor.json'), '{"conflict":true}');
+    writeFileSync(workerPath, "import a from './harbor.json' with { type: 'json' };\nimport b from '../.webseidon/harbor.json' with { type: 'json' };\nexport default { fetch() { return new Response(String(!!a && !!b)); } };\n");
+    const col1 = runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]);
+    assert.equal(col1.code, 1);
+    assert.match(col1.stderr, /Module name collision/);
+
+    writeFileSync(workerPath, "import b from '../.webseidon/harbor.json' with { type: 'json' };\nimport a from './harbor.json' with { type: 'json' };\nexport default { fetch() { return new Response(String(!!a && !!b)); } };\n");
+    const col2 = runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]);
+    assert.equal(col2.code, 1);
+    assert.match(col2.stderr, /Module name collision/);
+    rmSync(join(siteDir, 'src/harbor.json'));
+    writeFileSync(workerPath, origWorker);
+
     rmSync(join(distDir, 'index.html'));
     assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]).code, 1);
   } finally {

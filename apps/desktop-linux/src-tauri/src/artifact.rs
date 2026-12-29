@@ -391,6 +391,17 @@ pub fn validate_artifact_json(
         return Err(String::from("Artifact is missing required /index.html asset"));
     }
 
+    if let Some(item) = manifest.assets.iter().find(|a| a.path == "/_headers") {
+        let bytes = decoded_assets
+            .iter()
+            .find(|a| a.path == "/_headers")
+            .map(|a| a.bytes.as_slice())
+            .unwrap_or(&[]);
+        if std::str::from_utf8(bytes).is_err() {
+            return Err(format!("Static asset '{}' must be valid UTF-8", item.path));
+        }
+    }
+
     match (&manifest.headers_sha256, &actual_headers_sha) {
         (Some(declared), Some(actual)) => {
             let clean_declared = validate_digest_hex(declared, "headersSha256")?;
@@ -491,9 +502,24 @@ pub fn format_utc_rfc3339(secs: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{min:02}:{sec:02}Z")
 }
 
-fn history_path(app_data_dir: &Path, script_name: &str) -> Result<PathBuf, String> {
-    let clean = validate_script_name(script_name).map_err(|e| e.to_string())?;
-    let path = app_data_dir.join(DEPLOYMENTS_DIR).join(format!("{clean}.json"));
+fn history_dir(app_data_dir: &Path, account_id: &str) -> Result<PathBuf, String> {
+    let clean_account = validate_account_id(account_id).map_err(|e| e.to_string())?;
+    let path = app_data_dir.join(DEPLOYMENTS_DIR).join(clean_account);
+    for comp in path.components() {
+        if matches!(comp, Component::ParentDir) {
+            return Err(String::from("Deployment history path escapes app data directory"));
+        }
+    }
+    Ok(path)
+}
+
+fn history_path(
+    app_data_dir: &Path,
+    account_id: &str,
+    script_name: &str,
+) -> Result<PathBuf, String> {
+    let clean_script = validate_script_name(script_name).map_err(|e| e.to_string())?;
+    let path = history_dir(app_data_dir, account_id)?.join(format!("{clean_script}.json"));
     for comp in path.components() {
         if matches!(comp, Component::ParentDir) {
             return Err(String::from("Deployment history path escapes app data directory"));
@@ -515,11 +541,13 @@ fn reject_symlink(path: &Path) -> Result<(), String> {
 
 pub fn load_deployment_history(
     app_data_dir: &Path,
+    account_id: &str,
     script_name: &str,
 ) -> Result<Vec<DeploymentRecord>, String> {
-    let path = history_path(app_data_dir, script_name)?;
+    let path = history_path(app_data_dir, account_id, script_name)?;
     reject_symlink(app_data_dir)?;
     reject_symlink(&app_data_dir.join(DEPLOYMENTS_DIR))?;
+    reject_symlink(&history_dir(app_data_dir, account_id)?)?;
     reject_symlink(&path)?;
     let file = match OpenOptions::new().read(true).open(&path) {
         Ok(f) => f,
@@ -559,12 +587,13 @@ pub fn record_deployment(
             "Artifact exceeds {MAX_HISTORY_ARTIFACT_BYTES} byte rollback archive cap"
         ));
     }
+    reject_symlink(app_data_dir)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
     let short = &validated.computed_digest[..12];
     let record = DeploymentRecord {
         deployment_id: format!("dep-{}-{short}", now.as_millis()),
         deployed_at_iso: format_utc_rfc3339(now.as_secs()),
-        account_id: clean_account,
+        account_id: clean_account.clone(),
         script_name: clean_script.clone(),
         url: url.to_owned(),
         source_commit_sha: validated.manifest.source.commit_sha.clone(),
@@ -572,7 +601,7 @@ pub fn record_deployment(
         artifact_json: artifact_json.to_owned(),
     };
 
-    let mut history = load_deployment_history(app_data_dir, &clean_script).unwrap_or_default();
+    let mut history = load_deployment_history(app_data_dir, &clean_account, &clean_script)?;
     history.insert(0, record.clone());
     history.truncate(MAX_HISTORY_RECORDS);
 
@@ -587,7 +616,7 @@ pub fn record_deployment(
         return Err(String::from("Deployment record exceeds history file size cap"));
     }
 
-    let path = history_path(app_data_dir, &clean_script)?;
+    let path = history_path(app_data_dir, &clean_account, &clean_script)?;
     crate::state::write_atomic(&path, &encoded)?;
     Ok(record)
 }
@@ -601,7 +630,7 @@ pub fn load_rollback_target(
     let clean_account = validate_account_id(account_id).map_err(|e| e.to_string())?;
     let clean_script = validate_script_name(script_name).map_err(|e| e.to_string())?;
     let clean_dep = validate_deployment_id(deployment_id)?;
-    let history = load_deployment_history(app_data_dir, &clean_script)?;
+    let history = load_deployment_history(app_data_dir, clean_account, &clean_script)?;
     let record = history
         .into_iter()
         .find(|r| r.deployment_id == clean_dep)
@@ -776,7 +805,8 @@ mod tests {
     }
 
     #[test]
-    fn deployment_history_persists_caps_at_five_and_verifies_rollback_target() {
+    fn deployment_history_isolates_accounts_caps_per_account_and_fails_closed() {
+        let acct_b = "fedcba9876543210fedcba9876543210";
         let dir = std::env::temp_dir().join(format!(
             "webseidon-art-hist-{}",
             SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
@@ -784,17 +814,33 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let (raw1, digest1) = sample_json();
         let v1 = validate_artifact_json(&raw1, &digest1).unwrap();
-        let rec1 = record_deployment(&dir, ACCT, "my-site", "https://my-site.sub.workers.dev", &v1, &raw1).unwrap();
+        let rec1 = record_deployment(&dir, ACCT, "my-site", "https://my-site.a.workers.dev", &v1, &raw1).unwrap();
 
         let (loaded, validated) = load_rollback_target(&dir, ACCT, "my-site", &rec1.deployment_id).unwrap();
         assert_eq!(loaded.artifact_digest, digest1);
         assert_eq!(validated.computed_digest, digest1);
 
         // Wrong account or script rejected
-        assert!(load_rollback_target(&dir, "fedcba9876543210fedcba9876543210", "my-site", &rec1.deployment_id).is_err());
+        assert!(load_rollback_target(&dir, acct_b, "my-site", &rec1.deployment_id).is_err());
         assert!(load_rollback_target(&dir, ACCT, "other-site", &rec1.deployment_id).is_err());
 
-        // Caps at 5 records
+        // 5 deploys to Account B do NOT evict Account A's rollback snapshot for the same script name.
+        for i in 0..5u8 {
+            let html = format!("<h1>Account B Build {i}</h1>");
+            let (r, d) = test_helpers::make_signed_artifact(
+                COMMIT_A,
+                html.as_bytes(),
+                None,
+                vec![("worker.mjs", "application/javascript+module", b"export default {};")],
+            );
+            let v = validate_artifact_json(&r, &d).unwrap();
+            record_deployment(&dir, acct_b, "my-site", "https://my-site.b.workers.dev", &v, &r).unwrap();
+        }
+        assert_eq!(load_deployment_history(&dir, acct_b, "my-site").unwrap().len(), MAX_HISTORY_RECORDS);
+        let (still_a, _) = load_rollback_target(&dir, ACCT, "my-site", &rec1.deployment_id).unwrap();
+        assert_eq!(still_a.artifact_digest, digest1);
+
+        // 6th deploy to Account A caps Account A at MAX_HISTORY_RECORDS.
         for i in 0..6u8 {
             let html = format!("<h1>Build {i}</h1>");
             let (r, d) = test_helpers::make_signed_artifact(
@@ -804,11 +850,30 @@ mod tests {
                 vec![("worker.mjs", "application/javascript+module", b"export default {};")],
             );
             let v = validate_artifact_json(&r, &d).unwrap();
-            record_deployment(&dir, ACCT, "my-site", "https://my-site.sub.workers.dev", &v, &r).unwrap();
+            record_deployment(&dir, ACCT, "my-site", "https://my-site.a.workers.dev", &v, &r).unwrap();
         }
-        let all = load_deployment_history(&dir, "my-site").unwrap();
-        assert_eq!(all.len(), MAX_HISTORY_RECORDS);
-        assert!(all[0].artifact_json.contains("QnVpbGQgNQ==") || all[0].artifact_digest != digest1);
+        let all_a = load_deployment_history(&dir, ACCT, "my-site").unwrap();
+        assert_eq!(all_a.len(), MAX_HISTORY_RECORDS);
+        assert_ne!(all_a[0].artifact_digest, digest1);
+
+        // Corrupt history JSON fails closed without overwriting the corrupt file.
+        let corrupt_path = history_path(&dir, ACCT, "corrupt-site").unwrap();
+        fs::create_dir_all(corrupt_path.parent().unwrap()).unwrap();
+        fs::write(&corrupt_path, b"{not-json").unwrap();
+        assert!(record_deployment(&dir, ACCT, "corrupt-site", "https://corrupt.a.workers.dev", &v1, &raw1).is_err());
+        assert_eq!(fs::read(&corrupt_path).unwrap(), b"{not-json");
+
+        // Symlink app_data_dir fails closed before write_atomic.
+        #[cfg(unix)]
+        {
+            let sym_dir = std::env::temp_dir().join(format!(
+                "webseidon-art-sym-{}",
+                SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            ));
+            std::os::unix::fs::symlink(&dir, &sym_dir).unwrap();
+            assert!(record_deployment(&sym_dir, ACCT, "sym-site", "https://sym.a.workers.dev", &v1, &raw1).is_err());
+            let _ = fs::remove_file(&sym_dir);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

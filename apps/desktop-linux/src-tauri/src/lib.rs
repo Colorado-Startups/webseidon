@@ -5,6 +5,7 @@
 mod cloudflare;
 mod github;
 mod oauth;
+mod state;
 
 use std::{
     sync::{
@@ -40,6 +41,7 @@ struct OAuthSession {
     next_id: AtomicU64,
     pending_approve: Mutex<std::collections::HashMap<String, oneshot::Sender<bool>>>,
     pending_payload: Mutex<std::collections::HashMap<String, String>>,
+    harbor_lock: Mutex<()>,
     http: reqwest::Client,
 }
 
@@ -57,6 +59,7 @@ impl Default for OAuthSession {
             next_id: AtomicU64::new(0),
             pending_approve: Mutex::new(std::collections::HashMap::new()),
             pending_payload: Mutex::new(std::collections::HashMap::new()),
+            harbor_lock: Mutex::new(()),
             http,
         }
     }
@@ -529,33 +532,39 @@ async fn audit_fetch_https(url: String) -> Result<AuditFetchResult, String> {
     fetch_verified_https(None, parsed).await
 }
 
-fn harbor_state_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+fn harbor_store(app: &AppHandle) -> Result<state::ProfileStore, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("harbor-state.json"))
+    Ok(state::ProfileStore::new(dir))
 }
 
 #[tauri::command]
-fn harbor_state_load(app: AppHandle) -> Result<Option<String>, String> {
-    let path = harbor_state_path(&app)?;
-    if !path.exists() {
-        return Ok(None);
-    }
-    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    if raw.len() > 128 * 1024 {
-        return Err(String::from("Stored Harbor state exceeds size limit"));
-    }
-    Ok(Some(raw))
+fn harbor_state_load(app: AppHandle, state: State<'_, OAuthSession>) -> Result<Option<String>, String> {
+    let _guard = state.harbor_lock.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.load_active()
 }
 
 #[tauri::command]
-fn harbor_state_save(app: AppHandle, state_json: String) -> Result<(), String> {
-    if state_json.len() > 128 * 1024 {
-        return Err(String::from("Harbor state exceeds 128 KB limit"));
-    }
-    let _: serde_json::Value = serde_json::from_str(&state_json).map_err(|_| String::from("Invalid Harbor JSON"))?;
-    let path = harbor_state_path(&app)?;
-    std::fs::write(&path, state_json).map_err(|e| e.to_string())
+fn harbor_state_save(app: AppHandle, state: State<'_, OAuthSession>, state_json: String) -> Result<(), String> {
+    let _guard = state.harbor_lock.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.save_active(&state_json)
+}
+
+#[tauri::command]
+fn harbor_profile_load(app: AppHandle, state: State<'_, OAuthSession>, site_id: String) -> Result<Option<String>, String> {
+    let _guard = state.harbor_lock.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.load_profile(&site_id)
+}
+
+#[tauri::command]
+fn harbor_profile_save(app: AppHandle, state: State<'_, OAuthSession>, site_id: String, state_json: String) -> Result<(), String> {
+    let _guard = state.harbor_lock.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.save_profile(&site_id, &state_json)
+}
+
+#[tauri::command]
+fn harbor_profiles_list(app: AppHandle, state: State<'_, OAuthSession>) -> Result<state::ProfilesIndex, String> {
+    let _guard = state.harbor_lock.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.list_profiles()
 }
 
 pub fn validate_save_name(name: &str) -> Result<String, String> {
@@ -612,6 +621,9 @@ pub fn run() {
             audit_fetch_https,
             harbor_state_load,
             harbor_state_save,
+            harbor_profile_load,
+            harbor_profile_save,
+            harbor_profiles_list,
             save_download
         ])
         .setup(|app| {

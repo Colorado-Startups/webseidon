@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parseGlbHeader, resolveStudioOrigin } from '../game/public/app.js';
-import { DEFAULT_STUDIO_URL, initDesktopBridge, normalizeAttachUrl } from '../game/public/desktop-bridge.js';
+import { DEFAULT_STUDIO_URL, initDesktopBridge, normalizeAttachUrl, normalizeProfileSlug } from '../game/public/desktop-bridge.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TAURI_DIR = join(ROOT, 'apps/desktop-linux/src-tauri');
@@ -44,6 +44,18 @@ test('apps/desktop-linux configures Apache-2.0 Tauri 2 build, bidirectional ACLs
 
   const libRs = readFileSync(join(TAURI_DIR, 'src/lib.rs'), 'utf8');
   assert.doesNotMatch(libRs, /prevent_close/);
+  assert.match(libRs, /^mod state;$/m, 'lib.rs must wire mod state for isolated atomic profiles');
+  assert.doesNotMatch(libRs, /std::fs::write\(&path,\s*state_json\)/, 'lib.rs must not write harbor-state.json directly');
+  assert.match(libRs, /harbor_profile_load/);
+  assert.match(libRs, /harbor_profile_save/);
+  assert.match(libRs, /harbor_profiles_list/);
+
+  const stateRs = readFileSync(join(TAURI_DIR, 'src/state.rs'), 'utf8');
+  assert.match(stateRs, /pub fn write_atomic\(/);
+  assert.match(stateRs, /sync_all\(\)/);
+  assert.match(stateRs, /fs::rename\(/);
+  assert.match(stateRs, /symlink_metadata/);
+  assert.match(stateRs, /legacyClaimedNodes/);
 
   const buildRs = readFileSync(join(TAURI_DIR, 'build.rs'), 'utf8');
   const buildCmds = [...buildRs.matchAll(/"([a-z0-9_]+)"/g)].map((m) => m[1]);
@@ -89,9 +101,14 @@ test('desktop bridge resolves tauri://localhost to live Studio endpoint and enfo
   const bridgeJs = readFileSync(join(ROOT, 'game/public/desktop-bridge.js'), 'utf8');
   const onboardingJs = readFileSync(join(ROOT, 'game/public/onboarding.js'), 'utf8');
   const combinedBridge = `${bridgeJs}\n${onboardingJs}`;
-  for (const cmd of ['harbor_state_load', 'harbor_state_save', 'cf_connect', 'cf_disconnect', 'cf_accounts', 'cf_deploy_site', 'gh_device_start', 'gh_device_poll', 'gh_orgs', 'gh_create_and_seed_repo', 'audit_fetch_https', 'save_download']) {
+  for (const cmd of ['harbor_state_load', 'harbor_profile_load', 'harbor_profile_save', 'cf_connect', 'cf_disconnect', 'cf_accounts', 'cf_deploy_site', 'gh_device_start', 'gh_device_poll', 'gh_orgs', 'gh_create_and_seed_repo', 'audit_fetch_https', 'save_download']) {
     assert.ok(combinedBridge.includes(cmd), `desktop bridge + Character Kit IPC missing Tauri command ${cmd}`);
   }
+  assert.equal(normalizeProfileSlug('Alpha Site!'), 'alpha-site');
+  assert.equal(normalizeProfileSlug('../evil'), null);
+  assert.equal(normalizeProfileSlug('a/b'), null);
+  assert.equal(normalizeProfileSlug('a\\b'), null);
+  assert.equal(normalizeProfileSlug('   '), null);
   for (const method of ['cfConnect', 'cfDisconnect', 'cfAccounts', 'ghDeviceStart', 'ghOrgs', 'saveDownload']) {
     assert.ok(bridgeJs.includes(method), `desktop-bridge.js must delegate ${method} via Character Kit IPC`);
   }
@@ -205,7 +222,9 @@ test('desktop bridge handlers never fabricate node-ai or unrelated Voyage nodes 
   const tauri = {
     async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
       if (cmd === 'harbor_state_load') return null as T;
-      if (cmd === 'harbor_state_save') {
+      if (cmd === 'harbor_profile_load') return null as T;
+      if (cmd === 'harbor_profile_save') {
+        assert.equal(args?.siteId, 'honest-site');
         savedPayloads.push(JSON.parse(String(args?.stateJson ?? '{}')));
         return undefined as T;
       }
@@ -307,6 +326,297 @@ test('desktop bridge handlers never fabricate node-ai or unrelated Voyage nodes 
     assert.deepEqual(savedPayloads.at(-1)?.completedNodes, ['node-github', 'node-cloudflare']);
     assert.equal(savedPayloads.at(-1)?.voyagePct, 40);
     assert.equal((savedPayloads.at(-1)?.nodeEvidence as Record<string, unknown> | undefined)?.['node-live'], undefined);
+  } finally {
+    (globalThis as Record<string, unknown>).document = origDoc;
+    (globalThis as Record<string, unknown>).Option = origOpt;
+    (globalThis as Record<string, unknown>).setTimeout = origSetTimeout;
+  }
+});
+
+test('desktop bridge isolates multi-site profiles, serializes saves, and surfaces write failures (webseidon#70)', async () => {
+  const createFakeDom = () => {
+    const byId = new Map<string, FakeEl>();
+    class FakeEl {
+      tagName: string;
+      id = '';
+      className = '';
+      type = '';
+      value = '';
+      textContent = '';
+      placeholder = '';
+      hidden = false;
+      disabled = false;
+      checked = false;
+      children: FakeEl[] = [];
+      onclick: (() => unknown) | null = null;
+      onchange: (() => unknown) | null = null;
+      oninput: (() => unknown) | null = null;
+      constructor(tagName: string) {
+        this.tagName = tagName;
+      }
+      setAttribute(name: string, val: string) {
+        if (name === 'id') {
+          this.id = val;
+          byId.set(val, this);
+        }
+      }
+      append(...nodes: (FakeEl | { textContent: string })[]) {
+        for (const n of nodes) this.appendChild(n);
+      }
+      appendChild(node: FakeEl | { textContent: string }) {
+        const el = node as FakeEl;
+        if (el.id) byId.set(el.id, el);
+        this.children.push(el);
+        return el;
+      }
+      insertBefore(node: FakeEl) {
+        return this.appendChild(node);
+      }
+      replaceChildren(...nodes: FakeEl[]) {
+        this.children = [];
+        this.append(...nodes);
+      }
+      querySelector() {
+        return null;
+      }
+    }
+    const questPanel = new FakeEl('section');
+    const doc = {
+      getElementById(id: string) {
+        for (const el of byId.values()) {
+          if (el.id === id) return el;
+        }
+        return null;
+      },
+      querySelector(sel: string) {
+        return sel === '.quest-panel' ? questPanel : null;
+      },
+      createElement(tag: string) {
+        return new Proxy(new FakeEl(tag), {
+          set(target, prop, val) {
+            (target as unknown as Record<PropertyKey, unknown>)[prop] = val;
+            if (prop === 'id' && typeof val === 'string') byId.set(val, target);
+            return true;
+          },
+        });
+      },
+      createTextNode(text: string) {
+        return { textContent: text };
+      },
+    };
+    return doc;
+  };
+
+  class FakeOption {
+    text: string;
+    value: string;
+    constructor(text: string, value: string) {
+      this.text = text;
+      this.value = value;
+    }
+  }
+
+  const origDoc = globalThis.document;
+  const origOpt = globalThis.Option;
+  const origSetTimeout = globalThis.setTimeout;
+  const mockOnboarding = { applyTransition() {}, bindDesktopHandlers() {} };
+
+  const store = new Map<string, string>();
+  let activeSite: string | null = 'site-a';
+  let failNextSave = false;
+  const saveOrder: string[] = [];
+  let releaseFirstSave: (() => void) | null = null;
+  let holdFirstSave = false;
+
+  const tauri = {
+    async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+      if (cmd === 'harbor_state_load') {
+        return (activeSite ? (store.get(activeSite) ?? null) : null) as T;
+      }
+      if (cmd === 'harbor_profile_load') {
+        const siteId = String(args?.siteId ?? '');
+        return (store.get(siteId) ?? null) as T;
+      }
+      if (cmd === 'harbor_profile_save') {
+        const siteId = String(args?.siteId ?? '');
+        const stateJson = String(args?.stateJson ?? '{}');
+        saveOrder.push(`start:${siteId}:${JSON.parse(stateJson).workersUrl}`);
+        if (holdFirstSave) {
+          holdFirstSave = false;
+          await new Promise<void>((resolve) => {
+            releaseFirstSave = resolve;
+          });
+        }
+        if (failNextSave) {
+          failNextSave = false;
+          throw new Error('Disk full (injected)');
+        }
+        const parsed = JSON.parse(stateJson) as { siteName?: string };
+        if (parsed.siteName !== siteId) {
+          throw new Error(`Wrong-site mismatch: ${parsed.siteName} !== ${siteId}`);
+        }
+        store.set(siteId, stateJson);
+        activeSite = siteId;
+        saveOrder.push(`end:${siteId}:${JSON.parse(stateJson).workersUrl}`);
+        return undefined as T;
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    },
+  };
+
+  store.set(
+    'site-a',
+    JSON.stringify({
+      siteName: 'site-a',
+      siteClass: 'startup',
+      workersUrl: 'https://alpha.workers.dev',
+      client: 'claude',
+      completedNodes: ['node-cloudflare', 'node-live'],
+      nodeEvidence: {
+        'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: '2026-12-28T00:00:00Z' },
+        'node-live': { source: 'live-publish', verifiedAtIso: '2026-12-28T00:05:00Z', target: 'https://alpha.workers.dev' },
+      },
+      clearedBosses: ['siren-secrets'],
+      completedAdventureSteps: ['struct-roles'],
+      telemetry: { hasCspHeaders: true, hasLlmsTxt: true },
+      githubOwner: 'alpha-org',
+      githubMode: 'organization',
+    }),
+  );
+
+  try {
+    const fakeDoc1 = createFakeDom();
+    (globalThis as Record<string, unknown>).document = fakeDoc1;
+    (globalThis as Record<string, unknown>).Option = FakeOption;
+
+    const state = {
+      siteClass: 'startup',
+      siteName: 'site-a',
+      workersUrl: DEFAULT_STUDIO_URL,
+      client: 'claude',
+      expressMode: false,
+      completedNodes: [] as string[],
+      nodeEvidence: {} as Record<string, { verifiedAtIso: string; source: string; target?: string }>,
+      clearedBosses: [] as string[],
+      completedAdventureSteps: [] as string[],
+      telemetry: {} as Record<string, unknown>,
+      githubOwner: '',
+      githubMode: 'personal',
+    };
+
+    const bridge = await initDesktopBridge({
+      tauri,
+      state,
+      refresh() {},
+      onboarding: mockOnboarding as unknown as Parameters<typeof initDesktopBridge>[0]['onboarding'],
+    });
+
+    // Site A loaded cleanly
+    assert.equal(state.siteName, 'site-a');
+    assert.equal(state.workersUrl, 'https://alpha.workers.dev');
+    assert.equal(state.githubOwner, 'alpha-org');
+    assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-live']);
+
+    // Invalid slug is rejected honestly and keeps Site A intact
+    assert.equal(await bridge.switchProfile('../evil'), false);
+    assert.equal(state.siteName, 'site-a');
+    assert.equal(state.workersUrl, 'https://alpha.workers.dev');
+    assert.match(fakeDoc1.getElementById('desktopStatus')!.textContent ?? '', /Invalid site slug/);
+
+    // Switch to new Site B -> clean 0% state with zero leakage from Site A
+    assert.equal(await bridge.switchProfile('site-b'), true);
+    assert.equal(state.siteName, 'site-b');
+    assert.equal(state.workersUrl, DEFAULT_STUDIO_URL);
+    assert.deepEqual(state.completedNodes, []);
+    assert.deepEqual(state.nodeEvidence, {});
+    assert.deepEqual(state.clearedBosses, []);
+    assert.deepEqual(state.completedAdventureSteps, []);
+    assert.deepEqual(state.telemetry, {});
+    assert.equal(state.githubOwner, '');
+    assert.equal(fakeDoc1.getElementById('attachUrlInput')!.value, '');
+
+    // Attach Worker URL on Site B and persist
+    const attachIn = fakeDoc1.getElementById('attachUrlInput')!;
+    attachIn.value = 'https://beta.workers.dev/';
+    await fakeDoc1.getElementById('attachUrlBtn')!.onclick!();
+    assert.equal(state.workersUrl, 'https://beta.workers.dev');
+
+    // Failed save surfaces honest error and retains last valid Site B snapshot
+    const lastValidB = store.get('site-b');
+    failNextSave = true;
+    attachIn.value = 'https://beta-bad-write.workers.dev/';
+    await fakeDoc1.getElementById('attachUrlBtn')!.onclick!();
+    assert.match(fakeDoc1.getElementById('desktopStatus')!.textContent ?? '', /Disk full/);
+    assert.equal(store.get('site-b'), lastValidB);
+
+    // Concurrent saves serialize via persistChain (FIFO, no interleaving)
+    holdFirstSave = true;
+    attachIn.value = 'https://beta-1.workers.dev/';
+    const p1 = fakeDoc1.getElementById('attachUrlBtn')!.onclick!();
+    attachIn.value = 'https://beta-2.workers.dev/';
+    const p2 = fakeDoc1.getElementById('attachUrlBtn')!.onclick!();
+    await new Promise((r) => origSetTimeout(r, 0));
+    assert.deepEqual(saveOrder.slice(-1), ['start:site-b:https://beta-1.workers.dev']);
+    releaseFirstSave!();
+    await Promise.all([p1, p2]);
+    assert.deepEqual(saveOrder.slice(-4), [
+      'start:site-b:https://beta-1.workers.dev',
+      'end:site-b:https://beta-1.workers.dev',
+      'start:site-b:https://beta-2.workers.dev',
+      'end:site-b:https://beta-2.workers.dev',
+    ]);
+    assert.equal(JSON.parse(store.get('site-b')!).workersUrl, 'https://beta-2.workers.dev');
+
+    // Simulated restart: fresh DOM & bridge restore Site B, then switch back to Site A
+    const fakeDoc2 = createFakeDom();
+    (globalThis as Record<string, unknown>).document = fakeDoc2;
+    const restartedState = {
+      siteClass: 'startup',
+      siteName: 'my-startup-site',
+      workersUrl: DEFAULT_STUDIO_URL,
+      client: 'claude',
+      expressMode: false,
+      completedNodes: [] as string[],
+      nodeEvidence: {} as Record<string, { verifiedAtIso: string; source: string; target?: string }>,
+      clearedBosses: [] as string[],
+      completedAdventureSteps: [] as string[],
+      telemetry: {} as Record<string, unknown>,
+      githubOwner: '',
+      githubMode: 'personal',
+    };
+    const bridge2 = await initDesktopBridge({
+      tauri,
+      state: restartedState,
+      refresh() {},
+      onboarding: mockOnboarding as unknown as Parameters<typeof initDesktopBridge>[0]['onboarding'],
+    });
+    assert.equal(restartedState.siteName, 'site-b');
+    assert.equal(restartedState.workersUrl, 'https://beta-2.workers.dev');
+    assert.deepEqual(restartedState.completedNodes, []);
+
+    assert.equal(await bridge2.switchProfile('site-a'), true);
+    assert.equal(restartedState.siteName, 'site-a');
+    assert.equal(restartedState.workersUrl, 'https://alpha.workers.dev');
+    assert.equal(restartedState.githubOwner, 'alpha-org');
+    assert.deepEqual(restartedState.telemetry, { hasCspHeaders: true, hasLlmsTxt: true });
+    assert.equal(restartedState.nodeEvidence['node-live']?.target, 'https://alpha.workers.dev');
+
+    // Migrated legacy profile displays honest quarantine notice without fabricating nodes
+    store.set(
+      'legacy-demo',
+      JSON.stringify({
+        siteName: 'legacy-demo',
+        workersUrl: 'https://legacy.workers.dev',
+        completedNodes: [],
+        nodeEvidence: {},
+        legacyClaimedNodes: ['node-ai', 'node-github'],
+        voyagePct: 0,
+      }),
+    );
+    assert.equal(await bridge2.switchProfile('legacy-demo'), true);
+    assert.deepEqual(restartedState.completedNodes, []);
+    assert.deepEqual(restartedState.nodeEvidence, {});
+    assert.match(fakeDoc2.getElementById('desktopStatus')!.textContent ?? '', /quarantined/);
   } finally {
     (globalThis as Record<string, unknown>).document = origDoc;
     (globalThis as Record<string, unknown>).Option = origOpt;

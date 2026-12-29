@@ -33,6 +33,9 @@
     "allow-audit-fetch-https",
     "allow-harbor-state-load",
     "allow-harbor-state-save",
+    "allow-harbor-profile-load",
+    "allow-harbor-profile-save",
+    "allow-harbor-profiles-list",
     "allow-save-download"
   ]
 }

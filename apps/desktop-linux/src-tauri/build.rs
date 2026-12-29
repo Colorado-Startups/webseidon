@@ -18,6 +18,9 @@ fn main() {
                 "audit_fetch_https",
                 "harbor_state_load",
                 "harbor_state_save",
+                "harbor_profile_load",
+                "harbor_profile_save",
+                "harbor_profiles_list",
                 "save_download",
             ])),
     )

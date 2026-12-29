@@ -1448,7 +1448,8 @@ function createMcpWorker(harbor, siteDefaults) {
     }
     const rawSessionId = request?.headers.get("mcp-session-id") ?? null;
     const decodedSession = decodeMcpSessionId(rawSessionId);
-    const mcpHeaders = decodedSession && rawSessionId ? { ...defaultHeaders, "mcp-session-id": rawSessionId.trim() } : defaultHeaders;
+    const effectiveProtocolVersion = hasSupportedHeader ? headerVersion : decodedSession?.protocolVersion ?? headerVersion;
+    const mcpHeaders = decodedSession && rawSessionId ? { "mcp-protocol-version": effectiveProtocolVersion, "mcp-session-id": rawSessionId.trim() } : { "mcp-protocol-version": effectiveProtocolVersion };
     if (rpc.method === "ping") {
       return jsonResponse2({ jsonrpc: "2.0", id, result: {} }, 200, mcpHeaders);
     }
@@ -1613,7 +1614,7 @@ function createMcpWorker(harbor, siteDefaults) {
             sessionId,
             nonce,
             endpoint: reqNormalized.endpoint,
-            mcpProtocolVersion: decodedSession?.protocolVersion ?? headerVersion,
+            mcpProtocolVersion: effectiveProtocolVersion,
             mcpSessionId: decodedSession && rawSessionId ? rawSessionId.trim() : null,
             initializeObserved: decodedSession !== null,
             receivedAtIso: (/* @__PURE__ */ new Date()).toISOString(),

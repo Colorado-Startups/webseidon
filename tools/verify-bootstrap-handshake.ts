@@ -332,7 +332,7 @@ async function main(): Promise<void> {
   const clientVersion = detectClientVersion(client, env);
   const clientOs = `${process.platform}-${process.arch}`;
   const allowLoopbackHttp = mode === 'local';
-  const activeModel = client === 'opencode' ? (model ?? DEFAULT_OPENCODE_MODEL) : null;
+  const activeModel = client === 'opencode' ? (model ?? DEFAULT_OPENCODE_MODEL) : model;
 
   let server: Server | null = null;
   let tmpDir: string | null = null;
@@ -399,6 +399,7 @@ async function main(): Promise<void> {
           '--no-session-persistence',
           '--output-format',
           'json',
+          ...(activeModel ? ['--model', activeModel] : []),
           prompt,
         ],
         { env, timeoutMs: 120_000 },

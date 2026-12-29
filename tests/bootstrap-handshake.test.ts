@@ -384,3 +384,62 @@ test('cancellation, expiry, wrong-session, site-bound, forged identity, and tamp
   const allowedLocalRes = await verifyPairingHandshakeReceipt(localSession, localReceipt, { allowLoopbackHttp: true });
   assert.equal(allowedLocalRes.accepted, true);
 });
+
+test('headerless pairing call with Mcp-Session-Id keeps header and receipt protocol version aligned', async () => {
+  const session = createPairingSession({ expectedEndpoint: BOOTSTRAP_ENDPOINT, expectedClientId: 'claude' });
+  const initRes = await gameWorker.fetch(
+    new Request(BOOTSTRAP_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          clientInfo: { name: 'claude-code', version: '2.1.358' },
+        },
+      }),
+    }),
+  );
+  assert.equal(initRes.status, 200);
+  const mcpSessionId = initRes.headers.get('mcp-session-id');
+  assert.ok(mcpSessionId);
+
+  const callRes = await gameWorker.fetch(
+    new Request(BOOTSTRAP_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'mcp-session-id': mcpSessionId },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: PAIRING_TOOL_NAME,
+          arguments: {
+            sessionId: session.sessionId,
+            nonce: session.nonce,
+            client: 'claude',
+            clientVersion: '2.1.358',
+            clientOs: 'darwin-arm64',
+            expectedEndpoint: BOOTSTRAP_ENDPOINT,
+          },
+        },
+      }),
+    }),
+  );
+  assert.equal(callRes.status, 200);
+  assert.equal(callRes.headers.get('mcp-protocol-version'), '2025-06-18');
+  const receipt = receiptFromRpc((await callRes.json()) as Record<string, unknown>);
+  assert.equal(receipt.mcpProtocolVersion, '2025-06-18');
+
+  const pingRes = await gameWorker.fetch(
+    new Request(BOOTSTRAP_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'ping' }),
+    }),
+  );
+  assert.equal(pingRes.status, 200);
+  assert.equal(pingRes.headers.get('mcp-protocol-version'), '2025-03-26');
+});

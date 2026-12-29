@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parseGlbHeader, resolveStudioOrigin } from '../game/public/app.js';
-import { DEFAULT_STUDIO_URL, normalizeAttachUrl } from '../game/public/desktop-bridge.js';
+import { DEFAULT_STUDIO_URL, initDesktopBridge, normalizeAttachUrl } from '../game/public/desktop-bridge.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TAURI_DIR = join(ROOT, 'apps/desktop-linux/src-tauri');
@@ -97,4 +97,219 @@ test('desktop bridge resolves tauri://localhost to live Studio endpoint and enfo
   }
   assert.ok(bridgeJs.includes('/llms.txt'), 'desktop-bridge.js live audit must probe /llms.txt directly');
   assert.ok(bridgeJs.includes('status<200||') || bridgeJs.includes('status < 200'), 'desktop-bridge.js live audit must reject non-2xx responses');
+});
+
+test('desktop bridge handlers never fabricate node-ai or unrelated Voyage nodes (webseidon#68)', async () => {
+  const byId = new Map<string, FakeEl>();
+  class FakeEl {
+    tagName: string;
+    id = '';
+    className = '';
+    type = '';
+    value = '';
+    textContent = '';
+    placeholder = '';
+    hidden = false;
+    disabled = false;
+    checked = false;
+    children: FakeEl[] = [];
+    onclick: (() => unknown) | null = null;
+    onchange: (() => unknown) | null = null;
+    oninput: (() => unknown) | null = null;
+    constructor(tagName: string) {
+      this.tagName = tagName;
+    }
+    setAttribute(name: string, val: string) {
+      if (name === 'id') {
+        this.id = val;
+        byId.set(val, this);
+      }
+    }
+    append(...nodes: (FakeEl | { textContent: string })[]) {
+      for (const n of nodes) this.appendChild(n);
+    }
+    appendChild(node: FakeEl | { textContent: string }) {
+      const el = node as FakeEl;
+      if (el.id) byId.set(el.id, el);
+      this.children.push(el);
+      return el;
+    }
+    insertBefore(node: FakeEl) {
+      return this.appendChild(node);
+    }
+    replaceChildren(...nodes: FakeEl[]) {
+      this.children = [];
+      this.append(...nodes);
+    }
+    querySelector() {
+      return null;
+    }
+  }
+
+  const questPanel = new FakeEl('section');
+  const fakeDoc = {
+    getElementById(id: string) {
+      for (const el of byId.values()) {
+        if (el.id === id) return el;
+      }
+      return null;
+    },
+    querySelector(sel: string) {
+      return sel === '.quest-panel' ? questPanel : null;
+    },
+    createElement(tag: string) {
+      return new Proxy(new FakeEl(tag), {
+        set(target, prop, val) {
+          (target as unknown as Record<PropertyKey, unknown>)[prop] = val;
+          if (prop === 'id' && typeof val === 'string') byId.set(val, target);
+          return true;
+        },
+      });
+    },
+    createTextNode(text: string) {
+      return { textContent: text };
+    },
+  };
+
+  class FakeOption {
+    text: string;
+    value: string;
+    constructor(text: string, value: string) {
+      this.text = text;
+      this.value = value;
+    }
+  }
+
+  const savedPayloads: Record<string, unknown>[] = [];
+  const origDoc = globalThis.document;
+  const origOpt = globalThis.Option;
+  const origSetTimeout = globalThis.setTimeout;
+  const state = {
+    siteClass: 'startup',
+    siteName: 'honest-site',
+    workersUrl: DEFAULT_STUDIO_URL,
+    client: 'claude',
+    expressMode: false,
+    completedNodes: [] as string[],
+    nodeEvidence: {} as Record<string, { verifiedAtIso: string; source: string; target?: string }>,
+    clearedBosses: [] as string[],
+    completedAdventureSteps: [] as string[],
+    telemetry: { hasCspHeaders: true } as Record<string, unknown>,
+  };
+
+  const mockOnboarding = {
+    applyTransition() {},
+    bindDesktopHandlers() {},
+  };
+
+  const tauri = {
+    async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+      if (cmd === 'harbor_state_load') return null as T;
+      if (cmd === 'harbor_state_save') {
+        savedPayloads.push(JSON.parse(String(args?.stateJson ?? '{}')));
+        return undefined as T;
+      }
+      if (cmd === 'cf_connect') return undefined as T;
+      if (cmd === 'cf_accounts') return [{ id: 'acct-1', name: 'Personal' }] as T;
+      if (cmd === 'cf_deploy_site') return 'https://honest-live.workers.dev' as T;
+      if (cmd === 'gh_device_start') {
+        return {
+          device_code: 'dev-1',
+          user_code: 'ABCD-1234',
+          verification_uri: 'https://github.com/login/device',
+          expires_in: 60,
+          interval: 5,
+        } as T;
+      }
+      if (cmd === 'gh_device_poll') return { status: 'complete' } as T;
+      if (cmd === 'gh_orgs') return [{ login: 'acme-org' }] as T;
+      if (cmd === 'gh_create_and_seed_repo') return 'https://github.com/acme-org/honest-site' as T;
+      if (cmd === 'save_download') return '/tmp/honest-site.zip' as T;
+      throw new Error(`Unexpected command: ${cmd}`);
+    },
+  };
+
+  const flush = () => new Promise((r) => origSetTimeout(r, 0));
+
+  try {
+    (globalThis as Record<string, unknown>).document = fakeDoc;
+    (globalThis as Record<string, unknown>).Option = FakeOption;
+    (globalThis as Record<string, unknown>).setTimeout = ((fn: () => void) => {
+      queueMicrotask(fn);
+      return 0;
+    }) as typeof setTimeout;
+
+    const handle = await initDesktopBridge({
+      tauri,
+      state,
+      refresh() {},
+      onboarding: mockOnboarding as unknown as Parameters<typeof initDesktopBridge>[0]['onboarding'],
+    });
+
+    // 1. saveFile awards zero nodes.
+    const savedPath = await handle.saveFile('honest-site.zip', new Uint8Array([0x50, 0x4b]));
+    assert.equal(savedPath, '/tmp/honest-site.zip');
+    assert.deepEqual(state.completedNodes, []);
+    assert.deepEqual(Object.keys(state.nodeEvidence), []);
+
+    // 2. attachUrlBtn updates workersUrl and clears stale telemetry, awards zero nodes.
+    const attachIn = fakeDoc.getElementById('attachUrlInput')!;
+    attachIn.value = 'https://attached.workers.dev/';
+    await fakeDoc.getElementById('attachUrlBtn')!.onclick!();
+    assert.equal(state.workersUrl, 'https://attached.workers.dev');
+    assert.deepEqual(state.telemetry, {});
+    assert.deepEqual(state.completedNodes, []);
+    assert.deepEqual(Object.keys(state.nodeEvidence), []);
+    assert.deepEqual(savedPayloads.at(-1)?.completedNodes, []);
+    assert.equal(savedPayloads.at(-1)?.voyagePct, 0);
+
+    // 3. connectCfBtn records ONLY node-cloudflare (never node-ai).
+    fakeDoc.getElementById('connectCfBtn')!.onclick!();
+    await flush();
+    assert.deepEqual(state.completedNodes, ['node-cloudflare']);
+    assert.equal(state.nodeEvidence['node-cloudflare']?.source, 'cloudflare-oauth');
+    assert.equal(state.nodeEvidence['node-ai'], undefined);
+    assert.deepEqual(savedPayloads.at(-1)?.completedNodes, ['node-cloudflare']);
+    assert.equal(savedPayloads.at(-1)?.voyagePct, 20);
+
+    // 4. publishBtn records ONLY node-live bound to the live URL (never node-ai or node-adventures).
+    await fakeDoc.getElementById('publishBtn')!.onclick!();
+    assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-live']);
+    assert.equal(state.nodeEvidence['node-live']?.source, 'live-publish');
+    assert.equal(state.nodeEvidence['node-live']?.target, 'https://honest-live.workers.dev');
+    assert.equal(state.nodeEvidence['node-ai'], undefined);
+    assert.equal(state.nodeEvidence['node-adventures'], undefined);
+    assert.deepEqual(savedPayloads.at(-1)?.completedNodes, ['node-cloudflare', 'node-live']);
+    assert.equal(savedPayloads.at(-1)?.voyagePct, 40);
+
+    // 5. connectGhBtn records ONLY node-github (never node-ai).
+    fakeDoc.getElementById('connectGhBtn')!.onclick!();
+    await flush();
+    await flush();
+    assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-live', 'node-github']);
+    assert.equal(state.nodeEvidence['node-github']?.source, 'github-oauth');
+    assert.equal(state.nodeEvidence['node-ai'], undefined);
+    assert.deepEqual(savedPayloads.at(-1)?.completedNodes, ['node-github', 'node-cloudflare', 'node-live']);
+    assert.equal(savedPayloads.at(-1)?.voyagePct, 60);
+
+    // 6. createRepoBtn awards zero additional nodes.
+    await fakeDoc.getElementById('createRepoBtn')!.onclick!();
+    assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-live', 'node-github']);
+    assert.equal(state.nodeEvidence['node-ai'], undefined);
+    assert.equal(state.nodeEvidence['node-adventures'], undefined);
+
+    // 7. Re-attaching a different Worker URL clears stale node-live evidence and claim.
+    attachIn.value = 'https://other-unverified.workers.dev/';
+    await fakeDoc.getElementById('attachUrlBtn')!.onclick!();
+    assert.equal(state.workersUrl, 'https://other-unverified.workers.dev');
+    assert.equal(state.nodeEvidence['node-live'], undefined);
+    assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-github']);
+    assert.deepEqual(savedPayloads.at(-1)?.completedNodes, ['node-github', 'node-cloudflare']);
+    assert.equal(savedPayloads.at(-1)?.voyagePct, 40);
+    assert.equal((savedPayloads.at(-1)?.nodeEvidence as Record<string, unknown> | undefined)?.['node-live'], undefined);
+  } finally {
+    (globalThis as Record<string, unknown>).document = origDoc;
+    (globalThis as Record<string, unknown>).Option = origOpt;
+    (globalThis as Record<string, unknown>).setTimeout = origSetTimeout;
+  }
 });

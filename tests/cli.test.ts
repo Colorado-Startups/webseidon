@@ -292,7 +292,7 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     const pipedHarbor = execFileSync(process.execPath, [binLink, 'harbor', '--file', harborPath, '--json'], { encoding: 'utf8' });
     const evalJson = JSON.parse(pipedHarbor);
     assert.equal(evalJson.state.schemaVersion, 2);
-    assert.equal(evalJson.voyagePct, 20);
+    assert.equal(evalJson.voyagePct, 0);
     assert.equal(evalJson.adventures.length, 8);
   } finally {
     rmSync(tmp, { recursive: true, force: true });

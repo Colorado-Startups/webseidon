@@ -1,11 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "approve",
-  "description": "Approval modal permissions scoped strictly to approve-* windows.",
+  "description": "Approval modal permissions scoped strictly to approve-* windows via tauri-plugin-character-kit.",
   "windows": ["approve-*"],
   "permissions": [
     "core:default",
-    "allow-approve-ready",
-    "allow-approve-answer"
+    "character-kit:allow-approve-ready",
+    "character-kit:allow-approve-answer"
   ]
 }

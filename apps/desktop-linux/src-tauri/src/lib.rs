@@ -1,154 +1,45 @@
 //! Webseidon Linux Desktop: Free Apache-2.0 Tauri 2 OS perimeter for Ubuntu & Linux.
-//! Wraps Cloudflare OAuth PKCE ($0 Workers + Static Assets), GitHub Device Flow,
-//! and explicit approval confirmation before publishing any live website or MCP Worker.
+//! Thin Rust bridge registering `tauri-plugin-character-kit` for shared PKCE OAuth,
+//! GitHub Device Flow, Keyring allowlist, SHA-256 Wax Seal approvals, SSRF guard, state,
+//! and file saves, plus Webseidon-specific `cf_deploy_site`, `gh_create_and_seed_repo`,
+//! `auth_session_status`, and `gh_check_permissions`.
 
 mod cloudflare;
 mod github;
-mod oauth;
 
-use std::{
-    sync::{
-        Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::Duration,
-};
+use character_kit_core::oauth;
+use serde::Serialize;
+use serde_json::json;
 use tauri::{
-    AppHandle, Manager, State, WindowEvent,
+    AppHandle, Manager, State,
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
 };
-use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_opener::OpenerExt;
-use tokio::sync::oneshot;
+use tauri_plugin_character_kit::{PluginConfig, PluginState};
 
+pub const CF_CLIENT_ID: &str = "68fcbc974940aa95d6a4dec4dc1e1034";
 const SERVICE: &str = "org.coloradostartups.webseidon";
-const SECRETS: [&str; 1] = ["app-secret"];
 
-fn entry(name: &str) -> Result<keyring::Entry, String> {
-    if !SECRETS.contains(&name) {
-        return Err(format!("{name} is not a Webseidon secret"));
-    }
-    keyring::Entry::new(SERVICE, name).map_err(|e| e.to_string())
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthSessionStatus {
+    pub cloudflare_connected: bool,
+    pub github_connected: bool,
 }
 
-struct OAuthSession {
-    cf_token: Mutex<Option<oauth::Token>>,
-    cf_cancel: Mutex<Option<oneshot::Sender<()>>>,
-    cf_gen: AtomicU64,
-    gh_token: Mutex<Option<String>>,
-    next_id: AtomicU64,
-    pending_approve: Mutex<std::collections::HashMap<String, oneshot::Sender<bool>>>,
-    pending_payload: Mutex<std::collections::HashMap<String, String>>,
-    http: reqwest::Client,
-}
-
-impl Default for OAuthSession {
-    fn default() -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("HTTP client initialization failed");
-        Self {
-            cf_token: Mutex::new(None),
-            cf_cancel: Mutex::new(None),
-            cf_gen: AtomicU64::new(0),
-            gh_token: Mutex::new(None),
-            next_id: AtomicU64::new(0),
-            pending_approve: Mutex::new(std::collections::HashMap::new()),
-            pending_payload: Mutex::new(std::collections::HashMap::new()),
-            http,
-        }
-    }
-}
-
-#[tauri::command]
-async fn secret_get(name: String) -> Result<Option<String>, String> {
-    tokio::task::spawn_blocking(move || match entry(&name)?.get_password() {
-        Ok(v) => Ok(Some(v)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(e.to_string()),
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn secret_set(name: String, value: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || entry(&name)?.set_password(&value).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn secret_delete(name: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || match entry(&name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e.to_string()),
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-fn approve_ready(window: tauri::Window, state: State<'_, OAuthSession>) -> Result<String, String> {
-    let label = window.label().to_owned();
-    let payload = state.pending_payload.lock().unwrap().get(&label).cloned().unwrap_or_default();
-    Ok(payload)
-}
-
-#[tauri::command]
-fn approve_answer(window: tauri::Window, approved: bool, state: State<'_, OAuthSession>) {
-    let label = window.label().to_owned();
-    if let Some(tx) = state.pending_approve.lock().unwrap().remove(&label) {
-        let _ = tx.send(approved);
-    }
-    let _ = window.close();
-}
-
-#[tauri::command]
-async fn cf_connect(app: AppHandle, state: State<'_, OAuthSession>) -> Result<bool, oauth::ConnectError> {
-    if let Some(prev) = state.cf_cancel.lock().unwrap().take() {
-        let _ = prev.send(());
-    }
-    let session_gen = state.cf_gen.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
-    let (cancel_tx, cancel_rx) = oneshot::channel();
-    *state.cf_cancel.lock().unwrap() = Some(cancel_tx);
-    let token = oauth::run_loopback_pkce(
-        &state.http,
-        oauth::CLIENT_ID,
-        oauth::AUTHORIZE_URL,
-        oauth::TOKEN_URL,
-        |url| app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string()),
-        cancel_rx,
-    )
-    .await?;
-    if state.cf_gen.load(Ordering::SeqCst) != session_gen {
-        return Err(oauth::ConnectError::Cancelled);
-    }
-    *state.cf_token.lock().unwrap() = Some(token);
-    Ok(true)
-}
-
-#[tauri::command]
-fn cf_disconnect(state: State<'_, OAuthSession>) {
-    state.cf_gen.fetch_add(1, Ordering::SeqCst);
-    if let Some(tx) = state.cf_cancel.lock().unwrap().take() {
-        let _ = tx.send(());
-    }
-    *state.cf_token.lock().unwrap() = None;
-}
-
-#[tauri::command]
-async fn cf_accounts(state: State<'_, OAuthSession>) -> Result<Vec<cloudflare::Account>, String> {
-    let bearer = state.cf_token.lock().unwrap()
-        .as_ref()
-        .ok_or_else(|| String::from("Connect Cloudflare first"))?
-        .bearer()
-        .map_err(|e| e.to_string())?
-        .to_owned();
-    let client = cloudflare::Client { http: &state.http, base: cloudflare::API, bearer: &bearer };
-    client.accounts().await.map_err(|e| format!("{e:?}"))
+pub fn build_plugin_config() -> PluginConfig {
+    let mut config = PluginConfig::new("Webseidon", SERVICE);
+    config.writable_secrets = vec![String::from("app-secret")];
+    config.readable_secrets = vec![String::from("app-secret")];
+    config.cf_provider = Some(oauth::Provider::cloudflare(CF_CLIENT_ID));
+    let gh_client_id = github::validate_client_id(github::github_client_id())
+        .expect("WEBSEIDON_GH_CLIENT_ID must be a fine-grained GitHub App ID (Iv...)");
+    config.gh_client_id = Some(gh_client_id.to_owned());
+    config.allowed_save_extensions = vec![String::from("zip"), String::from("json")];
+    config.approval_path = String::from("approve.html");
+    config.state_filename = String::from("harbor-state.json");
+    config.user_agent = String::from("webseidon-desktop/1.0.0");
+    config
 }
 
 pub fn build_starter_worker_js(script_name: &str) -> String {
@@ -289,96 +180,62 @@ export default {{
 }
 
 #[tauri::command]
+fn auth_session_status(state: State<'_, PluginState>) -> AuthSessionStatus {
+    AuthSessionStatus {
+        cloudflare_connected: state.cf_bearer().is_ok(),
+        github_connected: state.gh_bearer().is_ok(),
+    }
+}
+
+#[tauri::command]
+async fn gh_check_permissions(
+    owner_org: Option<String>,
+    state: State<'_, PluginState>,
+) -> Result<github::InstallationPermissionReport, String> {
+    let tok = state.gh_bearer()?;
+    github::inspect_installation_permissions(&state.http, github::GITHUB_API, &tok, owner_org.as_deref()).await
+}
+
+#[tauri::command]
 async fn cf_deploy_site(
     app: AppHandle,
     account_id: String,
     script_name: String,
     summary_json: String,
     allow_overwrite: Option<bool>,
-    state: State<'_, OAuthSession>,
+    state: State<'_, PluginState>,
 ) -> Result<String, String> {
-    let bearer = state.cf_token.lock().unwrap()
-        .as_ref()
-        .ok_or_else(|| String::from("Connect Cloudflare first"))?
-        .bearer()
-        .map_err(|e| e.to_string())?
-        .to_owned();
+    let clean_account = cloudflare::validate_account_id(&account_id).map_err(|e| e.to_string())?.to_owned();
+    let clean_script = cloudflare::validate_script_name(&script_name).map_err(|e| e.to_string())?;
+    let bearer = state.cf_bearer()?;
     let client = cloudflare::Client { http: &state.http, base: cloudflare::API, bearer: &bearer };
-    let exists = client.script_exists(&account_id, &script_name).await.map_err(|e| format!("{e:?}"))?;
+    let exists = client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())?;
     if exists && !allow_overwrite.unwrap_or(false) {
-        return Err(format!("Worker '{script_name}' already exists on this Cloudflare account. Check Replace existing live Worker or pick a new name."));
+        return Err(format!("Worker '{clean_script}' already exists on this Cloudflare account. Check Replace existing live Worker or pick a new name."));
     }
 
-    let modal_payload = if exists {
-        let mut val: serde_json::Value = serde_json::from_str(&summary_json).unwrap_or_else(|_| serde_json::json!({ "summary": summary_json }));
-        if let Some(obj) = val.as_object_mut() {
-            obj.insert(String::from("replacesExistingLiveWorker"), serde_json::Value::Bool(true));
-        }
-        serde_json::to_string_pretty(&val).unwrap_or(summary_json)
-    } else {
-        summary_json
-    };
+    let mut approval_val: serde_json::Value =
+        serde_json::from_str(&summary_json).unwrap_or_else(|_| json!({ "summary": summary_json }));
+    if exists && let Some(obj) = approval_val.as_object_mut() {
+        obj.insert(String::from("replacesExistingLiveWorker"), serde_json::Value::Bool(true));
+    }
 
-    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
-    let label = format!("approve-{id}");
-    let (tx, rx) = oneshot::channel();
-    state.pending_payload.lock().unwrap().insert(label.clone(), modal_payload);
-    state.pending_approve.lock().unwrap().insert(label.clone(), tx);
+    state
+        .request_approval(&app, "Approve Cloudflare Site Publish", &approval_val)
+        .await?;
 
-    let win = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("approve.html".into()))
-        .title("Approve Cloudflare Site Publish")
-        .inner_size(520.0, 440.0)
-        .resizable(false)
-        .build()
-        .map_err(|e| e.to_string())?;
-    let _ = win.set_focus();
+    let fresh_bearer = state.cf_bearer()?;
+    let fresh_client = cloudflare::Client { http: &state.http, base: cloudflare::API, bearer: &fresh_bearer };
+    if !allow_overwrite.unwrap_or(false) && fresh_client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())? {
+        return Err(format!("Worker '{clean_script}' was created while approval was open. Pick a new name or explicitly check Replace existing live Worker."));
+    }
 
-    let approved = tokio::time::timeout(Duration::from_secs(300), rx)
+    let starter_html = format!("<!doctype html><html><head><meta charset='utf-8'><title>{clean_script}</title></head><body><h1>{clean_script}</h1><p>Deployed by Webseidon on Cloudflare Free Workers with Remote /mcp.</p></body></html>");
+    let worker_js = build_starter_worker_js(&clean_script);
+    fresh_client
+        .deploy_static_site(&clean_account, &clean_script, starter_html.as_bytes(), &worker_js)
         .await
-        .ok()
-        .and_then(|r| r.ok())
-        .unwrap_or(false);
-    state.pending_payload.lock().unwrap().remove(&label);
-    state.pending_approve.lock().unwrap().remove(&label);
-    if !approved {
-        return Err(String::from("Publish approval cancelled"));
-    }
-
-    // Re-check immediately before PUT so a Worker created during the approval window is not overwritten silently
-    // (a narrow TOCTOU window remains because Cloudflare's script PUT API has no create-only precondition header).
-    if !allow_overwrite.unwrap_or(false) && client.script_exists(&account_id, &script_name).await.map_err(|e| format!("{e:?}"))? {
-        return Err(format!("Worker '{script_name}' was created while approval was open. Pick a new name or explicitly check Replace existing live Worker."));
-    }
-
-    let clean_name = cloudflare::validate_script_name(&script_name).map_err(|e| format!("{e:?}"))?;
-    let starter_html = format!("<!doctype html><html><head><meta charset='utf-8'><title>{clean_name}</title></head><body><h1>{clean_name}</h1><p>Deployed by Webseidon on Cloudflare Free Workers with Remote /mcp.</p></body></html>");
-    let worker_js = build_starter_worker_js(&script_name);
-    client.deploy_static_site(&account_id, &script_name, starter_html.as_bytes(), &worker_js)
-        .await
-        .map_err(|e| format!("{e:?}"))
-}
-
-#[tauri::command]
-async fn gh_device_start(state: State<'_, OAuthSession>) -> Result<github::DeviceCodeResponse, String> {
-    github::start_device_flow(&state.http, "https://github.com", github::GITHUB_CLIENT_ID).await
-}
-
-#[tauri::command]
-async fn gh_device_poll(device_code: String, state: State<'_, OAuthSession>) -> Result<github::DevicePollResult, String> {
-    let (tok, interval) = github::poll_device_token(&state.http, "https://github.com", github::GITHUB_CLIENT_ID, &device_code).await?;
-    match tok {
-        Some(t) => {
-            *state.gh_token.lock().unwrap() = Some(t);
-            Ok(github::DevicePollResult::Complete { login: String::from("connected") })
-        }
-        None => Ok(github::DevicePollResult::Pending { interval }),
-    }
-}
-
-#[tauri::command]
-async fn gh_orgs(state: State<'_, OAuthSession>) -> Result<Vec<github::OrgEntry>, String> {
-    let tok = state.gh_token.lock().unwrap().clone().ok_or_else(|| String::from("Sign in to GitHub first"))?;
-    github::list_orgs(&state.http, github::GITHUB_API, &tok).await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -388,9 +245,9 @@ async fn gh_create_and_seed_repo(
     site_class: String,
     workers_url: String,
     owner_org: Option<String>,
-    state: State<'_, OAuthSession>,
+    state: State<'_, PluginState>,
 ) -> Result<String, String> {
-    let tok = state.gh_token.lock().unwrap().clone().ok_or_else(|| String::from("Sign in to GitHub first"))?;
+    let tok = state.gh_bearer()?;
     github::create_and_seed_repo(
         &state.http,
         github::GITHUB_API,
@@ -404,215 +261,21 @@ async fn gh_create_and_seed_repo(
     .await
 }
 
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuditFetchResult {
-    pub status: u16,
-    pub has_csp_headers: bool,
-    pub body_bytes: usize,
-    pub body_prefix: String,
-}
-
-pub fn is_blocked_ip(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v4) => {
-            let o = v4.octets();
-            o[0] == 0 // "this host on this network" 0.0.0.0/8
-                || v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || (o[0] == 100 && (64..=127).contains(&o[1])) // CGNAT 100.64.0.0/10
-        }
-        std::net::IpAddr::V6(v6) => {
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || ((v6.segments()[0] & 0xfe00) == 0xfc00) // ULA fc00::/7
-                || ((v6.segments()[0] & 0xffc0) == 0xfe80) // link-local fe80::/10
-                || v6.to_ipv4_mapped().is_some_and(|v4| is_blocked_ip(std::net::IpAddr::V4(v4)))
-        }
-    }
-}
-
-pub fn validate_public_https_url(raw: &str) -> Result<url::Url, String> {
-    let parsed = url::Url::parse(raw.trim()).map_err(|_| String::from("Invalid HTTPS URL"))?;
-    if parsed.scheme() != "https" {
-        return Err(String::from("Only https:// URLs are allowed"));
-    }
-    match parsed.host() {
-        Some(url::Host::Domain(domain)) => {
-            let host = domain.to_ascii_lowercase();
-            let host_no_dot = host.trim_end_matches('.');
-            if host_no_dot.is_empty()
-                || host_no_dot == "localhost"
-                || host_no_dot.ends_with(".localhost")
-                || host_no_dot.ends_with(".local")
-                || host_no_dot.ends_with(".internal")
-            {
-                return Err(String::from("Private or loopback hosts are blocked"));
-            }
-        }
-        Some(url::Host::Ipv4(v4)) => {
-            if is_blocked_ip(std::net::IpAddr::V4(v4)) {
-                return Err(String::from("Private or loopback IP targets are blocked"));
-            }
-        }
-        Some(url::Host::Ipv6(v6)) => {
-            if is_blocked_ip(std::net::IpAddr::V6(v6)) {
-                return Err(String::from("Private or loopback IP targets are blocked"));
-            }
-        }
-        None => return Err(String::from("Missing URL host")),
-    }
-    Ok(parsed)
-}
-
-pub async fn fetch_verified_https(http_template: Option<reqwest::Client>, parsed: url::Url) -> Result<AuditFetchResult, String> {
-    let port = parsed.port_or_known_default().unwrap_or(443);
-    let pinned_http = if let Some(client) = http_template {
-        client
-    } else {
-        let mut builder = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::none());
-        match parsed.host() {
-            Some(url::Host::Domain(domain)) => {
-                let resolved: Vec<std::net::SocketAddr> = tokio::net::lookup_host((domain, port))
-                    .await
-                    .map_err(|_| String::from("DNS lookup failed"))?
-                    .collect();
-                if resolved.is_empty() || resolved.iter().any(|a| is_blocked_ip(a.ip())) {
-                    return Err(String::from("Resolved IP is private or blocked"));
-                }
-                builder = builder.resolve_to_addrs(domain, &resolved);
-            }
-            Some(url::Host::Ipv4(v4)) if !is_blocked_ip(std::net::IpAddr::V4(v4)) => {}
-            Some(url::Host::Ipv6(v6)) if !is_blocked_ip(std::net::IpAddr::V6(v6)) => {}
-            _ => return Err(String::from("Private or invalid host blocked")),
-        }
-        builder.build().map_err(|e| e.to_string())?
-    };
-
-    let mut resp = pinned_http
-        .get(parsed)
-        .header("user-agent", "webseidon-desktop/1.0.0")
-        .send()
-        .await
-        .map_err(|e| e.without_url().to_string())?;
-    let status = resp.status().as_u16();
-    let has_csp_headers = resp.headers().contains_key("content-security-policy");
-    const MAX_CAP: usize = 256 * 1024;
-    let mut buf = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.without_url().to_string())? {
-        let take = (MAX_CAP - buf.len()).min(chunk.len());
-        buf.extend_from_slice(&chunk[..take]);
-        if buf.len() >= MAX_CAP {
-            break;
-        }
-    }
-    let body_bytes = buf.len();
-    let body_prefix = String::from_utf8_lossy(&buf).into_owned();
-    Ok(AuditFetchResult {
-        status,
-        has_csp_headers,
-        body_bytes,
-        body_prefix,
-    })
-}
-
-#[tauri::command]
-async fn audit_fetch_https(url: String) -> Result<AuditFetchResult, String> {
-    let parsed = validate_public_https_url(&url)?;
-    fetch_verified_https(None, parsed).await
-}
-
-fn harbor_state_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("harbor-state.json"))
-}
-
-#[tauri::command]
-fn harbor_state_load(app: AppHandle) -> Result<Option<String>, String> {
-    let path = harbor_state_path(&app)?;
-    if !path.exists() {
-        return Ok(None);
-    }
-    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    if raw.len() > 128 * 1024 {
-        return Err(String::from("Stored Harbor state exceeds size limit"));
-    }
-    Ok(Some(raw))
-}
-
-#[tauri::command]
-fn harbor_state_save(app: AppHandle, state_json: String) -> Result<(), String> {
-    if state_json.len() > 128 * 1024 {
-        return Err(String::from("Harbor state exceeds 128 KB limit"));
-    }
-    let _: serde_json::Value = serde_json::from_str(&state_json).map_err(|_| String::from("Invalid Harbor JSON"))?;
-    let path = harbor_state_path(&app)?;
-    std::fs::write(&path, state_json).map_err(|e| e.to_string())
-}
-
-pub fn validate_save_name(name: &str) -> Result<String, String> {
-    let valid_ext = name.ends_with(".zip") || name.ends_with(".json");
-    if !valid_ext || name.starts_with('.') || name.contains('/') || name.contains('\\') || name.contains("..") {
-        return Err(format!("Unsupported download filename: {name}"));
-    }
-    Ok(name.to_owned())
-}
-
-#[tauri::command]
-async fn save_download(app: AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
-    let safe_name = validate_save_name(&name)?;
-    let ext = if safe_name.ends_with(".zip") { "zip" } else { "json" };
-    let picked = tokio::task::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_file_name(&safe_name)
-            .add_filter("Webseidon export", &[ext])
-            .blocking_save_file()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let Some(file_path) = picked else {
-        return Err(String::from("Save cancelled"));
-    };
-    let path_buf = file_path.into_path().map_err(|e| e.to_string())?;
-    std::fs::write(&path_buf, bytes).map_err(|e| e.to_string())?;
-    Ok(path_buf.display().to_string())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let plugin = tauri_plugin_character_kit::init(build_plugin_config())
+        .expect("Webseidon plugin config must be valid");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(OAuthSession::default())
+        .plugin(plugin)
         .invoke_handler(tauri::generate_handler![
-            secret_get,
-            secret_set,
-            secret_delete,
-            approve_ready,
-            approve_answer,
-            cf_connect,
-            cf_disconnect,
-            cf_accounts,
+            auth_session_status,
+            gh_check_permissions,
             cf_deploy_site,
-            gh_device_start,
-            gh_device_poll,
-            gh_orgs,
             gh_create_and_seed_repo,
-            audit_fetch_https,
-            harbor_state_load,
-            harbor_state_save,
-            save_download
         ])
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Webseidon", true, None::<&str>)?;
@@ -636,19 +299,6 @@ pub fn run() {
             tray.build(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            let label = window.label();
-            match event {
-                WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed if label.starts_with("approve-") => {
-                    let state = window.state::<OAuthSession>();
-                    state.pending_payload.lock().unwrap().remove(label);
-                    if let Some(tx) = state.pending_approve.lock().unwrap().remove(label) {
-                        let _ = tx.send(false);
-                    }
-                }
-                _ => {}
-            }
-        })
         .build(tauri::generate_context!())
         .expect("Webseidon could not start");
 
@@ -667,13 +317,37 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use character_kit_core::{
+        files, net,
+        oauth::{self, ConnectError, Flow, SignInSlot, Token},
+        secrets::{MemoryStore, SecretError, SecretStore},
+    };
+    use std::{
+        net::Ipv4Addr,
+        sync::Arc,
+        time::{Duration, SystemTime, UNIX_EPOCH},
+    };
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+    };
 
     #[test]
-    fn save_name_validation_blocks_path_traversal_and_unknown_extensions() {
-        assert_eq!(validate_save_name("Webseidon-Setup.zip").unwrap(), "Webseidon-Setup.zip");
-        assert_eq!(validate_save_name("harbor.json").unwrap(), "harbor.json");
+    fn plugin_config_validates_least_privilege_providers_and_secret_boundaries() {
+        let cfg = build_plugin_config();
+        cfg.validate().expect("Webseidon PluginConfig must validate");
+        assert_eq!(cfg.writable_secrets, vec![String::from("app-secret")]);
+        assert_eq!(cfg.readable_secrets, vec![String::from("app-secret")]);
+        assert_eq!(cfg.allowed_save_extensions, vec![String::from("zip"), String::from("json")]);
+        let cf = cfg.cf_provider.as_ref().expect("cf_provider must be configured");
+        assert_eq!(cf.scope, "workers-scripts.admin");
+        assert_eq!(cf.revoke_url.as_deref(), Some("https://dash.cloudflare.com/oauth2/revoke"));
+        assert!(cfg.gh_client_id.as_deref().is_some_and(|id| id.starts_with("Iv")));
+
+        assert_eq!(files::validate_save_name("Webseidon-Setup.zip", &["zip", "json"]).unwrap(), "Webseidon-Setup.zip");
+        assert_eq!(files::validate_save_name("harbor.json", &["zip", "json"]).unwrap(), "harbor.json");
         for bad in ["../x.zip", "a/b.zip", "a\\b.zip", ".hidden.zip", "run.exe"] {
-            assert!(validate_save_name(bad).is_err(), "{bad} should fail");
+            assert!(files::validate_save_name(bad, &["zip", "json"]).is_err(), "{bad} should fail");
         }
         let worker = build_starter_worker_js("my-site");
         assert!(worker.contains("rpc.method === 'initialize'"));
@@ -682,11 +356,8 @@ mod tests {
         assert!(worker.contains("get_site_info"));
         assert!(worker.contains("Array.isArray(rpc)"));
         assert!(worker.contains("/api/health"));
-    }
 
-    #[test]
-    fn ssrf_guard_blocks_private_loopback_and_non_https() {
-        assert!(validate_public_https_url("https://webseidon-game.coloradostartups.workers.dev/llms.txt").is_ok());
+        assert!(net::validate_public_https_url("https://webseidon-game.coloradostartups.workers.dev/llms.txt").is_ok());
         for bad in [
             "http://example.org",
             "https://localhost/mcp",
@@ -700,11 +371,179 @@ mod tests {
             "https://192.168.1.1/",
             "https://[::1]/",
         ] {
-            assert!(validate_public_https_url(bad).is_err(), "{bad} should be blocked");
+            assert!(net::validate_public_https_url(bad).is_err(), "{bad} should be blocked");
         }
-        assert!(validate_public_https_url("https://[2606:4700:4700::1111]/").is_ok());
-        assert!(is_blocked_ip("100.64.0.1".parse().unwrap()));
-        assert!(is_blocked_ip("0.5.5.5".parse().unwrap()));
-        assert!(!is_blocked_ip("1.1.1.1".parse().unwrap()));
+        assert!(net::validate_public_https_url("https://[2606:4700:4700::1111]/").is_ok());
+        assert!(net::is_blocked_ip("100.64.0.1".parse().unwrap()));
+        assert!(net::is_blocked_ip("0.5.5.5".parse().unwrap()));
+        assert!(!net::is_blocked_ip("1.1.1.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn credential_lifecycle_restart_expiry_revocation_and_zero_webview_exposure() {
+        let store = Arc::new(MemoryStore::new());
+        let cfg = build_plugin_config();
+
+        // Persist valid CF and GH tokens in native keychain store.
+        let state = PluginState::with_shared_store(cfg.clone(), store.clone()).unwrap();
+        let cf_tok = Token::with_refresh(String::from("cf-secret-xyz"), Some(String::from("cf-ref-xyz")), 900);
+        let cf_dbg = format!("{cf_tok:?}");
+        assert!(!cf_dbg.contains("cf-secret-xyz") && !cf_dbg.contains("cf-ref-xyz"));
+        state.persist_cf_token(&cf_tok).unwrap();
+        state.gh_auth.restore_token(Token::with_refresh(String::from("gh-secret-xyz"), None, 900));
+        state.persist_gh_token().unwrap();
+
+        // WebView allowlist blocks reading, writing, or deleting internal provider token keys.
+        for key in ["__character_kit_cf_token", "__character_kit_gh_token"] {
+            assert!(matches!(state.secrets.get(&cfg.service_id, key), Err(SecretError::UnknownKey(_))));
+            assert!(matches!(state.secrets.set(&cfg.service_id, key, "evil"), Err(SecretError::UnknownKey(_))));
+            assert!(matches!(state.secrets.delete(&cfg.service_id, key), Err(SecretError::UnknownKey(_))));
+        }
+
+        // Restart restores valid native sessions.
+        let restarted = PluginState::with_shared_store(cfg.clone(), store.clone()).unwrap();
+        assert_eq!(restarted.cf_bearer().unwrap(), "cf-secret-xyz");
+        assert_eq!(restarted.gh_bearer().unwrap(), "gh-secret-xyz");
+
+        // Disconnect clears both memory and keychain so next restart starts signed out.
+        restarted.clear_cf_token().unwrap();
+        restarted.disconnect_gh().unwrap();
+        let after_disconnect = PluginState::with_shared_store(cfg.clone(), store.clone()).unwrap();
+        assert!(after_disconnect.cf_bearer().is_err());
+        assert!(after_disconnect.gh_bearer().is_err());
+
+        // Expired and corrupted persisted entries auto-delete on restart and fail closed.
+        let past = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs().saturating_sub(10);
+        store
+            .set(
+                &cfg.service_id,
+                "__character_kit_cf_token",
+                &format!(r#"{{"secret":"expired-cf","refresh_secret":null,"expires_at_unix":{past}}}"#),
+            )
+            .unwrap();
+        store
+            .set(&cfg.service_id, "__character_kit_gh_token", "{not-valid-json")
+            .unwrap();
+        let after_bad = PluginState::with_shared_store(cfg.clone(), store.clone()).unwrap();
+        assert!(after_bad.cf_bearer().is_err());
+        assert!(after_bad.gh_bearer().is_err());
+        assert_eq!(store.get(&cfg.service_id, "__character_kit_cf_token").unwrap(), None);
+        assert_eq!(store.get(&cfg.service_id, "__character_kit_gh_token").unwrap(), None);
+
+        // TTL <= 60s expires immediately inside Token (safety buffer).
+        let short_tok = Token::new(String::from("short"), 30);
+        assert!(short_tok.bearer().is_none());
+    }
+
+    #[test]
+    fn cloudflare_pkce_cancel_deny_timeout_and_rfc7009_revoke() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let http = reqwest::Client::new();
+            let provider = oauth::Provider::cloudflare(CF_CLIENT_ID);
+
+            // Cancel aborts loopback listener immediately.
+            let slot = SignInSlot::new();
+            let (generation, cancel_rx) = slot.begin();
+            let flow = Flow::begin(provider.clone(), "Webseidon").await.unwrap();
+            assert!(slot.is_current(generation));
+            slot.cancel();
+            assert!(!slot.is_current(generation));
+            assert_eq!(
+                flow.finish(&http, Duration::from_secs(5), cancel_rx).await.unwrap_err(),
+                ConnectError::Cancelled
+            );
+
+            // Access denied on callback maps to ConnectError::Denied.
+            let (_gen_d, cancel_d) = slot.begin();
+            let flow_d = Flow::begin(provider.clone(), "Webseidon").await.unwrap();
+            let auth_url = flow_d.url.as_str();
+            let query_str = auth_url.split_once('?').map(|(_, q)| q).unwrap();
+            let q: std::collections::HashMap<_, _> = url_form_decode(query_str);
+            assert_eq!(q["scope"], "workers-scripts.admin");
+            assert_eq!(q["code_challenge_method"], "S256");
+            let redirect_uri = &q["redirect_uri"];
+            let port: u16 = redirect_uri
+                .strip_prefix("http://127.0.0.1:")
+                .and_then(|s| s.split('/').next())
+                .and_then(|p| p.parse().ok())
+                .unwrap();
+            let st = q["state"].clone();
+            tokio::spawn(async move {
+                let mut sock = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+                let req = format!("GET /callback?error=access_denied&state={st} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+                sock.write_all(req.as_bytes()).await.unwrap();
+                let mut buf = [0u8; 512];
+                let _ = sock.read(&mut buf).await;
+            });
+            assert_eq!(
+                flow_d.finish(&http, Duration::from_secs(5), cancel_d).await.unwrap_err(),
+                ConnectError::Denied
+            );
+
+            // Timeout maps to ConnectError::TimedOut.
+            let (_gen_t, cancel_t) = slot.begin();
+            let flow_t = Flow::begin(provider.clone(), "Webseidon").await.unwrap();
+            assert_eq!(
+                flow_t.finish(&http, Duration::from_millis(50), cancel_t).await.unwrap_err(),
+                ConnectError::TimedOut
+            );
+
+            // RFC 7009 revoke sends POST with token + client_id to provider revocation endpoint.
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let rport = listener.local_addr().unwrap().port();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            tokio::spawn(async move {
+                let (mut sock, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap();
+                let _ = tx.send(String::from_utf8_lossy(&buf[..n]).into_owned());
+                let resp = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                sock.write_all(resp.as_bytes()).await.unwrap();
+            });
+            let mock_provider = oauth::Provider {
+                revoke_url: Some(format!("http://127.0.0.1:{rport}/oauth2/revoke")),
+                ..provider
+            };
+            oauth::revoke(&http, &mock_provider, "cf_tok_to_revoke").await.unwrap();
+            let req = rx.await.unwrap();
+            assert!(req.starts_with("POST /oauth2/revoke "), "{req}");
+            assert!(req.contains("token=cf_tok_to_revoke"));
+            assert!(req.contains(&format!("client_id={CF_CLIENT_ID}")));
+        });
+    }
+
+    fn url_form_decode(query: &str) -> std::collections::HashMap<String, String> {
+        let mut out = std::collections::HashMap::new();
+        for pair in query.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                out.insert(percent_decode(k), percent_decode(v));
+            }
+        }
+        out
+    }
+
+    fn percent_decode(input: &str) -> String {
+        let bytes = input.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
+                    && let Ok(val) = u8::from_str_radix(hex, 16)
+                {
+                    out.push(val);
+                    i += 3;
+                    continue;
+                }
+            } else if bytes[i] == b'+' {
+                out.push(b' ');
+                i += 1;
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
     }
 }

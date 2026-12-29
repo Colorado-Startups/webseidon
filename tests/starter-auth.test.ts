@@ -276,7 +276,7 @@ test('join enforces CSRF, honeypot, Turnstile fail-closed, consent, rate limits,
     assert.equal(sent[0].purpose, 'verify_email');
     assert.ok(!okText.includes(sent[0].token));
 
-    // Duplicate email returns neutral 200 and sends no second email.
+    // Duplicate unverified email returns neutral 200 and dispatches a fresh verification token.
     const dupJoin = await auth.handleRequest(
       new Request(`${ORIGIN}/api/auth/join`, {
         method: 'POST',
@@ -292,7 +292,35 @@ test('join enforces CSRF, honeypot, Turnstile fail-closed, consent, rate limits,
       turnstileEnv,
     );
     assert.equal(dupJoin?.status, 200);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].purpose, 'verify_email');
+
+    // Duplicate verified email returns neutral 200 and sends no additional email.
+    const verifyFounder = await auth.handleRequest(
+      new Request(`${ORIGIN}/api/auth/verify`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({ token: sent[1].token, purpose: 'verify_email' }),
+      }),
+      turnstileEnv,
+    );
+    assert.equal(verifyFounder?.status, 200);
+    const dupVerifiedJoin = await auth.handleRequest(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({
+          email: 'founder@example.org',
+          password: 'another-valid-password-123',
+          consent_terms: true,
+          consent_privacy: true,
+          turnstile_token: 'valid-turnstile-token',
+        }),
+      }),
+      turnstileEnv,
+    );
+    assert.equal(dupVerifiedJoin?.status, 200);
+    assert.equal(sent.length, 2);
 
     // Rate limiter returns 429 with Retry-After: 60.
     const limiter = createMemoryRateLimiter({ limit: 1, windowMs: 60_000 });
@@ -714,6 +742,7 @@ test('sanitizeReturnPath allows safe same-origin paths and blocks open redirects
   assert.equal(sanitizeReturnPath('/\\/evil.com'), null);
   assert.equal(sanitizeReturnPath('/\\\\evil.com'), null);
   assert.equal(sanitizeReturnPath('/\t/evil.com'), null);
+  assert.equal(sanitizeReturnPath('/a/../..//evil.com'), null);
   assert.equal(sanitizeReturnPath('https://evil.com/account/'), null);
   assert.equal(sanitizeReturnPath('/login/'), null);
   assert.equal(sanitizeReturnPath('/login'), null);
@@ -1229,6 +1258,354 @@ test('handleTotpVerify enforces per-member rate limiting across rotating client 
       env,
     );
     assert.equal(badMfaHeader.status, 401);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('rejected Resend logs sanitized error and retry join for unverified email delivers redeemable token without leaking existence', async () => {
+  const { db, sqlite } = createSqliteD1();
+  const warnings: unknown[][] = [];
+  const deliveryErrors: { purpose: string; reason: string; status?: number }[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args);
+  };
+
+  let attempt = 0;
+  let deliveredToken = '';
+  const apiKey = 're_secret_should_never_be_logged_987';
+  const email = 'retry-user@example.org';
+  const resendStatuses = [502, 429, 200];
+
+  const worker = createStarterAuthWorker(
+    harbor,
+    { siteName: 'demo-site', workersUrl: ORIGIN, completedNodes: [] },
+    createMcpWorker,
+    {
+      onEmailDeliveryError: (info) => {
+        deliveryErrors.push(info);
+      },
+      fetchImpl: async (_url, init) => {
+        const status = resendStatuses[attempt++] ?? 200;
+        const body = JSON.parse(String(init?.body ?? '{}')) as { text: string };
+        const match = body.text.match(/\?verify=([^&\s]+)/);
+        assert.ok(match);
+        if (status >= 200 && status < 300) {
+          deliveredToken = decodeURIComponent(match[1]);
+          return new Response(JSON.stringify({ id: 'em_retry_ok' }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({ message: `upstream failure for ${email} key=${apiKey}` }),
+          { status },
+        );
+      },
+    },
+  );
+
+  const env = {
+    DB: db,
+    PASSWORD_PEPPER: PEPPER,
+    RESEND_API_KEY: apiKey,
+    AUTH_FROM_EMAIL: 'auth@example.org',
+  };
+
+  try {
+    // First join hits 502 from Resend; response stays neutral and logs are sanitized.
+    const j1 = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({
+          email,
+          password: 'original-strong-password-123',
+          display_name: 'Original Name',
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      env,
+    );
+    assert.equal(j1.status, 200);
+    const j1Body = await j1.json();
+    assert.deepEqual(j1Body, { ok: true, status: 'accepted' });
+
+    // Second join retries unverified email, hits 429, keeps neutral response and does not overwrite profile/password.
+    const j2 = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({
+          email,
+          password: 'attacker-password-override-456',
+          display_name: 'Overwritten Name',
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      env,
+    );
+    assert.equal(j2.status, 200);
+    assert.deepEqual(await j2.json(), j1Body);
+
+    // Third join retries unverified email and succeeds (200 from Resend).
+    const j3 = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({
+          email,
+          password: 'another-override-attempt-789',
+          display_name: 'Another Name',
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      env,
+    );
+    assert.equal(j3.status, 200);
+    assert.deepEqual(await j3.json(), j1Body);
+    assert.ok(deliveredToken.length >= 16);
+
+    // Verify sanitized logs and callback payloads.
+    assert.equal(deliveryErrors.length, 2);
+    assert.deepEqual(deliveryErrors[0], { purpose: 'verify_email', reason: 'http_error', status: 502 });
+    assert.deepEqual(deliveryErrors[1], { purpose: 'verify_email', reason: 'http_error', status: 429 });
+    assert.equal(warnings.length, 2);
+    const serializedWarnings = JSON.stringify(warnings);
+    assert.ok(serializedWarnings.includes('502'));
+    assert.ok(serializedWarnings.includes('429'));
+    assert.ok(!serializedWarnings.includes(apiKey));
+    assert.ok(!serializedWarnings.includes(email));
+    assert.ok(!serializedWarnings.includes('auth@example.org'));
+    assert.ok(!serializedWarnings.includes(deliveredToken));
+    assert.ok(!serializedWarnings.includes('upstream failure'));
+
+    // Delivered retry token is redeemable and original display name/password remained intact.
+    const verifyRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/verify`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({ token: deliveredToken, purpose: 'verify_email' }),
+      }),
+      env,
+    );
+    assert.equal(verifyRes.status, 200);
+    const verifyJson = (await verifyRes.json()) as { member: { display_name: string } };
+    assert.equal(verifyJson.member.display_name, 'Original Name');
+
+    const loginOrig = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/login`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({ mode: 'password', email, password: 'original-strong-password-123' }),
+      }),
+      env,
+    );
+    assert.equal(loginOrig.status, 200);
+    const loginOverride = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/login`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({ mode: 'password', email, password: 'attacker-password-override-456' }),
+      }),
+      env,
+    );
+    assert.equal(loginOverride.status, 401);
+  } finally {
+    console.warn = originalWarn;
+    sqlite.close();
+  }
+});
+
+test('PATCH /api/account/settings guards resend_verification before DB writes when email delivery is unconfigured', async () => {
+  const { db, sqlite } = createSqliteD1();
+  const sent: AuthEmailDispatch[] = [];
+  const auth = createAuthHandlers({
+    siteOrigin: ORIGIN,
+    onSendAuthEmail: (d) => {
+      sent.push(d);
+    },
+  });
+  const authNoEmail = createAuthHandlers({ siteOrigin: ORIGIN });
+  const env = { DB: db, PASSWORD_PEPPER: PEPPER };
+
+  try {
+    // Seed an unverified account and an active session directly.
+    await auth.handleRequest(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({
+          email: 'unverified@example.org',
+          display_name: 'Original',
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      env,
+    );
+    const memberRow = sqlite
+      .prepare('SELECT id FROM community_members WHERE email = ?')
+      .get('unverified@example.org') as { id: string };
+    const sessionToken = 'session-token-for-unverified-member-123456';
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionToken));
+    const tokenHash = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const nowIso = new Date().toISOString();
+    const expIso = new Date(Date.now() + 3_600_000).toISOString();
+    sqlite
+      .prepare(
+        'INSERT INTO member_sessions (token_hash, member_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(tokenHash, memberRow.id, nowIso, expIso, nowIso);
+
+    const patchRes = await authNoEmail.handleRequest(
+      new Request(`${ORIGIN}/api/account/settings`, {
+        method: 'PATCH',
+        headers: sameOriginHeaders({ cookie: `cs_session=${sessionToken}` }),
+        body: JSON.stringify({
+          display_name: 'Changed',
+          profile_visibility: 'community',
+          resend_verification: true,
+        }),
+      }),
+      env,
+    );
+    assert.equal(patchRes?.status, 503);
+
+    const afterMember = sqlite
+      .prepare('SELECT display_name, email_verified_at FROM community_members WHERE id = ?')
+      .get(memberRow.id) as { display_name: string | null; email_verified_at: string | null };
+    const afterPrefs = sqlite
+      .prepare('SELECT profile_visibility FROM member_preferences WHERE member_id = ?')
+      .get(memberRow.id) as { profile_visibility: string };
+    assert.equal(afterMember.display_name, 'Original');
+    assert.equal(afterMember.email_verified_at, null);
+    assert.equal(afterPrefs.profile_visibility, 'private');
+  } finally {
+    sqlite.close();
+  }
+});
+
+test('email link origin honors AUTH_PREVIEW_ORIGIN only for exact loopback http origins on loopback requests', async () => {
+  const { db, sqlite } = createSqliteD1();
+  const capturedLinks: string[] = [];
+  const worker = createStarterAuthWorker(
+    harbor,
+    { siteName: 'preview-site', workersUrl: ORIGIN, completedNodes: [] },
+    createMcpWorker,
+    {
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { text: string };
+        const match = body.text.match(/https?:\/\/[^\s]+\/account\/\?verify=[^&\s]+/);
+        assert.ok(match, `expected verification link in email body: ${body.text}`);
+        capturedLinks.push(match[0]);
+        return new Response(JSON.stringify({ id: 'em_origin' }), { status: 200 });
+      },
+    },
+  );
+  const baseEnv = {
+    DB: db,
+    PASSWORD_PEPPER: PEPPER,
+    RESEND_API_KEY: 're_test_origin',
+    AUTH_FROM_EMAIL: 'auth@example.org',
+  };
+
+  try {
+    // Prod HTTPS request ignores AUTH_PREVIEW_ORIGIN and uses harbor siteOrigin.
+    const prodRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/join`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({
+          email: 'prod-origin@example.org',
+          password: 'origin-test-password-123',
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      { ...baseEnv, AUTH_PREVIEW_ORIGIN: 'http://127.0.0.1:8787' },
+    );
+    assert.equal(prodRes.status, 200);
+    assert.ok(capturedLinks[0]?.startsWith(`${ORIGIN}/account/?verify=`));
+
+    // Loopback request with valid AUTH_PREVIEW_ORIGIN emits loopback link.
+    const localOrigin = 'http://127.0.0.1:8787';
+    const localRes = await worker.fetch(
+      new Request(`${localOrigin}/api/auth/join`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: localOrigin,
+          'sec-fetch-site': 'same-origin',
+        },
+        body: JSON.stringify({
+          email: 'local-origin@example.org',
+          password: 'origin-test-password-123',
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      { ...baseEnv, AUTH_PREVIEW_ORIGIN: localOrigin },
+    );
+    assert.equal(localRes.status, 200);
+    assert.ok(capturedLinks[1]?.startsWith(`${localOrigin}/account/?verify=`));
+
+    // Non-loopback AUTH_PREVIEW_ORIGIN is rejected even on loopback requests and falls back to siteOrigin.
+    const evilRes = await worker.fetch(
+      new Request(`${localOrigin}/api/auth/join`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: localOrigin,
+          'sec-fetch-site': 'same-origin',
+        },
+        body: JSON.stringify({
+          email: 'evil-origin@example.org',
+          password: 'origin-test-password-123',
+          consent_terms: true,
+          consent_privacy: true,
+        }),
+      }),
+      { ...baseEnv, AUTH_PREVIEW_ORIGIN: 'https://evil.example' },
+    );
+    assert.equal(evilRes.status, 200);
+    assert.ok(capturedLinks[2]?.startsWith(`${ORIGIN}/account/?verify=`));
+
+    // Loopback URL with path/query/credentials is also rejected.
+    for (const badPreview of [
+      'http://127.0.0.1:8787/extra',
+      'http://127.0.0.1:8787?x=1',
+      'http://127.0.0.1:8787#frag',
+      'http://user:pass@127.0.0.1:8787',
+      'https://127.0.0.1:8787',
+    ]) {
+      const idxBefore = capturedLinks.length;
+      const res = await worker.fetch(
+        new Request(`${localOrigin}/api/auth/join`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            origin: localOrigin,
+            'sec-fetch-site': 'same-origin',
+          },
+          body: JSON.stringify({
+            email: `bad-${idxBefore}@example.org`,
+            password: 'origin-test-password-123',
+            consent_terms: true,
+            consent_privacy: true,
+          }),
+        }),
+        { ...baseEnv, AUTH_PREVIEW_ORIGIN: badPreview },
+      );
+      assert.equal(res.status, 200);
+      assert.ok(
+        capturedLinks[idxBefore]?.startsWith(`${ORIGIN}/account/?verify=`),
+        `expected ${badPreview} to fall back to ${ORIGIN}, got ${capturedLinks[idxBefore]}`,
+      );
+    }
   } finally {
     sqlite.close();
   }

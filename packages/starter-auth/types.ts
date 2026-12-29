@@ -165,7 +165,28 @@ export type JoinMemberResult =
   | {
       created: false;
       neutral: true;
+      retryVerification?:
+        | {
+            memberId: string;
+            email: string;
+            displayName: string | null;
+            token: string;
+            expiresAt: string;
+          }
+        | undefined;
     };
+
+export interface AuthEmailDeliveryResult {
+  ok: boolean;
+  status?: number | undefined;
+  reason?: 'http_error' | 'network_error' | 'misconfigured' | undefined;
+}
+
+export interface AuthEmailDeliveryErrorInfo {
+  purpose: AuthTokenPurpose;
+  reason: string;
+  status?: number | undefined;
+}
 
 export interface AuthEmailDispatch {
   purpose: AuthTokenPurpose;
@@ -187,6 +208,7 @@ export interface StarterAuthEnv {
   PASSWORD_PEPPER?: string | undefined;
   RESEND_API_KEY?: string | undefined;
   AUTH_FROM_EMAIL?: string | undefined;
+  AUTH_PREVIEW_ORIGIN?: string | undefined;
   AUTH_RATE_LIMIT?: RateLimitBinding | undefined;
   TURNSTILE_SECRET_KEY?: string | undefined;
   TURNSTILE_SITE_KEY?: string | undefined;
@@ -209,6 +231,8 @@ export interface StarterAuthOptions {
   consentVersion?: string | undefined;
   /** Site origin used when building outbound verification/login/reset URLs. */
   siteOrigin?: string | undefined;
+  /** Optional local loopback origin override for Wrangler dev/preview emails. */
+  previewOrigin?: string | undefined;
   /** Site display name used in outbound email subjects and bodies. */
   siteName?: string | undefined;
   /** Optional WebAuthn Relying Party ID override (defaults to request/site hostname). */
@@ -232,4 +256,6 @@ export interface StarterAuthOptions {
   verifyTurnstile?: TurnstileVerifier | undefined;
   /** Outbound email hook; raw tokens are never returned in HTTP responses. */
   onSendAuthEmail?: ((dispatch: AuthEmailDispatch) => Promise<void> | void) | undefined;
+  /** Optional sanitized delivery error hook (never receives API key, email, or token). */
+  onEmailDeliveryError?: ((info: AuthEmailDeliveryErrorInfo) => void) | undefined;
 }

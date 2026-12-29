@@ -6,7 +6,7 @@
  */
 
 import { bytesToBase64Url } from './password.ts';
-import type { AuthEmailDispatch, RateLimitBinding } from './types.ts';
+import type { AuthEmailDeliveryResult, AuthEmailDispatch, RateLimitBinding } from './types.ts';
 
 export const HOST_ONLY_COOKIES = {
   session: 'cs_session',
@@ -341,9 +341,10 @@ export async function verifyTurnstile(
 
 /**
  * Zero-dependency Resend HTTP API sender for verification, magic-link, and
- * password-reset emails. Never logs API keys, recipient emails, or raw tokens.
+ * password-reset emails. Returns a sanitized delivery result and never logs
+ * API keys, recipient emails, response bodies, or raw tokens.
  */
-export async function sendAuthEmailViaResend(
+export async function sendAuthEmailViaResendDetailed(
   dispatch: AuthEmailDispatch,
   config: {
     apiKey: string;
@@ -352,10 +353,10 @@ export async function sendAuthEmailViaResend(
     siteName?: string | undefined;
     fetchImpl?: typeof fetch | undefined;
   },
-): Promise<boolean> {
+): Promise<AuthEmailDeliveryResult> {
   const apiKey = config.apiKey.trim();
   const from = config.from.trim();
-  if (!apiKey || !from) return false;
+  if (!apiKey || !from) return { ok: false, reason: 'misconfigured' };
 
   const cleanOrigin = config.siteOrigin.replace(/\/+$/, '');
   const param =
@@ -399,8 +400,27 @@ export async function sendAuthEmailViaResend(
       }),
       signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
-    return res.ok;
+    if (res.ok) return { ok: true, status: res.status };
+    return { ok: false, status: res.status, reason: 'http_error' };
   } catch {
-    return false;
+    return { ok: false, reason: 'network_error' };
   }
+}
+
+/**
+ * Backward-compatible boolean wrapper around `sendAuthEmailViaResendDetailed`.
+ * Never logs API keys, recipient emails, or raw tokens.
+ */
+export async function sendAuthEmailViaResend(
+  dispatch: AuthEmailDispatch,
+  config: {
+    apiKey: string;
+    from: string;
+    siteOrigin: string;
+    siteName?: string | undefined;
+    fetchImpl?: typeof fetch | undefined;
+  },
+): Promise<boolean> {
+  const result = await sendAuthEmailViaResendDetailed(dispatch, config);
+  return result.ok;
 }

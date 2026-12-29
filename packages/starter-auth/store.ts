@@ -270,13 +270,36 @@ export async function joinMember(
     }
   }
 
+  const now = options?.now ?? new Date();
+  const nowIso = now.toISOString();
+
   const existing = await db
-    .prepare('SELECT id FROM community_members WHERE email = ?')
+    .prepare('SELECT id, email_verified_at, display_name FROM community_members WHERE email = ?')
     .bind(email)
-    .first<{ id: string }>();
+    .first<{ id: string; email_verified_at: string | null; display_name: string | null }>();
   if (existing) {
     if (hasPassword && options?.pepper) {
       await verifyPassword(input.password as string, DUMMY_PASSWORD_HASH, options.pepper);
+    }
+    if (existing.email_verified_at === null) {
+      const retryToken = await createAuthToken(
+        db,
+        existing.id,
+        'verify_email',
+        options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS,
+        now,
+      );
+      return {
+        created: false,
+        neutral: true,
+        retryVerification: {
+          memberId: existing.id,
+          email,
+          displayName: existing.display_name,
+          token: retryToken.token,
+          expiresAt: retryToken.expiresAt,
+        },
+      };
     }
     return { created: false, neutral: true };
   }
@@ -286,8 +309,6 @@ export async function joinMember(
     passwordHash = await hashPassword(input.password as string, options.pepper);
   }
 
-  const now = options?.now ?? new Date();
-  const nowIso = now.toISOString();
   const suppressed = await isEmailSuppressed(db, email);
   const newsletterOptIn = input.newsletterOptIn === true && !suppressed;
   const syncStatus = suppressed ? 'suppressed' : 'pending';

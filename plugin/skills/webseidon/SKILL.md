@@ -21,7 +21,7 @@ flowchart LR
   D --> E["5. 8 Adventures (F through K)"]
 ```
 
-## 7 Remote `/mcp` Tools
+## 8 Remote `/mcp` Tools
 
 | Tool | Read-Only | Purpose |
 |---|---|---|
@@ -31,7 +31,8 @@ flowchart LR
 | `list_adventures` | Yes | List Craft, Reach, and Fortress Wing Adventure steps and deliverables |
 | `export_blueprint` | Yes | Export `.webseidon/harbor.json` (`v2`) and AI client configs |
 | `get_preview_url` | Yes | Compute deterministic Cloudflare Workers Preview URL & audit checklist |
-| `ingest_boss_telemetry` | Yes | Score Lighthouse LHR or Web Analytics JSON against Boss Audit HP |
+| `ingest_boss_telemetry` | Yes | Score Lighthouse LHR or Web Analytics JSON as advisory-only (never awards verified shields) |
+| `audit_pq_edge` | Yes | Check `X25519MLKEM768` TLS, HSTS preload, strict CSP, and `ML-DSA-65` token signing |
 
 ## 8 Post-Setup Adventures
 

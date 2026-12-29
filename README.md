@@ -54,6 +54,8 @@ flowchart LR
 | **Leviathan of Lag** | `Shield 4: Navy Beacon` | `+560` | `CLS <= 0.1`, Lighthouse `>= 95`, `#001970` light-first palette |
 | **Phantom of the Fog** | `Shield 5: Open Chart` | `+880` | Sitemap live, custom domain verified, zero stale links |
 
+> Boss shield verification (`webseidon#69`, PR #91): `audit_pq_edge` checks `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, `script-src-elem`, `script-src-attr`), and `ML-DSA-65` token signing. Caller-supplied telemetry and manual claims are advisory-only and never award verified shields.
+
 ![Webseidon Quality, Speed, and Consumption Budgets](docs/webseidon-architecture.svg)
 
 ## Quickstart & Verification
@@ -87,7 +89,7 @@ npm run test:engine
 | Build CSP & Overlay | Deterministic SHA-256 script hashes & synthetic fixture overlays | [templates/csp/README.md](templates/csp/README.md) · [templates/overlay/README.md](templates/overlay/README.md) |
 | Quality & Process Packs | Six-tab scorecard, 4 Bastion Process maps (`media`, `stage`, `reveal`, `open`) | [templates/quality/README.md](templates/quality/README.md) · [templates/process/README.md](templates/process/README.md) · [maps/README.md](maps/README.md) |
 | Board & Visual Wiki Starters | Copyable Project v2 board & Mermaid Wiki Home templates (`templates/`) | [templates/board-template/README.md](templates/board-template/README.md) · [templates/wiki-starter/README.md](templates/wiki-starter/README.md) |
-| `@colorado-startups/webseidon` CLI | `webseidon create my-site --url https://your-site.example.org` generates a static-only Astro/Worker site; add `--with-auth` (on `main`, PR #88) for opt-in D1 join, `/login/`, and 6-tab `/account/` portal; `init` remains state-only. Run `npm install`, `npm run build`, then `npm run preview` inside it. Pair 13+ AI clients and build ZIPs | [`packages/cli/index.ts`](packages/cli/index.ts) |
+| `@colorado-startups/webseidon` CLI | `webseidon create my-site --url https://your-site.example.org` generates a static-only Astro/Worker site; add `--with-auth` (`main`, PR #88 + WS-2 PR #91) for opt-in D1 join, `/login/`, and 6-tab `/account/` portal with `webcrypto_modern_algorithms`, HSTS preload, Passkeys (`COSE -49/-48/-50` + `EdDSA`/`ES256`), ML-KEM-768 TOTP with local SVG QR and 10 recovery codes, and `audit_pq_edge`; `init` remains state-only. Run `npm install`, `npm run build`, then `npm run preview` inside it. Pair 13+ AI clients and build ZIPs | [`packages/cli/index.ts`](packages/cli/index.ts) |
 | Free Linux Desktop App | Apache-2.0 Tauri 2 `.AppImage` & `.deb` (`ubuntu-22.04`) | [`apps/desktop-linux/README.md`](apps/desktop-linux/README.md) · [Releases](https://github.com/Colorado-Startups/webseidon/releases) |
 | Live Telemetry | Public Quality, Speed, Consumption, and Process pages | [`colorado-startups.github.io/webseidon/`](https://colorado-startups.github.io/webseidon/) |
 

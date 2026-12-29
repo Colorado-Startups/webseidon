@@ -482,6 +482,9 @@ test('server.json and directory packager cover configured AI apps with valid ann
   assert.equal(m365Plugin.schema_version, 'v2.4');
   assert.equal(m365Plugin.runtimes[0].type, 'RemoteMCPServer');
   assert.deepEqual(m365Plugin.runtimes[0].auth, { type: 'None' });
+  for (const fn of m365Plugin.functions as Array<Record<string, unknown>>) {
+    assert.equal(fn.parameters, undefined, `Copilot v2.4 function ${String(fn.name)} must omit object-valued parameters`);
+  }
   assert.equal(pkg.claudeDirectorySubmission.toolTitlesVerified, true);
   assert.equal(pkg.claudeDirectorySubmission.toolHintsVerified, true);
   assert.equal(pkg.claudeDirectorySubmission.privacyPolicyUrl, 'https://webseidon-game.coloradostartups.workers.dev/privacy');

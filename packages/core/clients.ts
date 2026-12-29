@@ -1,14 +1,9 @@
 /**
  * Canonical Desktop & Enterprise AI client registry and Streamable HTTP /mcp snippet builder,
- * derived from @colorado-startups/character-kit/registry with PRC data-sovereignty policy.
+ * derived from @colorado-startups/character-kit/registry/ai-clients.json with PRC data-sovereignty policy.
  */
-import {
-  AI_CLIENTS,
-  PRC_BLOCKED_DOMAINS,
-  getClient,
-  type AiClientEntry,
-  type RemoteConfigKind,
-} from '@colorado-startups/character-kit/registry';
+import aiClientsData from '@colorado-startups/character-kit/registry/ai-clients.json' with { type: 'json' };
+import type { AiClientEntry, RemoteConfigKind } from '@colorado-startups/character-kit/registry';
 
 export type ClientFormat = 'json' | 'yaml' | 'toml';
 type SnippetKind = RemoteConfigKind | 'portal';
@@ -19,10 +14,30 @@ export interface DesktopClient {
   readonly category: 'cloud' | 'desktop' | 'ide' | 'enterprise' | 'generic';
   readonly mcpConfigPath: string;
   readonly format: ClientFormat;
+  readonly oss?: boolean;
   readonly supportsLoopback?: boolean;
 }
 
-export { PRC_BLOCKED_DOMAINS };
+export const PRC_BLOCKED_DOMAINS: readonly string[] = Object.freeze([
+  'deepseek.com', 'moonshot.ai', 'moonshot.cn', 'zhipuai.cn', 'zhipuai.com', 'bigmodel.cn',
+  'baichuan-ai.com', 'minimax.chat', 'minimaxi.com', '01.ai', 'aliyun.com', 'alibabacloud.com',
+  'aliyuncs.com', 'volces.com', 'bytedance.com', 'baidu.com', 'baidubce.com', 'bcebos.com',
+  'tencent.com', 'qcloud.com', 'huaweicloud.com', 'sensetime.com', 'lingyiwanwu.com', 'gitee.com',
+  'doubao.com', 'qwen.ai', 'trae.ai',
+]);
+
+const AI_CLIENTS: readonly AiClientEntry[] = aiClientsData.clients as readonly AiClientEntry[];
+
+function getClient(rawId: string): AiClientEntry | null {
+  const key = rawId.trim().toLowerCase();
+  if (!key) return null;
+  for (const entry of AI_CLIENTS) {
+    if (entry.id.toLowerCase() === key || entry.aliases.some((a) => a.toLowerCase() === key)) {
+      return entry;
+    }
+  }
+  return null;
+}
 
 interface ClientDescriptor {
   readonly client: DesktopClient;
@@ -61,16 +76,33 @@ function buildClientDescriptors(): {
     kind: SnippetKind,
     supportsLoopback = true,
     docOrigin?: string,
+    oss?: boolean,
   ) => {
     descriptors.push({
-      client: { id, label, category, mcpConfigPath, format, ...(supportsLoopback ? { supportsLoopback: true } : {}) },
+      client: {
+        id,
+        label,
+        category,
+        mcpConfigPath,
+        format,
+        ...(oss !== undefined ? { oss } : {}),
+        ...(supportsLoopback ? { supportsLoopback: true } : {}),
+      },
       kind,
       ...(docOrigin ? { docOrigin } : {}),
     });
   };
 
   for (const entry of AI_CLIENTS) {
-    if (entry.id.startsWith('oll') || entry.id === 'cursor' || entry.remoteConfigKind === 'windsurfServerUrl') continue;
+    if (
+      entry.id.startsWith('oll')
+      || entry.id === 'cursor'
+      || entry.remoteConfigKind === 'windsurfServerUrl'
+      || entry.remoteConfigKind === 'hermesYaml'
+      || entry.remoteConfigKind === 'openclawMcp'
+      || entry.configPath.startsWith('~/jan/')
+      || (entry.configFormat === 'portal' && entry.tier === 'oss-team')
+    ) continue;
     try {
       if (isBlockedPrcDomain(new URL(entry.docUrl).hostname)) continue;
     } catch {
@@ -81,7 +113,7 @@ function buildClientDescriptors(): {
     if (entry.configFormat === 'portal') {
       const id = 'm365';
       kitIdMap.set(entry.id, id);
-      push(id, entry.name, 'enterprise', `mcp-configs/${id}/declarative-agent.json`, 'json', 'portal', false);
+      push(id, entry.name, 'enterprise', `mcp-configs/${id}/declarative-agent.json`, 'json', 'portal', false, undefined, entry.oss);
     } else if (entry.id === 'grok') {
       kitIdMap.set(entry.id, entry.id);
       if (cursorEntry) localAliasMap.set(cursorEntry.id, entry.id);
@@ -92,6 +124,9 @@ function buildClientDescriptors(): {
         (cursorEntry?.configPath ?? '.cursor/mcp.json').replace(/^~\//, ''),
         'json',
         cursorEntry?.remoteConfigKind ?? 'mcpServers',
+        true,
+        undefined,
+        entry.oss,
       );
       const tomlAlias = entry.aliases[0];
       if (tomlAlias) {
@@ -102,6 +137,7 @@ function buildClientDescriptors(): {
             category: 'desktop',
             mcpConfigPath: entry.configPath.replace(/^~\//, ''),
             format: 'toml',
+            oss: entry.oss,
             supportsLoopback: true,
           },
           kind: entry.remoteConfigKind,
@@ -110,25 +146,28 @@ function buildClientDescriptors(): {
     } else if (entry.configFormat === 'toml' && entry.aliases.length > 0) {
       const id = entry.aliases[0];
       kitIdMap.set(entry.id, id);
-      push(id, entry.name, 'cloud', entry.configPath.replace(/^~\//, ''), 'toml', entry.remoteConfigKind, false);
+      push(id, entry.name, 'cloud', entry.configPath.replace(/^~\//, ''), 'toml', entry.remoteConfigKind, false, undefined, entry.oss);
     } else if (entry.remoteConfigKind === 'vscodeServers') {
       const id = entry.aliases[0] ?? entry.id;
       kitIdMap.set(entry.id, id);
       const shortAlias = entry.id.split('-')[1];
       if (shortAlias) localAliasMap.set(shortAlias, id);
-      push(id, entry.name, 'ide', entry.configPath, 'json', entry.remoteConfigKind);
+      push(id, entry.name, 'ide', entry.configPath, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
     } else if (entry.remoteConfigKind === 'zedContextServers') {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, 'ide', `mcp-configs/${entry.id}/${base}`, 'json', entry.remoteConfigKind);
+      push(entry.id, entry.name, 'ide', `mcp-configs/${entry.id}/${base}`, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
     } else if (entry.remoteConfigKind === 'opencodeMcp') {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, 'desktop', base, 'json', entry.remoteConfigKind, true, new URL(entry.docUrl).origin);
+      push(entry.id, entry.name, 'desktop', base, 'json', entry.remoteConfigKind, true, new URL(entry.docUrl).origin, entry.oss);
     } else if (entry.remoteConfigKind === 'gooseYaml') {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'yaml', entry.remoteConfigKind);
+      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'yaml', entry.remoteConfigKind, true, undefined, entry.oss);
+    } else if (entry.configFormat === 'json' && entry.configPath.includes('/storage/plugins/')) {
+      kitIdMap.set(entry.id, entry.id);
+      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
     } else if (entry.configPath.includes('.gemini')) {
       kitIdMap.set(entry.id, entry.id);
-      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'json', 'windsurfServerUrl');
+      push(entry.id, entry.name, 'desktop', `mcp-configs/${entry.id}/${base}`, 'json', 'windsurfServerUrl', true, undefined, entry.oss);
     } else {
       kitIdMap.set(entry.id, entry.id);
       const mcpConfigPath = !entry.configPath.startsWith('~') && !entry.configPath.startsWith('.')
@@ -137,12 +176,12 @@ function buildClientDescriptors(): {
           ? entry.configPath.replace(/^~\/\.config\//, '.')
           : `mcp-configs/${entry.id}/${base}`;
       const primaryLabel = entry.aliases.length === 1 ? entry.name.split('/')[0].trim() : entry.name;
-      push(entry.id, primaryLabel, 'desktop', mcpConfigPath, 'json', entry.remoteConfigKind);
+      push(entry.id, primaryLabel, 'desktop', mcpConfigPath, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
 
       if (entry.aliases.length === 1 && entry.remoteConfigKind === 'mcpServers') {
         const aliasId = entry.aliases[0];
         const aliasLabel = entry.name.split('/')[1]?.trim() ?? aliasId;
-        push(aliasId, aliasLabel, 'desktop', `mcp-configs/${aliasId}/${aliasId}_mcp_servers.json`, 'json', entry.remoteConfigKind);
+        push(aliasId, aliasLabel, 'desktop', `mcp-configs/${aliasId}/${aliasId}_mcp_servers.json`, 'json', entry.remoteConfigKind, true, undefined, entry.oss);
       }
     }
   }
@@ -245,6 +284,8 @@ export function buildMcpSnippet(workersUrl: string, clientId?: string): McpSnipp
     ].join('\n');
   } else if (kind === 'windsurfServerUrl') {
     config = { mcpServers: { webseidon: { serverUrl: endpoint } } };
+  } else if (client.mcpConfigPath.endsWith('_mcp_servers.json')) {
+    config = { mcpServers: { webseidon: { type: 'streamable', url: endpoint } } };
   } else if (kind === 'portal') {
     config = {
       $schema: 'https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json',

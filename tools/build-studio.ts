@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild, { type Plugin } from 'esbuild';
+import { slimAiClientsPlugin } from '../packages/core/sync-targets.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CLIENT_DIR = join(ROOT, 'game/client');
@@ -54,7 +55,7 @@ export async function buildStudio(checkOnly = false): Promise<{ updated: string[
       target: 'es2022',
       write: false,
       legalComments: 'none',
-      plugins: [externalStudioPlugin],
+      plugins: [externalStudioPlugin, slimAiClientsPlugin],
     });
     const code = HEADER + result.outputFiles[0].text;
     const absOut = join(OUT_DIR, spec.outFile);

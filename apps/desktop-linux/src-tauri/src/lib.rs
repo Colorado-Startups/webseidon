@@ -158,7 +158,7 @@ export default {{
     if (u.pathname === '/api/mcp' && req.method === 'GET') return json({{ protocol: 'mcp-streamable-http', endpoint: '/mcp', tools: TOOLS.map(t => t.name) }});
     if (u.pathname === '/mcp') {{
       if (req.method === 'OPTIONS') return new Response(null, {{ status: 204, headers: {{ allow: 'POST, OPTIONS' }} }});
-      if (req.method !== 'POST') return json({{ error: 'Method not allowed; use POST /mcp' }}, 405, {{ allow: 'POST, OPTIONS' }} });
+      if (req.method !== 'POST') return json({{ error: 'Method not allowed; use POST /mcp' }}, 405, {{ allow: 'POST, OPTIONS' }});
       let rpc;
       try {{ rpc = await req.json(); }} catch {{ return json({{ jsonrpc: '2.0', id: null, error: {{ code: -32700, message: 'Parse error' }} }}, 400); }}
       if (Array.isArray(rpc)) {{
@@ -442,11 +442,11 @@ mod tests {
 
             // Cancel aborts loopback listener immediately.
             let slot = SignInSlot::new();
-            let (gen, cancel_rx) = slot.begin();
+            let (generation, cancel_rx) = slot.begin();
             let flow = Flow::begin(provider.clone(), "Webseidon").await.unwrap();
-            assert!(slot.is_current(gen));
+            assert!(slot.is_current(generation));
             slot.cancel();
-            assert!(!slot.is_current(gen));
+            assert!(!slot.is_current(generation));
             assert_eq!(
                 flow.finish(&http, Duration::from_secs(5), cancel_rx).await.unwrap_err(),
                 ConnectError::Cancelled

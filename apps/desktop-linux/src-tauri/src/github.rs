@@ -516,10 +516,10 @@ mod tests {
 
             // Disconnect cancels any pending generation so stale commits fail closed.
             let auth = GitHubAuth::new();
-            let gen = auth.begin_start();
-            assert!(auth.is_generation_current(gen));
+            let generation = auth.begin_start();
+            assert!(auth.is_generation_current(generation));
             auth.disconnect();
-            assert!(!auth.is_generation_current(gen));
+            assert!(!auth.is_generation_current(generation));
             assert_eq!(auth.bearer().unwrap_err(), GitHubError::NotAuthenticated);
         });
     }

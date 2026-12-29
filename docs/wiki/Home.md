@@ -6,11 +6,11 @@
 
 | Surface | Verified baseline | Remaining v1 acceptance |
 |---|---|---|
-| Complete-site CLI | Complete static-only starter, opt-in `--with-auth` D1 member portal on `main` (PR #88), public-only site defaults and signed OIDC distribution; [published versions](https://www.npmjs.com/package/@colorado-startups/webseidon) | Complete desktop source/build/publish integration; require packed-consumer QA before publication |
+| Complete-site CLI | Complete static-only starter, opt-in `--with-auth` D1 member portal on `main` (PR #88 + WS-2 PR #91: `webcrypto_modern_algorithms`, HSTS preload, Passkeys `COSE -49/-48/-50` + `EdDSA`/`ES256`, ML-KEM-768 TOTP + local SVG QR + recovery codes, `audit_pq_edge`), public-only site defaults and signed OIDC distribution; [published versions](https://www.npmjs.com/package/@colorado-startups/webseidon) | Complete desktop source/build/publish integration; require packed-consumer QA before publication |
 | Free Linux app | Existing `v1.0.0` AppImage/deb and checksums | Full customer-journey parity and fresh reviewed-SHA installable release |
-| Game | Five voyage nodes, eight adventures, five boss evaluations and 3D Harbor | Separate measured evidence from manual state; isolate sites across restart |
+| Game | Five voyage nodes, eight adventures, five boss evaluations, 3D Harbor, and advisory-only caller telemetry/manual claims (`webseidon#69`, PR #91) | Ship independent quest/audit measurement harnesses (`#68`, `C3-01`/`C3-02`/`C3-03`); isolate sites across restart (`#70`, `C3-05`) |
 | Regional websites | Geometry, placement and HUD helpers; Website browser renderer | Reusable pages, records, search, 3D runtime, attribution and fallback in generated sites |
-| MCP | HTTPS `/mcp`, site-bound public defaults, explicit alternate origins, configuration packaging and shared registry | Actual client pairing and authorized repository edits |
+| MCP | HTTPS `/mcp`, 8 tools including `audit_pq_edge`, site-bound public defaults, explicit alternate origins, configuration packaging and shared registry | Actual client pairing and authorized repository edits |
 | Store companion | Naming and unsigned packaging verified | Product QA, final candidates and confirmed submissions; not currently store-ready |
 
 ## Priority pickup

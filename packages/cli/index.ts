@@ -21,13 +21,15 @@ import {
   strictHttpsRootOrigin,
 } from '../core/index.ts';
 
+import { packPublishArtifact } from './artifact.ts';
+
 export interface CliResult {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
 }
 
-const VALUE_FLAGS = new Set(['--dir', '--url', '--class', '--client', '--out', '--file', '--site']);
+const VALUE_FLAGS = new Set(['--dir', '--url', '--class', '--client', '--out', '--file', '--site', '--repo', '--branch', '--commit']);
 const BOOL_FLAGS = new Set(['--json', '--help', '-h', '--force', '--with-auth']);
 
 interface ParsedArgs {
@@ -80,6 +82,8 @@ function formatHelp(): string {
     '      Generate 13-client Setup ZIP bundle (.mcp.json, M365 v1.4/v2.4, SKILL.md, harbor.json).',
     '  harbor [--file <path/to/harbor.json>] [--json]',
     '      Evaluate Harbor tier, Voyage %, 8 Adventures, and 5 Sea-Monster Boss shields.',
+    '  pack-artifact --dir <path> --repo <owner/repo> --branch <branch> --commit <40-hex> [--out <file>] [--json]',
+    '      Pack a reproducible source-bound Worker + dist/ PublishArtifact manifest for desktop publish.',
   ].join('\n');
 }
 
@@ -335,6 +339,64 @@ export function runCli(argv: readonly string[], cwd: string = process.cwd()): Cl
           `Tier: ${evaluation.tier.label} | XP: ${evaluation.xp}/${evaluation.maxXp} | Voyage: ${evaluation.voyagePct}%`,
           `Adventures: ${evaluation.completedAdventures}/${evaluation.totalAdventures} | Cleared Bosses: ${evaluation.hullShields}/${evaluation.maxShields}`,
         ].join('\n'),
+        stderr: '',
+      };
+    }
+
+    if (sub === 'pack-artifact') {
+      const dirArg = parsed.flags.get('--dir');
+      const repoArg = parsed.flags.get('--repo');
+      const branch = parsed.flags.get('--branch');
+      const commitSha = parsed.flags.get('--commit');
+      if (!dirArg || !repoArg || !branch || !commitSha) {
+        return {
+          code: 2,
+          stdout: '',
+          stderr: `webseidon argument error: pack-artifact requires --dir, --repo <owner/repo>, --branch, and --commit <40-hex>\n\n${formatHelp()}`,
+        };
+      }
+      const parts = repoArg.trim().split('/');
+      if (parts.length !== 2 || !parts[0] || !parts[1]) {
+        return {
+          code: 2,
+          stdout: '',
+          stderr: `webseidon argument error: --repo must use owner/repo format (got "${repoArg}")`,
+        };
+      }
+      const artifact = packPublishArtifact({
+        dir: resolve(cwd, dirArg),
+        owner: parts[0],
+        repo: parts[1],
+        branch,
+        commitSha,
+      });
+      const outArg = parsed.flags.get('--out');
+      if (outArg) {
+        const outPath = resolve(cwd, outArg);
+        mkdirSync(dirname(outPath), { recursive: true });
+        writeFileSync(outPath, `${JSON.stringify(artifact, null, 2)}\n`, 'utf8');
+        const summary = {
+          outPath,
+          artifactDigest: artifact.artifactDigest,
+          source: artifact.source,
+          mainModule: artifact.mainModule,
+          workerModuleCount: artifact.workerModules.length,
+          assetCount: artifact.assets.length,
+          headersSha256: artifact.headersSha256,
+        };
+        return {
+          code: 0,
+          stdout: asJson
+            ? JSON.stringify(summary, null, 2)
+            : `Wrote ${outPath} (digest=${artifact.artifactDigest}, modules=${artifact.workerModules.length}, assets=${artifact.assets.length})`,
+          stderr: '',
+        };
+      }
+      return {
+        code: 0,
+        stdout: asJson
+          ? JSON.stringify(artifact, null, 2)
+          : `Packed ${artifact.source.owner}/${artifact.source.repo}@${artifact.source.branch} (${artifact.source.commitSha}) digest=${artifact.artifactDigest} modules=${artifact.workerModules.length} assets=${artifact.assets.length}`,
         stderr: '',
       };
     }

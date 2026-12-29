@@ -62,6 +62,11 @@ test('apps/desktop-linux configures Apache-2.0 Tauri 2 build, Character Kit crat
 
   const libRs = readFileSync(join(TAURI_DIR, 'src/lib.rs'), 'utf8');
   assert.doesNotMatch(libRs, /prevent_close/);
+  assert.doesNotMatch(libRs, /build_starter_worker_js/, 'lib.rs must not contain placeholder build_starter_worker_js');
+  assert.doesNotMatch(libRs, /starter_html/, 'lib.rs must not synthesize placeholder starter_html');
+  assert.doesNotMatch(libRs, /Deployed by Webseidon on Cloudflare Free Workers/, 'lib.rs must not embed placeholder HTML');
+  assert.match(libRs, /^mod artifact;$/m, 'lib.rs must wire mod artifact for source-bound publishing');
+  assert.match(libRs, /cf_rollback_site/, 'lib.rs must register cf_rollback_site');
   assert.match(libRs, /tauri_plugin_character_kit::init\(build_plugin_config\(\)\)/);
   assert.match(libRs, /^mod state;$/m, 'lib.rs must wire mod state for isolated atomic profiles');
   assert.doesNotMatch(libRs, /std::fs::write\(&path,\s*state_json\)/, 'lib.rs must not write harbor-state.json directly');
@@ -83,6 +88,7 @@ test('apps/desktop-linux configures Apache-2.0 Tauri 2 build, Character Kit crat
     [
       'auth_session_status',
       'cf_deploy_site',
+      'cf_rollback_site',
       'gh_check_permissions',
       'gh_create_and_seed_repo',
       'harbor_profile_load',
@@ -294,6 +300,7 @@ test('desktop bridge handlers never fabricate node-ai or unrelated Voyage nodes 
     bindDesktopHandlers() {},
   };
 
+  const deployArgsLog: Record<string, unknown>[] = [];
   const tauri = {
     async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
       if (cmd === 'harbor_state_load') return null as T;
@@ -308,7 +315,10 @@ test('desktop bridge handlers never fabricate node-ai or unrelated Voyage nodes 
       }
       if (cmd === 'plugin:character-kit|cf_connect') return true as T;
       if (cmd === 'plugin:character-kit|cf_accounts') return [{ id: 'acct-1', name: 'Personal' }] as T;
-      if (cmd === 'cf_deploy_site') return 'https://honest-live.workers.dev' as T;
+      if (cmd === 'cf_deploy_site') {
+        deployArgsLog.push(args ?? {});
+        return 'https://honest-live.workers.dev' as T;
+      }
       if (cmd === 'plugin:character-kit|gh_device_start') {
         return {
           userCode: 'ABCD-1234',
@@ -368,8 +378,22 @@ test('desktop bridge handlers never fabricate node-ai or unrelated Voyage nodes 
     assert.deepEqual(savedPayloads.at(-1)?.completedNodes, ['node-cloudflare']);
     assert.equal(savedPayloads.at(-1)?.voyagePct, 20);
 
-    // 4. publishBtn records ONLY node-live bound to the live URL (never node-ai or node-adventures).
+    // 4. publishBtn fails closed with zero cf_deploy_site calls when no artifact is attached.
     await fakeDoc.getElementById('publishBtn')!.onclick!();
+    assert.equal(deployArgsLog.length, 0);
+    assert.match(fakeDoc.getElementById('desktopStatus')!.textContent ?? '', /pack-artifact/);
+    assert.deepEqual(state.completedNodes, ['node-cloudflare']);
+
+    // 4b. With a source-bound artifact attached, publishBtn passes artifactJson + expectedArtifactDigest
+    // (never summaryJson) and records ONLY node-live bound to the live URL.
+    const fakeArtifactJson = '{"schemaVersion":1}';
+    const fakeDigest = 'a'.repeat(64);
+    handle.setPublishArtifact({ artifactJson: fakeArtifactJson, expectedArtifactDigest: fakeDigest });
+    await fakeDoc.getElementById('publishBtn')!.onclick!();
+    assert.equal(deployArgsLog.length, 1);
+    assert.equal(deployArgsLog[0]?.artifactJson, fakeArtifactJson);
+    assert.equal(deployArgsLog[0]?.expectedArtifactDigest, fakeDigest);
+    assert.equal(deployArgsLog[0]?.summaryJson, undefined);
     assert.deepEqual(state.completedNodes, ['node-cloudflare', 'node-live']);
     assert.equal(state.nodeEvidence['node-live']?.source, 'live-publish');
     assert.equal(state.nodeEvidence['node-live']?.target, 'https://honest-live.workers.dev');

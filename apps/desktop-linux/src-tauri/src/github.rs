@@ -53,6 +53,221 @@ pub fn validate_client_id(client_id: &str) -> Result<&str, String> {
     Ok(trimmed)
 }
 
+fn seed_worker_mjs(repo_name: &str) -> String {
+    let clean = crate::cloudflare::validate_script_name(repo_name)
+        .unwrap_or_else(|_| String::from("webseidon-site"));
+    format!(
+        "const TOOLS = [
+  {{ name: 'get_site_info', description: 'Return deployed Webseidon site name, live /mcp endpoint, and static edge config', inputSchema: {{ type: 'object', properties: {{}} }} }},
+  {{ name: 'audit_harbor', description: 'Evaluate Harbor state and boss readiness for the deployed site', inputSchema: {{ type: 'object', properties: {{ completedNodes: {{ type: 'array', items: {{ type: 'string' }}, description: 'Completed Voyage node IDs from .webseidon/harbor.json' }}, clearedBosses: {{ type: 'array', items: {{ type: 'string' }}, description: 'Cleared Boss Audit IDs from .webseidon/harbor.json' }} }} }} }},
+  {{ name: 'suggest_next_node', description: 'Recommend the next Voyage, Adventure, or Boss step', inputSchema: {{ type: 'object', properties: {{ completedNodes: {{ type: 'array', items: {{ type: 'string' }}, description: 'Completed Voyage node IDs from .webseidon/harbor.json' }} }} }} }},
+  {{ name: 'get_preview_url', description: 'Build a Cloudflare Workers preview URL and audit checklist', inputSchema: {{ type: 'object', properties: {{ branch: {{ type: 'string' }} }} }} }}
+];
+function json(data, status = 200, extra = {{}}) {{
+  return new Response(JSON.stringify(data), {{ status, headers: {{ 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', ...extra }} }});
+}}
+function isPlainObject(v) {{ return v !== null && typeof v === 'object' && !Array.isArray(v); }}
+function dispatchRpc(rpc, origin) {{
+  const id = isPlainObject(rpc) ? (rpc.id ?? null) : null;
+  if (!isPlainObject(rpc) || rpc.jsonrpc !== '2.0' || typeof rpc.method !== 'string') {{
+    return {{ jsonrpc: '2.0', id, error: {{ code: -32600, message: 'Invalid Request' }} }};
+  }}
+  if (rpc.method === 'initialize') {{
+    return {{ jsonrpc: '2.0', id, result: {{ protocolVersion: '2025-03-26', serverInfo: {{ name: 'webseidon-mcp', version: '1.0.0' }}, capabilities: {{ tools: {{}} }} }} }};
+  }}
+  if (rpc.method === 'ping') return {{ jsonrpc: '2.0', id, result: {{}} }};
+  if (rpc.method === 'notifications/initialized') return null;
+  if (rpc.method === 'tools/list') return {{ jsonrpc: '2.0', id, result: {{ tools: TOOLS }} }};
+  if (rpc.method === 'tools/call') {{
+    if (!isPlainObject(rpc.params) || typeof rpc.params.name !== 'string') {{
+      return {{ jsonrpc: '2.0', id, error: {{ code: -32602, message: 'Invalid params' }} }};
+    }}
+    if (rpc.params.arguments !== undefined && !isPlainObject(rpc.params.arguments)) {{
+      return {{ jsonrpc: '2.0', id, error: {{ code: -32602, message: 'Tool arguments must be an object' }} }};
+    }}
+    const base = {{ site: '{clean}', mcpUrl: `${{origin}}/mcp`, character: 'Webseidon', edge: 'cloudflare-free-workers', scopedWorker: true }};
+    if (rpc.params.name === 'get_site_info') {{
+      return {{ jsonrpc: '2.0', id, result: {{ content: [{{ type: 'text', text: JSON.stringify(base) }}] }} }};
+    }}
+    if (rpc.params.name === 'audit_harbor') {{
+      const args = rpc.params.arguments || {{}};
+      const nodes = Array.isArray(args.completedNodes) ? args.completedNodes : null;
+      const bosses = Array.isArray(args.clearedBosses) ? args.clearedBosses : null;
+      const audit = nodes || bosses
+        ? {{
+            ...base,
+            snapshotSource: 'arguments',
+            completedNodesCount: nodes ? nodes.length : 0,
+            clearedBossesCount: bosses ? bosses.length : 0,
+            checks: ['zero-secrets', 'strict-csp', 'scoped-run-worker-first', 'llms-txt-and-mcp'],
+          }}
+        : {{
+            ...base,
+            snapshotSource: 'none',
+            available: false,
+            note: 'No .webseidon/harbor.json snapshot supplied in arguments; pass completedNodes or clearedBosses to score.',
+            checks: ['zero-secrets', 'strict-csp', 'scoped-run-worker-first', 'llms-txt-and-mcp'],
+          }};
+      return {{ jsonrpc: '2.0', id, result: {{ content: [{{ type: 'text', text: JSON.stringify(audit) }}] }} }};
+    }}
+    if (rpc.params.name === 'suggest_next_node') {{
+      const args = rpc.params.arguments || {{}};
+      if (!Array.isArray(args.completedNodes)) {{
+        return {{
+          jsonrpc: '2.0',
+          id,
+          result: {{
+            content: [{{
+              type: 'text',
+              text: JSON.stringify({{
+                ...base,
+                snapshotSource: 'none',
+                available: false,
+                nextNode: null,
+                note: 'No .webseidon/harbor.json completedNodes supplied in arguments; pass completedNodes to recommend the next node.',
+              }}),
+            }}],
+          }},
+        }};
+      }}
+      const nodes = new Set(args.completedNodes);
+      const order = [
+        {{ id: 'node-ai', title: 'Pair AI Desktop' }},
+        {{ id: 'node-github', title: 'GitHub Forge' }},
+        {{ id: 'node-cloudflare', title: 'Cloudflare Harbor' }},
+        {{ id: 'node-live', title: 'Harbor Live & Sync' }},
+        {{ id: 'node-adventures', title: 'Unlock 8 Adventures' }},
+      ];
+      const next = order.find((n) => !nodes.has(n.id)) || null;
+      return {{ jsonrpc: '2.0', id, result: {{ content: [{{ type: 'text', text: JSON.stringify({{ ...base, snapshotSource: 'arguments', available: true, nextNode: next }}) }}] }} }};
+    }}
+    if (rpc.params.name === 'get_preview_url') {{
+      const branch = typeof rpc.params.arguments?.branch === 'string' && rpc.params.arguments.branch.trim() ? rpc.params.arguments.branch.trim() : 'preview';
+      return {{
+        jsonrpc: '2.0',
+        id,
+        result: {{
+          content: [{{
+            type: 'text',
+            text: JSON.stringify({{
+              ...base,
+              branch,
+              previewsEnabled: false,
+              previewUrl: null,
+              note: 'Branch preview URLs are disabled on starter Direct Upload Workers; enable preview URLs or PR previews to generate per-branch origins.',
+              checklist: ['Pause motion control', 'Colorado Light #001970 contrast', '/llms.txt + /mcp reachable', 'Strict SHA-256 CSP'],
+            }}),
+          }}],
+        }},
+      }};
+    }}
+    return {{ jsonrpc: '2.0', id, error: {{ code: -32601, message: `Unknown tool: ${{rpc.params.name}}` }} }};
+  }}
+  return {{ jsonrpc: '2.0', id, error: {{ code: -32601, message: 'Method not found' }} }};
+}}
+export default {{
+  async fetch(req, env) {{
+    const u = new URL(req.url);
+    if (u.pathname === '/api/health' && req.method === 'GET') return json({{ ok: true, site: '{clean}', character: 'Webseidon' }});
+    if (u.pathname === '/api/mcp' && req.method === 'GET') return json({{ protocol: 'mcp-streamable-http', endpoint: '/mcp', tools: TOOLS.map(t => t.name) }});
+    if (u.pathname === '/mcp') {{
+      if (req.method === 'OPTIONS') return new Response(null, {{ status: 204, headers: {{ allow: 'POST, OPTIONS' }} }});
+      if (req.method !== 'POST') return json({{ error: 'Method not allowed; use POST /mcp' }}, 405, {{ allow: 'POST, OPTIONS' }} );
+      let rpc;
+      try {{ rpc = await req.json(); }} catch {{ return json({{ jsonrpc: '2.0', id: null, error: {{ code: -32700, message: 'Parse error' }} }}, 400); }}
+      if (Array.isArray(rpc)) {{
+        if (rpc.length === 0) return json({{ jsonrpc: '2.0', id: null, error: {{ code: -32600, message: 'Invalid Request' }} }}, 400);
+        const out = rpc.map((item) => dispatchRpc(item, u.origin)).filter((res) => res !== null);
+        return out.length ? json(out) : new Response(null, {{ status: 202 }});
+      }}
+      const res = dispatchRpc(rpc, u.origin);
+      if (res === null) return new Response(null, {{ status: 202 }});
+      const status = res.error ? (res.error.code === -32601 ? 404 : 400) : 200;
+      return json(res, status);
+    }}
+    return env.ASSETS.fetch(req);
+  }}
+}};"
+    )
+}
+
+fn encode_branch_ref_path(branch: &str) -> String {
+    branch
+        .split('/')
+        .map(|seg| {
+            let mut out = String::with_capacity(seg.len());
+            for b in seg.bytes() {
+                if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+                    out.push(b as char);
+                } else {
+                    use std::fmt::Write as _;
+                    let _ = write!(&mut out, "%{b:02X}");
+                }
+            }
+            out
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Verifies that `owner/repo` branch `branch` currently points strictly at commit `expected_sha`.
+/// Fails closed on invalid inputs, HTTP errors, missing refs, non-commit refs, or mismatched SHAs.
+pub async fn verify_branch_head(
+    http: &reqwest::Client,
+    api_base: &str,
+    gh_token: &str,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    expected_sha: &str,
+) -> Result<(), String> {
+    let clean_owner = core_gh::validate_org_name(owner).map_err(|e| e.to_string())?;
+    let clean_repo = core_gh::validate_repo_name(repo).map_err(|e| e.to_string())?;
+    let clean_branch = core_gh::validate_branch_name(branch).map_err(|e| e.to_string())?;
+    let clean_sha = crate::artifact::validate_commit_sha(expected_sha)?;
+    let encoded_branch = encode_branch_ref_path(&clean_branch);
+    let url = format!(
+        "{}/repos/{clean_owner}/{clean_repo}/git/ref/heads/{encoded_branch}",
+        api_base.trim_end_matches('/')
+    );
+    let resp = http
+        .get(url)
+        .bearer_auth(gh_token)
+        .header("user-agent", "webseidon-desktop/1.0.0")
+        .header("accept", "application/vnd.github+json")
+        .header("x-github-api-version", "2022-11-28")
+        .send()
+        .await
+        .map_err(|e| scrub(&e.without_url().to_string(), gh_token))?;
+    let status = resp.status().as_u16();
+    if status == 401 {
+        return Err(String::from("GitHub session expired or revoked (HTTP 401); reconnect GitHub."));
+    }
+    if !resp.status().is_success() {
+        return Err(format!(
+            "Failed verifying {clean_owner}/{clean_repo} branch '{clean_branch}' HEAD (HTTP {status})"
+        ));
+    }
+    let text = resp.text().await.map_err(|e| scrub(&e.to_string(), gh_token))?;
+    let parsed: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| scrub(&format!("Unreadable GitHub ref response: {e}"), gh_token))?;
+    if parsed["object"]["type"].as_str() != Some("commit") {
+        return Err(format!(
+            "Branch '{clean_branch}' ref does not point to a commit object"
+        ));
+    }
+    let actual_sha = parsed["object"]["sha"]
+        .as_str()
+        .ok_or_else(|| String::from("GitHub ref response missing object.sha"))?;
+    let clean_actual = crate::artifact::validate_commit_sha(actual_sha)?;
+    if clean_actual != clean_sha {
+        return Err(format!(
+            "Stale source commit: {clean_owner}/{clean_repo}@{clean_branch} is at {clean_actual}, expected {clean_sha}. Rebuild and repack the artifact from HEAD."
+        ));
+    }
+    Ok(())
+}
+
 /// Builds seed files without generating `.github/workflows/*` before build-permission proof (A1-02 / Issue #86).
 pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str) -> Vec<(String, String)> {
     let harbor = serde_json::json!({
@@ -92,7 +307,7 @@ pub fn build_seed_files(repo_name: &str, site_class: &str, workers_url: &str) ->
         repo_name
     );
     let headers = "/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'\n";
-    let worker_mjs = crate::build_starter_worker_js(repo_name);
+    let worker_mjs = seed_worker_mjs(repo_name);
 
     vec![
         (String::from(".webseidon/harbor.json"), serde_json::to_string_pretty(&harbor).unwrap() + "\n"),
@@ -628,6 +843,71 @@ mod tests {
             let err401 = inspect_installation_permissions(&http, &base, secret, None).await.unwrap_err();
             assert!(err401.contains("401"), "unexpected 401 err: {err401}");
             assert!(!err401.contains(secret), "token leaked: {err401}");
+        });
+    }
+
+    #[test]
+    fn verify_branch_head_checks_exact_commit_encodes_slashes_and_fails_closed() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let expected = "0123456789abcdef0123456789abcdef01234567";
+            let other = "fedcba9876543210fedcba9876543210fedcba98";
+            let secret = "ghu_secret_ref_tok";
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                let responses = [
+                    ("200 OK", format!(r#"{{"ref":"refs/heads/release/v1","object":{{"type":"commit","sha":"{expected}"}}}}"#)),
+                    ("200 OK", format!(r#"{{"ref":"refs/heads/main","object":{{"type":"commit","sha":"{other}"}}}}"#)),
+                    ("404 Not Found", String::from(r#"{"message":"Not Found"}"#)),
+                    ("401 Unauthorized", format!(r#"{{"message":"Bad token {secret}"}}"#)),
+                ];
+                for (status, body) in responses {
+                    let (mut sock, _) = listener.accept().await.unwrap();
+                    let mut buf = [0u8; 4096];
+                    let _ = sock.read(&mut buf).await.unwrap();
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    sock.write_all(resp.as_bytes()).await.unwrap();
+                }
+            });
+            let http = reqwest::Client::new();
+            let base = format!("http://127.0.0.1:{port}");
+            assert_eq!(encode_branch_ref_path("release/v1+hotfix"), "release/v1%2Bhotfix");
+
+            // Exact match on slashed branch succeeds
+            verify_branch_head(&http, &base, secret, "colorado-startups", "my-site", "release/v1", expected)
+                .await
+                .unwrap();
+
+            // Mismatch fails closed
+            let mismatch = verify_branch_head(&http, &base, secret, "colorado-startups", "my-site", "main", expected)
+                .await
+                .unwrap_err();
+            assert!(mismatch.contains("Stale source commit"));
+            assert!(mismatch.contains(other));
+
+            // 404 fails closed
+            let not_found = verify_branch_head(&http, &base, secret, "colorado-startups", "my-site", "missing", expected)
+                .await
+                .unwrap_err();
+            assert!(not_found.contains("404"));
+
+            // 401 fails closed without leaking token
+            let unauth = verify_branch_head(&http, &base, secret, "colorado-startups", "my-site", "main", expected)
+                .await
+                .unwrap_err();
+            assert!(unauth.contains("401"));
+            assert!(!unauth.contains(secret));
+
+            // Bad SHA fails locally
+            assert!(
+                verify_branch_head(&http, &base, secret, "colorado-startups", "my-site", "main", "not-a-sha")
+                    .await
+                    .is_err()
+            );
         });
     }
 }

@@ -5,6 +5,7 @@ fn main() {
                 "auth_session_status",
                 "gh_check_permissions",
                 "cf_deploy_site",
+                "cf_rollback_site",
                 "gh_create_and_seed_repo",
                 "harbor_state_load",
                 "harbor_state_save",

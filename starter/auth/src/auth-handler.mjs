@@ -4275,8 +4275,14 @@ function createAuthHandlers(options = {}) {
     const blocked = await guardMutation(request, env, `${prefix}/totp/verify`);
     if (blocked) return blocked;
     const now = getNow();
-    const sessionMember = await readSessionMember2(db, request, { now, cookieName: sessionCookieName });
-    const pending = sessionMember ? null : await verifyMfaPendingCookie(request, env, now);
+    const hasMfaHeader = request.headers.has(MFA_PENDING_HEADER);
+    const pending = hasMfaHeader ? await verifyMfaPendingCookie(request, env, now) : null;
+    if (hasMfaHeader && !pending) {
+      return jsonWithCookies2({ error: "unauthorized" }, 401, [
+        buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies))
+      ]);
+    }
+    const sessionMember = pending ? null : await readSessionMember2(db, request, { now, cookieName: sessionCookieName });
     if (!sessionMember && !pending) return jsonResponse2({ error: "unauthorized" }, 401);
     const body = await readJsonBodyCapped2(request, maxJsonBytes);
     if (!body.ok || !isPlainObject2(body.data)) return jsonResponse2({ error: "invalid" }, 400);

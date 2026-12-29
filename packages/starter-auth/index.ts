@@ -47,6 +47,7 @@ import {
   buildClearMfaPendingCookie,
   encodeUserIdBase64Url,
   issueMfaPendingCookie,
+  MFA_PENDING_HEADER,
   resolveRpConfig,
   tryLoadKemKeyring,
   tryLoadSigningKeyring,
@@ -1591,8 +1592,14 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     if (blocked) return blocked;
 
     const now = getNow();
-    const sessionMember = await readSessionMember(db, request, { now, cookieName: sessionCookieName });
-    const pending = sessionMember ? null : await verifyMfaPendingCookie(request, env, now);
+    const hasMfaHeader = request.headers.has(MFA_PENDING_HEADER);
+    const pending = hasMfaHeader ? await verifyMfaPendingCookie(request, env, now) : null;
+    if (hasMfaHeader && !pending) {
+      return jsonWithCookies({ error: 'unauthorized' }, 401, [
+        buildClearMfaPendingCookie(resolveSecureCookies(request, options.secureCookies)),
+      ]);
+    }
+    const sessionMember = pending ? null : await readSessionMember(db, request, { now, cookieName: sessionCookieName });
     if (!sessionMember && !pending) return jsonResponse({ error: 'unauthorized' }, 401);
 
     const body = await readJsonBodyCapped(request, maxJsonBytes);

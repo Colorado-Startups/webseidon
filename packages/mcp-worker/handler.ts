@@ -441,6 +441,8 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
       } else if (name === 'audit_pq_edge') {
         const pqProbe = await probePqTokenSigning();
         const origin = request ? new URL(request.url).origin : '';
+        const edgeStateArgs =
+          stateArgs.workersUrl === undefined && origin ? { ...stateArgs, workersUrl: origin } : stateArgs;
         const evidence = {
           source: 'independent-probe' as const,
           origin,
@@ -452,8 +454,8 @@ export function createMcpWorker(harbor: typeof HarborModule, siteDefaults?: unkn
             ...pqProbe,
           },
         };
-        const verified = verifyMeasuredEvidence(harbor.normalizeState(stateArgs), [evidence]);
-        const ev = evaluateHarbor(stateArgs, verified);
+        const verified = verifyMeasuredEvidence(harbor.normalizeState(edgeStateArgs), [evidence]);
+        const ev = evaluateHarbor(edgeStateArgs, verified);
         payload = {
           pqEdgeAudit: verified.pqEdgeAudit,
           evidenceAudit: verified.evidenceAudit,

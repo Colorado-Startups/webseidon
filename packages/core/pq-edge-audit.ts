@@ -111,12 +111,14 @@ export function isStrictCspHeader(header: string | undefined): boolean {
   const def = dirs.get('default-src');
   const scr = dirs.get('script-src');
   const scrElem = dirs.get('script-src-elem');
+  const scrAttr = dirs.get('script-src-attr');
   const obj = dirs.get('object-src');
   const base = dirs.get('base-uri');
   const frame = dirs.get('frame-ancestors');
   if (!def || def.length !== 1 || def[0] !== "'self'") return false;
   if (!scr || scr.length === 0 || !scr.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s))) return false;
   if (scrElem && (scrElem.length === 0 || !scrElem.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s)))) return false;
+  if (scrAttr && (scrAttr.length !== 1 || scrAttr[0] !== "'none'")) return false;
   return (
     obj?.length === 1 &&
     obj[0] === "'none'" &&

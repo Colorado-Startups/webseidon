@@ -578,12 +578,14 @@ function isStrictCspHeader(header) {
   const def = dirs.get("default-src");
   const scr = dirs.get("script-src");
   const scrElem = dirs.get("script-src-elem");
+  const scrAttr = dirs.get("script-src-attr");
   const obj = dirs.get("object-src");
   const base = dirs.get("base-uri");
   const frame = dirs.get("frame-ancestors");
   if (!def || def.length !== 1 || def[0] !== "'self'") return false;
   if (!scr || scr.length === 0 || !scr.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s))) return false;
   if (scrElem && (scrElem.length === 0 || !scrElem.every((s) => s === "'self'" || SHA_SOURCE_RE.test(s)))) return false;
+  if (scrAttr && (scrAttr.length !== 1 || scrAttr[0] !== "'none'")) return false;
   return obj?.length === 1 && obj[0] === "'none'" && base?.length === 1 && base[0] === "'none'" && frame?.length === 1 && frame[0] === "'none'";
 }
 function evaluatePqEdgeAudit(pqEdge, verified = false) {
@@ -1167,6 +1169,7 @@ function createMcpWorker(harbor, siteDefaults) {
       } else if (name === "audit_pq_edge") {
         const pqProbe = await probePqTokenSigning();
         const origin = request ? new URL(request.url).origin : "";
+        const edgeStateArgs = stateArgs.workersUrl === void 0 && origin ? { ...stateArgs, workersUrl: origin } : stateArgs;
         const evidence = {
           source: "independent-probe",
           origin,
@@ -1178,8 +1181,8 @@ function createMcpWorker(harbor, siteDefaults) {
             ...pqProbe
           }
         };
-        const verified = verifyMeasuredEvidence(harbor.normalizeState(stateArgs), [evidence]);
-        const ev = evaluateHarbor2(stateArgs, verified);
+        const verified = verifyMeasuredEvidence(harbor.normalizeState(edgeStateArgs), [evidence]);
+        const ev = evaluateHarbor2(edgeStateArgs, verified);
         payload = {
           pqEdgeAudit: verified.pqEdgeAudit,
           evidenceAudit: verified.evidenceAudit,

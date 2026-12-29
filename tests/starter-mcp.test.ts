@@ -300,6 +300,17 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   assert.equal(mismatchPayload.verifiedShields, 0);
   assert.equal(mismatchPayload.evidenceAudit.rejections[0].reason, 'origin_mismatch');
 
+  // Unbound worker (like game/src/worker.js without siteDefaults) defaults audit_pq_edge workersUrl to request origin.
+  const unboundWorker = (await import(new URL('../game/src/worker.js', import.meta.url).href)).default;
+  const unboundReq = new Request('https://webseidon-game.coloradostartups.workers.dev/mcp', {
+    method: 'POST',
+    body: JSON.stringify({ jsonrpc: '2.0', id: 93, method: 'tools/call', params: { name: 'audit_pq_edge', arguments: {} } }),
+  });
+  Object.defineProperty(unboundReq, 'cf', { value: { tlsClientKeyExchangeGroup: 'X25519MLKEM768' } });
+  const unboundPayload = JSON.parse((await (await unboundWorker.fetch(unboundReq)).json()).result.content[0].text);
+  assert.equal(unboundPayload.evidenceAudit.rejectedCount, 0);
+  assert.equal(unboundPayload.pqEdgeAudit.checks.pqTls, true);
+
   const pageWeightRes = await starterWorker.fetch(
     new Request('https://example.org/mcp', {
       method: 'POST',

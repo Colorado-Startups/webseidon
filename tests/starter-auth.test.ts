@@ -1218,6 +1218,17 @@ test('handleTotpVerify enforces per-member rate limiting across rotating client 
       statuses.push(res.status);
     }
     assert.deepEqual(statuses, [401, 401, 401, 429]);
+
+    // When X-MFA-Token is present alongside an active session cookie, it MUST fail closed instead of falling back to the session member.
+    const badMfaHeader = await worker.fetch(
+      new Request(`${ORIGIN}/api/auth/totp/verify`, {
+        method: 'POST',
+        headers: sameOriginHeaders({ cookie, 'x-mfa-token': 'v2.bad.bad.bad', 'cf-connecting-ip': '203.0.113.99' }),
+        body: JSON.stringify({ code: '000000' }),
+      }),
+      env,
+    );
+    assert.equal(badMfaHeader.status, 401);
   } finally {
     sqlite.close();
   }

@@ -33,7 +33,7 @@ flowchart LR
 | `templates/tests/*.spec.ts` | Start-up budget, same-origin requests, pausable motion, and word lint checks |
 | `templates/hooks/guards.mts` | Hook rule evaluator and self-test harness |
 | `tools/` | Cross-platform setup CLI (`tools/install.ts`), manifest/frontmatter check, and public exporter |
-| `game/` | Interactive in-repo 3D Harbor game and `/mcp` Worker (`game/README.md`) |
+| `game/` | Interactive in-repo 3D Harbor game, `/mcp` Worker, and lazy `game/public/onboarding.js` backed by `packages/core/onboarding.ts` for consent-safe GitHub/Cloudflare onboarding and honest client disclosures (`game/README.md`) |
 | `.github/workflows/` | Short checks, standard fixture Playwright tests, GitHub Pages Q/S/C telemetry, and keyless Wrangler dry-run |
 
 ## Out of scope

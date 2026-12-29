@@ -26,6 +26,10 @@ flowchart LR
 
 Boss shield evaluation separates `verified` status (requires independent receipts) from `claimed` and `advisoryMatch`: caller-supplied telemetry and manual `clearedBosses` never award verified shields. `audit_pq_edge` gates `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, plus `script-src-elem`/`script-src-attr` when present), and `ML-DSA-65` token signing.
 
+## Consent-Safe Provider Onboarding (`A1-01`, PR #93)
+
+`packages/core/onboarding.ts` and lazy `game/public/onboarding.js` guide new and existing GitHub (`github.com/signup`, `github.com/login/device`) and Cloudflare (`dash.cloudflare.com/sign-up`, `dash.cloudflare.com/oauth2/auth`) accounts through provider-owned signup and authorization with explicit `idle`, `signup-guided`, `pending`, `authorized`, `cancelled`, `denied`, `expired`, and `error` states, reusing `@colorado-startups/character-kit/app` and registry plumbing (`15,297 / 15,360 B` startup JS gzip on macOS). All 13 exported client configs carry honest `Untested export` and separate-subscription labels; identity/Persona-based OpenAI directory submission is declined by owner policy (direct `/mcp` remains required). Webseidon collects no passwords, never bypasses identity/recovery/terms, triggers no automatic billing or cloud-sync promises, and requires no desktop runtime Node.js.
+
 ## Zero-Cost Snapshot Persistence
 
 Progress exports cleanly to `.webseidon/harbor.json` (`schemaVersion: 2`) with zero external database costs or telemetry.

@@ -34,7 +34,7 @@ flowchart LR
 | `templates/hooks/guards.mts` | Hook rule evaluator and self-test harness |
 | `tools/` | Cross-platform setup CLI (`tools/install.ts`), manifest/frontmatter check, and public exporter |
 | `apps/desktop-linux/` | Apache-2.0 Tauri 2 Linux shell adopting `character-kit-core` + `tauri-plugin-character-kit` (`4b79902d`) with 4 native auth/deploy commands (`auth_session_status`, `gh_check_permissions`, `cf_deploy_site`, `gh_create_and_seed_repo`, `A1-02` PR #97) and 5 atomic per-site Harbor profile commands (`harbor_state_load`, `harbor_state_save`, `harbor_profile_load`, `harbor_profile_save`, `harbor_profiles_list`, PR #99) |
-| `game/` | Interactive in-repo 3D Harbor game, `/mcp` Worker, and lazy `game/public/onboarding.js` backed by `packages/core/onboarding.ts` for consent-safe GitHub/Cloudflare onboarding and honest client disclosures (`game/README.md`) |
+| `game/` | Interactive in-repo 3D Harbor game, `/mcp` Worker (`verify_bootstrap_handshake` + stateless `Mcp-Session-Id` via `packages/mcp-worker/pairing.ts`), and lazy `game/public/onboarding.js` backed by `packages/core/onboarding.ts` for consent-safe GitHub/Cloudflare onboarding, honest client disclosures, and bootstrap pairing verification (`game/README.md`) |
 | `.github/workflows/` | Short checks, standard fixture Playwright tests, GitHub Pages Q/S/C telemetry, and keyless Wrangler dry-run |
 
 ## Out of scope

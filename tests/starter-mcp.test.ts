@@ -38,6 +38,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
   );
   assert.equal(initRes.status, 200);
   assert.equal(initRes.headers.get('mcp-protocol-version'), '2025-06-18');
+  assert.match(initRes.headers.get('mcp-session-id') ?? '', /^wsmcp\.v1\.[A-Za-z0-9_-]+$/);
   const initJson = await initRes.json();
   assert.equal(initJson.result.protocolVersion, '2025-06-18');
   assert.equal(initJson.result.serverInfo.name, 'webseidon-mcp');
@@ -130,6 +131,7 @@ test('starter /mcp handles Streamable HTTP v2 tools, annotations, /llms.txt, #4 
     'export_blueprint',
     'get_preview_url',
     'audit_pq_edge',
+    'verify_bootstrap_handshake',
     'ingest_boss_telemetry',
   ]);
   for (const tool of listJson.result.tools) {

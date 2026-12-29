@@ -20,6 +20,24 @@
 | `get_preview_url` | Compute Cloudflare Workers Preview URL and pre-merge visual audit checklist |
 | `ingest_boss_telemetry` | Normalize supplied Lighthouse / PageSpeed and Cloudflare Web Analytics telemetry as advisory-only (never awards verified shields; `webseidon#69`) |
 | `audit_pq_edge` | Verify `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, plus `script-src-elem`/`script-src-attr` when present), and `ML-DSA-65` signing for PQ Edge Boss Audits |
+| `verify_bootstrap_handshake` | Record an observable self-reported desktop-client handshake receipt (`sessionId`, `nonce`, `client`, `clientVersion`, `clientOs`, `Mcp-Session-Id`, `bootstrapMode`, SHA-256 integrity digest) without asserting cryptographic client identity; rejects `curl`/probe user agents and fails closed on cancelled, expired, replayed, or wrong-session verification |
+
+## Bootstrap Pairing Proof (`A1-03`)
+
+`packages/mcp-worker/pairing.ts` defines the stateless `$0` pairing-session challenge and verifier (no KV, D1, or Durable Objects):
+
+- `initialize` issues a stateless `Mcp-Session-Id` (`wsmcp.v1.<base64url>`) encoding the observed `clientInfo`, protocol version, and timestamp.
+- Receipts declare `identityAssurance: "self-reported-unattested"` and `cryptographicClientIdentity: false`; receipts claiming cryptographic identity from a self-reported name are rejected.
+- `curl` / HTTP probes, ZIP export, provider OAuth login, URL attachment, and non-tool-call MCP probes (`ping`, `initialize`, `tools/list` alone) earn zero pairing proof.
+- Cancelled, expired, already-consumed, wrong-`sessionId`, wrong-`nonce`, wrong-endpoint, site-bound (`bootstrapMode: false`), non-HTTPS (outside explicit local loopback tests), and digest-tampered receipts fail closed.
+
+```bash
+# Local reference-client bootstrap handshake proof (ephemeral 127.0.0.1 Worker; also supports --client claude)
+node tools/verify-bootstrap-handshake.ts --local-server --client opencode
+
+# Live shared bootstrap HTTPS /mcp proof (after deploy-game.yml completes)
+node tools/verify-bootstrap-handshake.ts --live --client opencode
+```
 
 ## Packaging Across Connected AI Apps
 

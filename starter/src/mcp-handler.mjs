@@ -790,6 +790,241 @@ function buildWorkersPreviewUrl(input = {}) {
   };
 }
 
+// packages/mcp-worker/pairing.ts
+var PAIRING_TOOL_NAME = "verify_bootstrap_handshake";
+var IDENTITY_ASSURANCE_SELF_REPORTED = "self-reported-unattested";
+var IDENTITY_CAVEAT = "Client name, version, and OS are self-reported over HTTPS MCP and do not establish cryptographic client identity.";
+var NON_PROOF_REMINDERS = ["curl", "zip-export", "provider-login", "url-attachment"];
+var DISALLOWED_PROBE_UA_RE = /^(?:curl|wget|httpie|libcurl|python-requests|python-urllib|go-http-client)\b/i;
+var DISALLOWED_PROBE_CLIENT_RE = /^(?:curl|wget|httpie|libcurl|python-requests|python-urllib|go-http-client|undici|node-fetch|postman|insomnia)\b/i;
+var PAIRING_SESSION_ID_RE = /^wspair_[0-9a-f]{16,64}$/;
+var PAIRING_NONCE_RE = /^[0-9a-f]{16,128}$/i;
+var SESSION_PREFIX = "wsmcp.v1.";
+var SESSION_TOKEN_RE = /^[0-9a-f]{16,64}$/i;
+var ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$/;
+var PLACEHOLDER_META_RE = /^(?:unknown|n\/a|na|none|null|undefined|-|\?)$/i;
+var SUPPORTED_VERSION_SET = new Set(SUPPORTED_PROTOCOL_VERSIONS);
+var CLIENT_LABEL_BY_ID = new Map(DESKTOP_CLIENTS.map((c) => [c.id, c.label]));
+var textEncoder = new TextEncoder();
+var textDecoder = new TextDecoder();
+function isPlainObject(val) {
+  return val !== null && typeof val === "object" && !Array.isArray(val);
+}
+function randomHex(byteCount) {
+  const bytes = new Uint8Array(byteCount);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function base64UrlToBytes(b64url) {
+  if (!/^[A-Za-z0-9_-]+$/.test(b64url)) return null;
+  const padded = b64url.replace(/-/g, "+").replace(/_/g, "/");
+  const padLen = (4 - padded.length % 4) % 4;
+  try {
+    const binary = atob(padded + "=".repeat(padLen));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+function stripControlChars(raw) {
+  let out = "";
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code >= 32 && code !== 127) out += raw[i];
+  }
+  return out;
+}
+function sanitizePairingText(raw, maxLen = 64) {
+  if (typeof raw !== "string") return null;
+  const cleaned = stripControlChars(raw).trim().slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : null;
+}
+function sanitizeReportedMetadata(raw, maxLen = 64) {
+  const cleaned = sanitizePairingText(raw, maxLen);
+  if (!cleaned || PLACEHOLDER_META_RE.test(cleaned)) return null;
+  return cleaned;
+}
+function parseStrictIsoMs(raw) {
+  if (typeof raw !== "string") return null;
+  const m = ISO_DATE_RE.exec(raw);
+  if (!m) return null;
+  const z = m[1] === "Z";
+  const hh = z ? 0 : Number(m[3]);
+  const mm = z ? 0 : Number(m[4]);
+  if (hh > 23 || mm > 59) return null;
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return null;
+  const shifted = new Date(ms + (z ? 0 : (m[2] === "-" ? -1 : 1) * (hh * 60 + mm) * 6e4));
+  if (shifted.toISOString().slice(0, 19) !== raw.slice(0, 19)) return null;
+  return ms;
+}
+function isDisallowedProbeUserAgent(userAgent) {
+  if (typeof userAgent !== "string") return false;
+  return DISALLOWED_PROBE_UA_RE.test(userAgent.trim());
+}
+function isDisallowedProbeClientName(name) {
+  if (typeof name !== "string") return false;
+  return DISALLOWED_PROBE_CLIENT_RE.test(name.trim());
+}
+function normalizeBootstrapMcpEndpoint(raw, opts = {}) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed) || trimmed.includes("\\")) return null;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+  if (parsed.pathname !== "/mcp") return null;
+  if (parsed.protocol === "https:") {
+    return { endpoint: `${parsed.origin}/mcp`, transportSecurity: "https" };
+  }
+  const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+  if (opts.allowLoopbackHttp === true && parsed.protocol === "http:" && isLoopback) {
+    return { endpoint: `${parsed.origin}/mcp`, transportSecurity: "loopback-http-local-only" };
+  }
+  return null;
+}
+function encodeMcpSessionId(meta) {
+  const token = meta.sessionToken && SESSION_TOKEN_RE.test(meta.sessionToken) ? meta.sessionToken : randomHex(8);
+  const payload = {
+    t: token,
+    at: meta.initializedAtIso,
+    pv: meta.protocolVersion,
+    cn: sanitizePairingText(meta.clientName ?? null, 64),
+    cv: sanitizePairingText(meta.clientVersion ?? null, 64)
+  };
+  return SESSION_PREFIX + bytesToBase64Url(textEncoder.encode(JSON.stringify(payload)));
+}
+function decodeMcpSessionId(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith(SESSION_PREFIX) || trimmed.length > 512) return null;
+  if (!/^[A-Za-z0-9._-]+$/.test(trimmed)) return null;
+  const bytes = base64UrlToBytes(trimmed.slice(SESSION_PREFIX.length));
+  if (!bytes) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(textDecoder.decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(parsed)) return null;
+  const { t, at, pv, cn, cv } = parsed;
+  if (typeof t !== "string" || !SESSION_TOKEN_RE.test(t)) return null;
+  if (typeof at !== "string" || parseStrictIsoMs(at) === null) return null;
+  if (typeof pv !== "string" || !SUPPORTED_VERSION_SET.has(pv)) return null;
+  if (cn !== null && cn !== void 0 && typeof cn !== "string") return null;
+  if (cv !== null && cv !== void 0 && typeof cv !== "string") return null;
+  return {
+    sessionToken: t,
+    initializedAtIso: at,
+    protocolVersion: pv,
+    clientName: typeof cn === "string" ? sanitizePairingText(cn, 64) : null,
+    clientVersion: typeof cv === "string" ? sanitizePairingText(cv, 64) : null
+  };
+}
+var NON_PROOF_DETAILS = Object.freeze({
+  "curl-probe": "Raw curl or HTTP client probes earn zero pairing proof.",
+  "zip-export": "Exporting a client config ZIP bundle earns zero pairing proof.",
+  "provider-login": "GitHub or Cloudflare provider OAuth login earns zero AI pairing proof.",
+  "url-attachment": "Attaching or saving a Worker URL earns zero pairing proof.",
+  "manual-toggle": "Manually toggling a Voyage node earns zero pairing proof.",
+  "initialize-only": "MCP initialize without a real verify_bootstrap_handshake tool call earns zero pairing proof.",
+  "tools-list-only": "Listing MCP tools without calling verify_bootstrap_handshake earns zero pairing proof.",
+  "ping-only": "MCP ping without calling verify_bootstrap_handshake earns zero pairing proof."
+});
+async function computeHandshakeReceiptDigest(receipt) {
+  const canonical = JSON.stringify([
+    receipt.schemaVersion,
+    receipt.kind,
+    receipt.bootstrapMode,
+    receipt.transportSecurity,
+    receipt.sessionId,
+    receipt.nonce,
+    receipt.endpoint,
+    receipt.toolName,
+    receipt.mcpProtocolVersion,
+    receipt.mcpSessionId,
+    receipt.initializeObserved,
+    receipt.receivedAtIso,
+    receipt.client.id,
+    receipt.client.label,
+    receipt.client.reportedVersion,
+    receipt.client.reportedOs,
+    receipt.client.initializeClientName,
+    receipt.client.initializeClientVersion,
+    receipt.identityAssurance,
+    receipt.cryptographicClientIdentity,
+    receipt.caveat,
+    receipt.nonProofReminders
+  ]);
+  const digestBuf = await crypto.subtle.digest("SHA-256", textEncoder.encode(canonical));
+  const bytes = new Uint8Array(digestBuf);
+  let hex = "";
+  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
+  return hex;
+}
+async function buildBootstrapHandshakeReceipt(input) {
+  const resolvedId = lookupClientId(input.clientId);
+  if (!resolvedId) {
+    throw new Error(`Unsupported client "${input.clientId}".`);
+  }
+  const reportedVersion = sanitizeReportedMetadata(input.clientVersion, 64);
+  const reportedOs = sanitizeReportedMetadata(input.clientOs, 64);
+  if (!reportedVersion || !reportedOs) {
+    throw new Error("clientVersion and clientOs must be non-empty observed values.");
+  }
+  if (!PAIRING_SESSION_ID_RE.test(input.sessionId)) {
+    throw new Error("Invalid sessionId format.");
+  }
+  if (!PAIRING_NONCE_RE.test(input.nonce)) {
+    throw new Error("Invalid nonce format.");
+  }
+  if (parseStrictIsoMs(input.receivedAtIso) === null) {
+    throw new Error("Invalid receivedAtIso timestamp.");
+  }
+  const base = {
+    schemaVersion: 1,
+    kind: "bootstrap-handshake-receipt",
+    bootstrapMode: input.bootstrapMode,
+    transportSecurity: input.transportSecurity,
+    sessionId: input.sessionId,
+    nonce: input.nonce,
+    endpoint: input.endpoint,
+    toolName: PAIRING_TOOL_NAME,
+    mcpProtocolVersion: input.mcpProtocolVersion,
+    mcpSessionId: input.mcpSessionId,
+    initializeObserved: input.initializeObserved,
+    receivedAtIso: input.receivedAtIso,
+    client: {
+      id: resolvedId,
+      label: CLIENT_LABEL_BY_ID.get(resolvedId) ?? resolvedId,
+      reportedVersion,
+      reportedOs,
+      initializeClientName: input.initializeClientName ? sanitizePairingText(input.initializeClientName, 64) : null,
+      initializeClientVersion: input.initializeClientVersion ? sanitizePairingText(input.initializeClientVersion, 64) : null
+    },
+    identityAssurance: IDENTITY_ASSURANCE_SELF_REPORTED,
+    cryptographicClientIdentity: false,
+    caveat: IDENTITY_CAVEAT,
+    nonProofReminders: NON_PROOF_REMINDERS
+  };
+  const receiptDigest = await computeHandshakeReceiptDigest(base);
+  return { ...base, receiptDigest };
+}
+
 // packages/mcp-worker/telemetry.ts
 function asObject(val) {
   return val !== null && typeof val === "object" && !Array.isArray(val) ? val : null;
@@ -995,6 +1230,27 @@ var MCP_TOOLS = [
     inputSchema: { type: "object", properties: HARBOR_STATE_PROPERTIES }
   },
   {
+    name: PAIRING_TOOL_NAME,
+    title: "Verify Bootstrap MCP Handshake",
+    description: "Record an observable self-reported desktop-client handshake receipt for a pending pairing session on /mcp. Does not assert cryptographic client identity; raw curl/probe clients are rejected.",
+    annotations: readOnlyAnnotations("Verify Bootstrap MCP Handshake"),
+    inputSchema: {
+      type: "object",
+      required: ["sessionId", "nonce", "client", "clientVersion", "clientOs"],
+      properties: {
+        sessionId: { type: "string", description: "Pending pairing session ID (wspair_<hex>)" },
+        nonce: { type: "string", description: "Single-use pairing challenge nonce (hex)" },
+        client: {
+          type: "string",
+          description: `Supported desktop or enterprise AI client ID (${DESKTOP_CLIENTS.map((c) => c.id).join(" | ")})`
+        },
+        clientVersion: { type: "string", description: "Client version string (self-reported)" },
+        clientOs: { type: "string", description: "Client OS and architecture (e.g. darwin-arm64, linux-x64, win32-x64)" },
+        expectedEndpoint: { type: "string", description: "Optional canonical /mcp endpoint URL to cross-check" }
+      }
+    }
+  },
+  {
     name: "ingest_boss_telemetry",
     title: "Ingest Boss Audit Telemetry (Advisory)",
     description: "Normalize Lighthouse LHR or Cloudflare Web Analytics JSON as advisory metrics. Never awards verified Boss shields from caller-supplied telemetry.",
@@ -1038,7 +1294,7 @@ function textResponse(body, status = 200) {
     })
   );
 }
-function isPlainObject(val) {
+function isPlainObject2(val) {
   return val !== null && typeof val === "object" && !Array.isArray(val);
 }
 function buildLlmsTxt(harbor, origin, full) {
@@ -1082,7 +1338,7 @@ var PUBLIC_SITE_KEYS = ["siteName", "workersUrl", "siteClass"];
 var STATE_TOOLS = /* @__PURE__ */ new Set(["audit_harbor", "audit_pq_edge", "get_voyage_status", "suggest_next_node", "list_adventures", "export_blueprint", "ingest_boss_telemetry"]);
 var SITE_IDENTITY_ERROR = "Changing siteName or workersUrl requires workersUrl to be an explicit HTTPS root origin without credentials, path, query or fragment.";
 function freezeSiteDefaults(siteDefaults) {
-  if (!isPlainObject(siteDefaults)) return Object.freeze({});
+  if (!isPlainObject2(siteDefaults)) return Object.freeze({});
   const picked = { completedNodes: [] };
   for (const key of PUBLIC_SITE_KEYS) {
     if (typeof siteDefaults[key] === "string") picked[key] = siteDefaults[key];
@@ -1158,16 +1414,24 @@ function createMcpWorker(harbor, siteDefaults) {
     return null;
   }
   async function handleMcp(rpc, headerVersion, hasSupportedHeader, request) {
-    const id = isPlainObject(rpc) ? rpc.id ?? null : null;
+    const id = isPlainObject2(rpc) ? rpc.id ?? null : null;
     const defaultHeaders = { "mcp-protocol-version": headerVersion };
-    if (!isPlainObject(rpc) || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
+    if (!isPlainObject2(rpc) || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
       return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid JSON-RPC request" } }, 400, defaultHeaders);
     }
     if (rpc.method === "initialize") {
-      const reqVersion = isPlainObject(rpc.params) ? rpc.params.protocolVersion : void 0;
+      const params = isPlainObject2(rpc.params) ? rpc.params : {};
+      const reqVersion = params.protocolVersion;
       const negotiated = negotiateProtocolVersion(
         typeof reqVersion === "string" ? reqVersion : hasSupportedHeader ? headerVersion : DEFAULT_PROTOCOL_VERSION
       );
+      const clientInfo = isPlainObject2(params.clientInfo) ? params.clientInfo : {};
+      const mcpSessionId = encodeMcpSessionId({
+        initializedAtIso: (/* @__PURE__ */ new Date()).toISOString(),
+        protocolVersion: negotiated,
+        clientName: sanitizePairingText(clientInfo.name, 64),
+        clientVersion: sanitizePairingText(clientInfo.version, 64)
+      });
       return jsonResponse2(
         {
           jsonrpc: "2.0",
@@ -1179,10 +1443,13 @@ function createMcpWorker(harbor, siteDefaults) {
           }
         },
         200,
-        { "mcp-protocol-version": negotiated }
+        { "mcp-protocol-version": negotiated, "mcp-session-id": mcpSessionId }
       );
     }
-    const mcpHeaders = defaultHeaders;
+    const rawSessionId = request?.headers.get("mcp-session-id") ?? null;
+    const decodedSession = decodeMcpSessionId(rawSessionId);
+    const effectiveProtocolVersion = hasSupportedHeader ? headerVersion : decodedSession?.protocolVersion ?? headerVersion;
+    const mcpHeaders = decodedSession && rawSessionId ? { "mcp-protocol-version": effectiveProtocolVersion, "mcp-session-id": rawSessionId.trim() } : { "mcp-protocol-version": effectiveProtocolVersion };
     if (rpc.method === "ping") {
       return jsonResponse2({ jsonrpc: "2.0", id, result: {} }, 200, mcpHeaders);
     }
@@ -1193,19 +1460,19 @@ function createMcpWorker(harbor, siteDefaults) {
       return jsonResponse2({ jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } }, 200, mcpHeaders);
     }
     if (rpc.method === "tools/call") {
-      if (!isPlainObject(rpc.params) || typeof rpc.params.name !== "string") {
+      if (!isPlainObject2(rpc.params) || typeof rpc.params.name !== "string") {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params object" } }, 400, mcpHeaders);
       }
       const rawArgs = rpc.params.arguments === void 0 ? {} : rpc.params.arguments;
-      if (!isPlainObject(rawArgs)) {
+      if (!isPlainObject2(rawArgs)) {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Tool arguments must be an object" } }, 400, mcpHeaders);
       }
       const name = rpc.params.name;
-      const clientErr = name === "ingest_boss_telemetry" ? isPlainObject(rawArgs.harborState) ? validateClientParam(rawArgs.harborState) : null : validateClientParam(rawArgs);
+      const clientErr = name === "ingest_boss_telemetry" ? isPlainObject2(rawArgs.harborState) ? validateClientParam(rawArgs.harborState) : null : validateClientParam(rawArgs);
       if (clientErr) {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
       }
-      const identityErr = STATE_TOOLS.has(name) ? siteIdentityError(name === "ingest_boss_telemetry" ? isPlainObject(rawArgs.harborState) ? rawArgs.harborState : {} : rawArgs) : null;
+      const identityErr = STATE_TOOLS.has(name) ? siteIdentityError(name === "ingest_boss_telemetry" ? isPlainObject2(rawArgs.harborState) ? rawArgs.harborState : {} : rawArgs) : null;
       if (identityErr) {
         return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: identityErr } }, 400, mcpHeaders);
       }
@@ -1274,10 +1541,100 @@ function createMcpWorker(harbor, siteDefaults) {
           isError = true;
           payload = { error: err instanceof Error ? err.message : "Invalid preview request" };
         }
+      } else if (name === PAIRING_TOOL_NAME) {
+        if (isDisallowedProbeUserAgent(request?.headers.get("user-agent"))) {
+          return jsonResponse2(
+            {
+              jsonrpc: "2.0",
+              id,
+              error: {
+                code: -32602,
+                message: "Raw curl or HTTP probe user agents cannot satisfy a desktop bootstrap handshake."
+              }
+            },
+            400,
+            mcpHeaders
+          );
+        }
+        const sessionId = typeof rawArgs.sessionId === "string" ? rawArgs.sessionId.trim() : "";
+        const nonce = typeof rawArgs.nonce === "string" ? rawArgs.nonce.trim() : "";
+        const rawClient = typeof rawArgs.client === "string" ? rawArgs.client.trim() : "";
+        const resolvedClient = lookupClientId(rawClient);
+        const clientVersion = sanitizeReportedMetadata(rawArgs.clientVersion, 64);
+        const clientOs = sanitizeReportedMetadata(rawArgs.clientOs, 64);
+        if (!PAIRING_SESSION_ID_RE.test(sessionId)) {
+          return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid pairing sessionId format (expected wspair_<hex>)." } }, 400, mcpHeaders);
+        }
+        if (!PAIRING_NONCE_RE.test(nonce)) {
+          return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid pairing nonce format (expected hex)." } }, 400, mcpHeaders);
+        }
+        if (!resolvedClient) {
+          return jsonResponse2(
+            { jsonrpc: "2.0", id, error: { code: -32602, message: `Unsupported client "${rawClient}". Provide a supported desktop client ID.` } },
+            400,
+            mcpHeaders
+          );
+        }
+        if (!clientVersion || !clientOs) {
+          return jsonResponse2(
+            { jsonrpc: "2.0", id, error: { code: -32602, message: "clientVersion and clientOs are required non-empty observed values." } },
+            400,
+            mcpHeaders
+          );
+        }
+        if (decodedSession && isDisallowedProbeClientName(decodedSession.clientName)) {
+          return jsonResponse2(
+            { jsonrpc: "2.0", id, error: { code: -32602, message: "MCP initialize clientInfo identified a disallowed probe client." } },
+            400,
+            mcpHeaders
+          );
+        }
+        const reqNormalized = request ? normalizeBootstrapMcpEndpoint(new URL(request.url).origin + "/mcp", { allowLoopbackHttp: true }) : null;
+        if (!reqNormalized) {
+          return jsonResponse2(
+            { jsonrpc: "2.0", id, error: { code: -32602, message: "Bootstrap handshake requires HTTPS /mcp (or loopback HTTP in local tests)." } },
+            400,
+            mcpHeaders
+          );
+        }
+        if (rawArgs.expectedEndpoint !== void 0) {
+          const expectedNormalized = normalizeBootstrapMcpEndpoint(rawArgs.expectedEndpoint, { allowLoopbackHttp: true });
+          if (!expectedNormalized || expectedNormalized.endpoint !== reqNormalized.endpoint) {
+            return jsonResponse2(
+              { jsonrpc: "2.0", id, error: { code: -32602, message: "expectedEndpoint does not match this /mcp endpoint." } },
+              400,
+              mcpHeaders
+            );
+          }
+        }
+        try {
+          payload = await buildBootstrapHandshakeReceipt({
+            bootstrapMode: typeof defaults.workersUrl !== "string",
+            transportSecurity: reqNormalized.transportSecurity,
+            sessionId,
+            nonce,
+            endpoint: reqNormalized.endpoint,
+            mcpProtocolVersion: effectiveProtocolVersion,
+            mcpSessionId: decodedSession && rawSessionId ? rawSessionId.trim() : null,
+            initializeObserved: decodedSession !== null,
+            receivedAtIso: (/* @__PURE__ */ new Date()).toISOString(),
+            clientId: resolvedClient,
+            clientVersion,
+            clientOs,
+            initializeClientName: decodedSession?.clientName ?? null,
+            initializeClientVersion: decodedSession?.clientVersion ?? null
+          });
+        } catch (err) {
+          return jsonResponse2(
+            { jsonrpc: "2.0", id, error: { code: -32602, message: err instanceof Error ? err.message : "Invalid handshake request" } },
+            400,
+            mcpHeaders
+          );
+        }
       } else if (name === "ingest_boss_telemetry") {
         try {
           const ingested = ingestBossTelemetryPayload(rawArgs);
-          const rawHarbor = isPlainObject(rawArgs.harborState) ? { ...rawArgs.harborState } : {};
+          const rawHarbor = isPlainObject2(rawArgs.harborState) ? { ...rawArgs.harborState } : {};
           delete rawHarbor.verifiedEvidence;
           delete rawHarbor.pqEdge;
           const baseState = withSiteDefaults(rawHarbor);
@@ -1349,7 +1706,7 @@ function createMcpWorker(harbor, siteDefaults) {
       } catch {
         return jsonResponse2({ error: "Invalid JSON body" }, 400);
       }
-      if (!isPlainObject(body)) {
+      if (!isPlainObject2(body)) {
         return jsonResponse2({ error: "JSON body must be an object" }, 400);
       }
       const identityErr = siteIdentityError(body);
@@ -1392,10 +1749,10 @@ function createMcpWorker(harbor, siteDefaults) {
         } catch {
           return jsonResponse2({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, mcpHeaders);
         }
-        const isInit = isPlainObject(rpc) && rpc.method === "initialize";
+        const isInit = isPlainObject2(rpc) && rpc.method === "initialize";
         if (hasExplicitHeader && !isSupportedHeader && !isInit) {
           return jsonResponse2(
-            { jsonrpc: "2.0", id: isPlainObject(rpc) ? rpc.id ?? null : null, error: { code: -32600, message: `Unsupported Mcp-Protocol-Version: ${rawHeaderVersion}` } },
+            { jsonrpc: "2.0", id: isPlainObject2(rpc) ? rpc.id ?? null : null, error: { code: -32600, message: `Unsupported Mcp-Protocol-Version: ${rawHeaderVersion}` } },
             400,
             mcpHeaders
           );

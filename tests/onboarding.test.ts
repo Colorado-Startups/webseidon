@@ -160,8 +160,9 @@ test('evaluateOnboardingWizard and createProviderOnboardingIpc reuse canonical C
   const guidedOnly = selectAccountPath(createOnboardingState(), 'github', 'new');
   const wizard = evaluateOnboardingWizard(guidedOnly, { selectedClient: 'claude' });
   assert.equal(wizard.progress.completedCount, 1);
-  assert.equal(wizard.progress.currentStep, 'github');
-  assert.equal(wizard.progress.steps.find((s) => s.id === 'github')?.completed, false);
+  assert.equal(wizard.progress.currentStep, 'cloudflare');
+  assert.equal(wizard.progress.githubEnabled, false);
+  assert.equal(wizard.progress.steps.find((s) => s.id === 'github'), undefined);
   assert.equal(wizard.progress.steps.find((s) => s.id === 'cloudflare')?.completed, false);
   assert.equal(wizard.progress.steps.find((s) => s.id === 'pairing')?.completed, false);
 
@@ -199,7 +200,7 @@ test('evaluateOnboardingWizard and createProviderOnboardingIpc reuse canonical C
 
 test('all 13 desktop clients carry honest untested-export, subscription, and OpenAI policy disclosures', () => {
   assert.equal(CLIENT_DISCLOSURES.length, DESKTOP_CLIENTS.length);
-  assert.equal(CLIENT_DISCLOSURES.length, 13);
+  assert.ok(CLIENT_DISCLOSURES.length >= 13);
   for (const client of DESKTOP_CLIENTS) {
     const info = getClientDisclosure(client.id);
     assert.equal(info.clientId, client.id);

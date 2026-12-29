@@ -1,9 +1,15 @@
 /**
  * Canonical Desktop & Enterprise AI client registry and Streamable HTTP /mcp snippet builder,
- * derived from @colorado-startups/character-kit/registry/ai-clients.json with PRC data-sovereignty policy.
+ * derived from @colorado-startups/character-kit/registry with PRC data-sovereignty policy.
  */
-import aiClientsData from '@colorado-startups/character-kit/registry/ai-clients.json' with { type: 'json' };
-import type { AiClientEntry, RemoteConfigKind } from '@colorado-startups/character-kit/registry';
+import {
+  AI_CLIENTS,
+  PRC_BLOCKED_DOMAINS,
+  getClient,
+  isBlockedPrcHost,
+  type AiClientEntry,
+  type RemoteConfigKind,
+} from '@colorado-startups/character-kit/registry';
 
 export type ClientFormat = 'json' | 'yaml' | 'toml';
 type SnippetKind = RemoteConfigKind | 'portal';
@@ -18,26 +24,7 @@ export interface DesktopClient {
   readonly supportsLoopback?: boolean;
 }
 
-export const PRC_BLOCKED_DOMAINS: readonly string[] = Object.freeze([
-  'deepseek.com', 'moonshot.ai', 'moonshot.cn', 'zhipuai.cn', 'zhipuai.com', 'bigmodel.cn',
-  'baichuan-ai.com', 'minimax.chat', 'minimaxi.com', '01.ai', 'aliyun.com', 'alibabacloud.com',
-  'aliyuncs.com', 'volces.com', 'bytedance.com', 'baidu.com', 'baidubce.com', 'bcebos.com',
-  'tencent.com', 'qcloud.com', 'huaweicloud.com', 'sensetime.com', 'lingyiwanwu.com', 'gitee.com',
-  'doubao.com', 'qwen.ai', 'trae.ai',
-]);
-
-const AI_CLIENTS: readonly AiClientEntry[] = aiClientsData.clients as readonly AiClientEntry[];
-
-function getClient(rawId: string): AiClientEntry | null {
-  const key = rawId.trim().toLowerCase();
-  if (!key) return null;
-  for (const entry of AI_CLIENTS) {
-    if (entry.id.toLowerCase() === key || entry.aliases.some((a) => a.toLowerCase() === key)) {
-      return entry;
-    }
-  }
-  return null;
-}
+export { PRC_BLOCKED_DOMAINS };
 
 interface ClientDescriptor {
   readonly client: DesktopClient;
@@ -51,8 +38,7 @@ function basenameOf(pathStr: string): string {
 }
 
 export function isBlockedPrcDomain(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
-  return PRC_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  return isBlockedPrcHost(hostname);
 }
 
 function buildClientDescriptors(): {
@@ -97,11 +83,10 @@ function buildClientDescriptors(): {
     if (
       entry.id.startsWith('oll')
       || entry.id === 'cursor'
-      || entry.remoteConfigKind === 'windsurfServerUrl'
       || entry.remoteConfigKind === 'hermesYaml'
       || entry.remoteConfigKind === 'openclawMcp'
       || entry.configPath.startsWith('~/jan/')
-      || (entry.configFormat === 'portal' && entry.tier === 'oss-team')
+      || (entry.configFormat === 'portal' && entry.id !== 'm365-copilot')
     ) continue;
     try {
       if (isBlockedPrcDomain(new URL(entry.docUrl).hostname)) continue;
@@ -116,19 +101,19 @@ function buildClientDescriptors(): {
       push(id, entry.name, 'enterprise', `mcp-configs/${id}/declarative-agent.json`, 'json', 'portal', false, undefined, entry.oss);
     } else if (entry.id === 'grok') {
       kitIdMap.set(entry.id, entry.id);
-      if (cursorEntry) localAliasMap.set(cursorEntry.id, entry.id);
+      localAliasMap.set('cursor', entry.id);
       push(
         entry.id,
-        `${entry.name} / ${cursorEntry?.name ?? 'Cursor'}`,
+        `${entry.name} / Cursor`,
         'ide',
-        (cursorEntry?.configPath ?? '.cursor/mcp.json').replace(/^~\//, ''),
+        '.cursor/mcp.json',
         'json',
-        cursorEntry?.remoteConfigKind ?? 'mcpServers',
+        'mcpServers',
         true,
         undefined,
         entry.oss,
       );
-      const tomlAlias = entry.aliases[0];
+      const tomlAlias = entry.aliases.find((a) => a === 'grok-build');
       if (tomlAlias) {
         extraDescriptors.set(tomlAlias, {
           client: {
@@ -197,7 +182,7 @@ export const DESKTOP_CLIENTS: readonly DesktopClient[] = REGISTRY_STATE.descript
 
 export function lookupClientId(rawClient?: string): string | null {
   const key = String(rawClient ?? '').trim().toLowerCase();
-  if (!key) return null;
+  if (!key || key === 'windsurf') return null;
   if (DESCRIPTOR_BY_ID.has(key) || REGISTRY_STATE.extraDescriptors.has(key)) return key;
   const localMapped = REGISTRY_STATE.localAliasMap.get(key);
   if (localMapped && DESCRIPTOR_BY_ID.has(localMapped)) return localMapped;

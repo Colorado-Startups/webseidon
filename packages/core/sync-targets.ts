@@ -13,28 +13,55 @@ const CORE_HEADER = '// GENERATED FROM packages/core/ via node packages/core/syn
 const MCP_HEADER = '// GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
 const AUTH_HEADER = '// GENERATED FROM packages/starter-auth/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.\n';
 
-/** Projects character-kit ai-clients.json to only the fields Webseidon reads at runtime so startup JS gzip stays <= 15,360 B. */
-export const slimAiClientsPlugin: Plugin = {
-  name: 'slim-ai-clients-json',
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const req = createRequire(import.meta.url);
+
+/** Projects installed @colorado-startups/character-kit/registry to only the fields Webseidon reads at runtime so startup JS gzip stays <= 15,360 B. */
+export const slimRegistryPlugin: Plugin = {
+  name: 'slim-character-kit-registry',
   setup(build) {
-    build.onLoad({ filter: /registry[/\\]ai-clients\.json$/ }, (args) => {
-      const raw = JSON.parse(readFileSync(args.path, 'utf8')) as {
-        clients: Array<Record<string, unknown>>;
+    build.onResolve({ filter: /^@colorado-startups\/character-kit\/registry$/ }, () => ({
+      path: 'slim-character-kit-registry',
+      namespace: 'webseidon-slim-registry',
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'webseidon-slim-registry' }, async () => {
+      const resolved = req.resolve('@colorado-startups/character-kit/registry');
+      const mod = (await import(pathToFileURL(resolved).href)) as {
+        AI_CLIENTS: Array<Record<string, unknown>>;
+        PRC_BLOCKED_DOMAINS: readonly string[];
       };
-      const projected = {
-        clients: raw.clients.map((c) => ({
-          id: c.id,
-          aliases: c.aliases,
-          name: c.name,
-          configPath: c.configPath,
-          configFormat: c.configFormat,
-          remoteConfigKind: c.remoteConfigKind,
-          docUrl: c.docUrl,
-          tier: c.tier,
-          oss: c.oss,
-        })),
-      };
-      return { contents: JSON.stringify(projected), loader: 'json' };
+      const clients = mod.AI_CLIENTS.map((c) => ({
+        id: c.id,
+        aliases: c.aliases,
+        name: c.name,
+        configPath: c.configPath,
+        configFormat: c.configFormat,
+        remoteConfigKind: c.remoteConfigKind,
+        docUrl: c.docUrl,
+        tier: c.tier,
+        oss: c.oss,
+      }));
+      const blocked = [...mod.PRC_BLOCKED_DOMAINS];
+      const contents = [
+        `export const PRC_BLOCKED_DOMAINS = Object.freeze(${JSON.stringify(blocked)});`,
+        `export const AI_CLIENTS = Object.freeze(${JSON.stringify(clients)});`,
+        `export function isBlockedPrcHost(hostname) {`,
+        `  const host = String(hostname ?? '').trim().toLowerCase().replace(/\\.+$/, '');`,
+        `  if (!host) return false;`,
+        `  return host.endsWith('.cn') || PRC_BLOCKED_DOMAINS.some((d) => host === d || host.endsWith('.' + d));`,
+        `}`,
+        `export function getClient(rawId) {`,
+        `  const key = String(rawId ?? '').trim().toLowerCase();`,
+        `  if (!key) return null;`,
+        `  for (const e of AI_CLIENTS) {`,
+        `    if (e.id.toLowerCase() === key || e.aliases.some((a) => a.toLowerCase() === key)) return e;`,
+        `  }`,
+        `  return null;`,
+        `}`,
+      ].join('\n');
+      return { contents, loader: 'js' };
     });
   },
 };
@@ -49,7 +76,7 @@ export async function buildBundle(entryRel: string, header: string, minify: bool
     target: 'es2022',
     write: false,
     legalComments: 'none',
-    plugins: [slimAiClientsPlugin],
+    plugins: [slimRegistryPlugin],
   });
   return header + result.outputFiles[0].text;
 }

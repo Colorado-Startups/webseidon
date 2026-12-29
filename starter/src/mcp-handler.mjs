@@ -1,30 +1,31 @@
 // GENERATED FROM packages/mcp-worker/ via node packages/core/sync-targets.ts - DO NOT EDIT BY HAND.
-// node_modules/@colorado-startups/character-kit/registry/workers-ai.json
-var workers_ai_default = {
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/workers-ai/catalog.js
+var REQUIRED_EXCLUDED_MODEL_PREFIXES = Object.freeze([
+  "@cf/qwen/",
+  "@cf/deepseek-ai/",
+  "@cf/baai/"
+]);
+var WORKERS_AI_REGISTRY = Object.freeze({
   schemaVersion: "1.0.0",
   checkedAt: "2026-12-16",
   provider: "cloudflare-workers-ai",
-  freeTier: {
+  freeTier: Object.freeze({
     neuronsPerDay: 1e4,
     resetUtc: "00:00",
     quotaExhaustedStatus: 429,
     costUsd: 0,
     docUrl: "https://developers.cloudflare.com/workers-ai/platform/pricing/"
-  },
-  excludedPrefixes: [
-    "@cf/qwen/",
-    "@cf/deepseek-ai/",
-    "@cf/baai/"
-  ],
-  defaultModelIds: {
+  }),
+  excludedPrefixes: REQUIRED_EXCLUDED_MODEL_PREFIXES,
+  defaultModelIds: Object.freeze({
     text: "@cf/openai/gpt-oss-20b",
     multimodal: "@cf/meta/llama-4-scout-17b-16e-instruct",
     embedding: "@cf/google/embeddinggemma-2",
     image: "@cf/black-forest-labs/flux-2-klein-4b",
     speech: "@cf/openai/whisper-large-v3-turbo"
-  },
-  models: [
-    {
+  }),
+  models: Object.freeze([
+    Object.freeze({
       id: "@cf/openai/gpt-oss-20b",
       name: "GPT-OSS 20B",
       task: "text",
@@ -35,8 +36,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/",
       summary: "OpenAI Apache-2.0 20B open-weight text reasoning and generation model on Workers AI."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/meta/llama-3.2-3b-instruct",
       name: "Llama 3.2 3B Instruct",
       task: "text",
@@ -47,8 +48,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/llama-3.2-3b-instruct/",
       summary: "Compact Meta 3B instruction-tuned text model for fast Workers AI free-tier tasks."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/meta/llama-3.2-1b-instruct",
       name: "Llama 3.2 1B Instruct",
       task: "text",
@@ -59,8 +60,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/llama-3.2-1b-instruct/",
       summary: "Ultra-light Meta 1B instruction-tuned text model for low-neuron inference."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/google/gemma-4-26b-a4b-it",
       name: "Gemma 4 26B A4B IT",
       task: "text",
@@ -71,8 +72,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/",
       summary: "Google Apache-2.0 Gemma 4 26B (4B active) instruction-tuned text model on Workers AI."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/meta/llama-4-scout-17b-16e-instruct",
       name: "Llama 4 Scout 17B 16E Instruct",
       task: "multimodal",
@@ -83,8 +84,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/",
       summary: "Meta Llama 4 Scout 17B 16-expert multimodal vision-and-text model on Workers AI."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/mistralai/mistral-small-3.1-24b-instruct",
       name: "Mistral Small 3.1 24B Instruct",
       task: "text",
@@ -95,8 +96,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/mistral-small-3.1-24b-instruct/",
       summary: "Mistral Apache-2.0 24B instruction-tuned text model on Workers AI."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/google/embeddinggemma-2",
       name: "EmbeddingGemma 2",
       task: "embedding",
@@ -107,8 +108,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/",
       summary: "Google Apache-2.0 text embedding model on Workers AI."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/black-forest-labs/flux-2-klein-4b",
       name: "FLUX.2 [klein] 4B",
       task: "image",
@@ -119,8 +120,8 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/",
       summary: "Black Forest Labs Apache-2.0 FLUX.2 [klein] 4B image generation model on Workers AI."
-    },
-    {
+    }),
+    Object.freeze({
       id: "@cf/openai/whisper-large-v3-turbo",
       name: "Whisper Large v3 Turbo",
       task: "speech",
@@ -131,64 +132,91 @@ var workers_ai_default = {
       checkedAt: "2026-12-16",
       docUrl: "https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/",
       summary: "OpenAI MIT automatic speech recognition model on Workers AI."
-    }
-  ]
-};
-
-// node_modules/@colorado-startups/character-kit/registry/workers-ai.mjs
-var REQUIRED_EXCLUDED_PREFIXES = Object.freeze(["@cf/qwen/", "@cf/deepseek-ai/", "@cf/baai/"]);
-function cloneJsonValue(value) {
-  if (value === null || typeof value !== "object") {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => cloneJsonValue(item));
-  }
-  const copy = {};
-  for (const key of Object.keys(value)) {
-    Object.defineProperty(copy, key, {
-      value: cloneJsonValue(value[key]),
-      enumerable: true,
-      writable: true,
-      configurable: true
-    });
-  }
-  return copy;
-}
-function deepFreeze(value) {
-  if (value === null || typeof value !== "object") {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      deepFreeze(item);
-    }
-    return Object.freeze(value);
-  }
-  for (const key of Object.keys(value)) {
-    deepFreeze(value[key]);
-  }
-  return Object.freeze(value);
-}
-var WORKERS_AI_REGISTRY = deepFreeze(cloneJsonValue(workers_ai_default));
+    })
+  ])
+});
 var WORKERS_AI_MODELS = WORKERS_AI_REGISTRY.models;
 var MODEL_BY_ID = /* @__PURE__ */ new Map();
 for (const model of WORKERS_AI_MODELS) {
   MODEL_BY_ID.set(model.id.toLowerCase(), model);
 }
 
-// node_modules/@colorado-startups/character-kit/packages/worker/ai.mjs
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/workers-ai/neurons.js
+var MODEL_NEURON_RATES = Object.freeze({
+  "@cf/meta/llama-guard-3-8b": Object.freeze({
+    inputPerMillion: 44003,
+    outputPerMillion: 2730,
+    templateTokens: 1200
+  }),
+  "@cf/openai/gpt-oss-120b": Object.freeze({
+    inputPerMillion: 31818,
+    outputPerMillion: 68182,
+    templateTokens: 64
+  }),
+  "@cf/openai/gpt-oss-20b": Object.freeze({
+    inputPerMillion: 18182,
+    outputPerMillion: 27273,
+    templateTokens: 64
+  }),
+  "@cf/meta/llama-3.2-3b-instruct": Object.freeze({
+    inputPerMillion: 4625,
+    outputPerMillion: 30475,
+    templateTokens: 64
+  }),
+  "@cf/meta/llama-3.2-1b-instruct": Object.freeze({
+    inputPerMillion: 2457,
+    outputPerMillion: 18252,
+    templateTokens: 64
+  }),
+  "@cf/google/gemma-4-26b-a4b-it": Object.freeze({
+    inputPerMillion: 9091,
+    outputPerMillion: 27273,
+    templateTokens: 64
+  }),
+  "@cf/meta/llama-4-scout-17b-16e-instruct": Object.freeze({
+    inputPerMillion: 24545,
+    outputPerMillion: 77273,
+    templateTokens: 64
+  }),
+  "@cf/mistralai/mistral-small-3.1-24b-instruct": Object.freeze({
+    inputPerMillion: 31876,
+    outputPerMillion: 50488,
+    templateTokens: 64
+  }),
+  "@cf/google/embeddinggemma-2": Object.freeze({
+    inputPerMillion: 154,
+    outputPerMillion: 0,
+    templateTokens: 0
+  })
+});
+var IMAGE_MODEL_NEURON_RATES = Object.freeze({
+  "@cf/black-forest-labs/flux-2-klein-4b": Object.freeze({
+    neuronsPerMegapixel: 104.2,
+    minMegapixels: 1,
+    defaultWidth: 1024,
+    defaultHeight: 1024,
+    maxWidth: 1920,
+    maxHeight: 1920
+  })
+});
+var SPEECH_MODEL_NEURON_RATES = Object.freeze({
+  "@cf/openai/whisper-large-v3-turbo": Object.freeze({
+    neuronsPerMinute: 46.63,
+    conservativeBytesPerMinute: 6e4
+  })
+});
+var UNLISTED_MODEL_RATE = Object.freeze({
+  inputPerMillion: 127273,
+  outputPerMillion: 4e5,
+  templateTokens: 1200
+});
+var UTF8_ENCODER = new TextEncoder();
+
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/workers-ai/client.js
 var DEFAULT_WORKERS_AI_AUDIO_BYTES = 10 * 1024 * 1024;
 var WORKERS_AI_RETRY_AT_UTC = `${WORKERS_AI_REGISTRY.freeTier.resetUtc}Z`;
 
-// node_modules/@colorado-startups/character-kit/packages/worker/gates.mjs
-var DEFAULT_MAX_BODY_BYTES = 512 * 1024;
-var encoder = new TextEncoder();
-
-// node_modules/@colorado-startups/character-kit/packages/worker/auth.mjs
-var enc = new TextEncoder();
-
-// node_modules/@colorado-startups/character-kit/packages/worker/headers.mjs
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/edge/headers.js
 var DEFAULT_CSP = [
   "default-src 'none'",
   "script-src 'self'",
@@ -199,543 +227,15 @@ var DEFAULT_CSP = [
   "frame-ancestors 'none'",
   "base-uri 'none'"
 ].join("; ");
+var HTML_ESCAPE = Object.freeze({
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;"
+});
 
-// node_modules/@colorado-startups/character-kit/packages/worker/mcp.mjs
-var SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
-  "2025-11-25",
-  "2025-06-18",
-  "2025-03-26",
-  "2024-11-05"
-]);
-var LATEST_PROTOCOL_VERSION = "2026-07-28";
-var DEFAULT_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
-var LEGACY_PROTOCOL_VERSION = "2025-06-18";
-var DUAL_SPEC_PROTOCOL_VERSIONS = Object.freeze([
-  LATEST_PROTOCOL_VERSION,
-  ...SUPPORTED_PROTOCOL_VERSIONS
-]);
-
-// node_modules/@colorado-startups/character-kit/registry/ai-clients.json
-var ai_clients_default = { clients: [{ id: "hermes", aliases: ["hermes-agent", "hermes-desktop"], name: "Hermes Desktop", configPath: "~/.hermes/config.yaml", configFormat: "yaml", remoteConfigKind: "hermesYaml", docUrl: "https://hermes-agent.org/docs", tier: "oss-team", oss: true }, { id: "goose", aliases: [], name: "Goose", configPath: "~/.config/goose/config.yaml", configFormat: "yaml", remoteConfigKind: "gooseYaml", docUrl: "https://block.github.io/goose/docs/getting-started/using-extensions", tier: "oss-team", oss: true }, { id: "openclaw", aliases: ["openclaw-desktop"], name: "OpenClaw Desktop", configPath: "~/.openclaw/openclaw.json", configFormat: "json", remoteConfigKind: "openclawMcp", docUrl: "https://openclaw.ai/docs/mcp", tier: "oss-team", oss: true }, { id: "openhands", aliases: ["agent-canvas"], name: "OpenHands Desktop (Agent Canvas)", configPath: "Settings > MCP Servers", configFormat: "portal", remoteConfigKind: "mcpServers", docUrl: "https://docs.openhands.dev", tier: "oss-team", oss: true }, { id: "opencode", aliases: [], name: "OpenCode", configPath: "~/.config/opencode/opencode.json", configFormat: "json", remoteConfigKind: "opencodeMcp", docUrl: "https://opencode.ai/docs/mcp-servers", tier: "oss-team", oss: true }, { id: "jan", aliases: ["jan-desktop"], name: "Jan Desktop", configPath: "~/jan/settings/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://jan.ai/docs", tier: "oss-local", oss: true }, { id: "anythingllm", aliases: ["anythingllm-desktop"], name: "AnythingLLM", configPath: "~/.config/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json", configFormat: "json", remoteConfigKind: "anythingllmMcp", docUrl: "https://docs.anythingllm.com/mcp-compatibility/overview", tier: "oss-local", oss: true }, { id: "ollama", aliases: ["ollmcp"], name: "Ollama", configPath: "~/.ollama/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://ollama.com", tier: "oss-local", oss: true }, { id: "claude", aliases: ["claude-desktop", "claude-code", "cowork"], name: "Claude Desktop / Cowork / Code", configPath: "claude_desktop_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://support.claude.com", tier: "everyday", oss: false }, { id: "antigravity", aliases: ["gemini", "agy"], name: "Antigravity / Gemini", configPath: "~/.gemini/config/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://antigravity.google/docs", tier: "everyday", oss: false }, { id: "openai", aliases: ["chatgpt", "codex"], name: "OpenAI ChatGPT / Codex CLI", configPath: "~/.codex/config.toml", configFormat: "toml", remoteConfigKind: "tomlMcpServers", docUrl: "https://developers.openai.com/codex/mcp", tier: "everyday", oss: false }, { id: "m365-copilot", aliases: ["copilot"], name: "Microsoft 365 Copilot", configPath: "Teams Developer Portal", configFormat: "portal", remoteConfigKind: "mcpServers", docUrl: "https://learn.microsoft.com/microsoft-365-copilot/extensibility/", tier: "everyday", oss: false }, { id: "grok", aliases: ["grok-build"], name: "xAI Grok Build", configPath: "~/.grok/config.toml", configFormat: "toml", remoteConfigKind: "tomlMcpServers", docUrl: "https://docs.x.ai", tier: "everyday", oss: false }, { id: "zed", aliases: [], name: "Zed", configPath: "~/.config/zed/settings.json", configFormat: "json", remoteConfigKind: "zedContextServers", docUrl: "https://zed.dev/docs/assistant/model-context-protocol", tier: "ide", oss: true }, { id: "devin", aliases: [], name: "Devin Desktop", configPath: "~/.config/devin/mcp_config.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://docs.devin.ai", tier: "ide", oss: false }, { id: "github-copilot", aliases: ["vscode", "copilot-vscode"], name: "GitHub Copilot", configPath: ".vscode/mcp.json", configFormat: "json", remoteConfigKind: "vscodeServers", docUrl: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers", tier: "ide", oss: false }, { id: "cursor", aliases: [], name: "Cursor", configPath: "~/.cursor/mcp.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://docs.cursor.com/context/model-context-protocol", tier: "ide", oss: false }, { id: "windsurf", aliases: [], name: "Windsurf", configPath: "~/.codeium/windsurf/mcp_config.json", configFormat: "json", remoteConfigKind: "windsurfServerUrl", docUrl: "https://docs.windsurf.com/windsurf/mcp", tier: "ide", oss: false }, { id: "lmstudio", aliases: [], name: "LM Studio", configPath: "~/.lmstudio/mcp.json", configFormat: "json", remoteConfigKind: "mcpServers", docUrl: "https://lmstudio.ai/docs/app/plugins/mcp", tier: "ide", oss: false }] };
-
-// node_modules/@colorado-startups/character-kit/registry/oss-stack.json
-var oss_stack_default = {
-  schemaVersion: "1.0.0",
-  checkedAt: "2026-12-16",
-  defaultModelIds: [
-    "blender-3d",
-    "blender-mcp",
-    "blender-rigify",
-    "gltf-transform",
-    "meshoptimizer",
-    "ktx2-basis",
-    "comfyui-flux2-klein-4b",
-    "material-maker",
-    "comfyui-mochi-1",
-    "threejs-webgl",
-    "pixijs-2d",
-    "godot-mcp",
-    "kokoro-webaudio"
-  ],
-  domains: [
-    {
-      id: "game-design",
-      name: "Game Design & Physics",
-      description: "Open-source game engines, MCP authoring bridges, and rigid-body physics.",
-      tools: [
-        {
-          id: "godot-mcp",
-          name: "Godot MCP",
-          domain: "game-design",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://docs.godotengine.org",
-          checkedAt: "2026-12-16",
-          summary: "Godot Engine with MCP scene authoring bridge for 2D and 3D games."
-        },
-        {
-          id: "bevy",
-          name: "Bevy Engine",
-          domain: "game-design",
-          license: "MIT OR Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://bevyengine.org/learn/",
-          checkedAt: "2026-12-16",
-          summary: "Data-driven Rust ECS game engine with native and WebGPU rendering."
-        },
-        {
-          id: "rapier-physics",
-          name: "Rapier Physics",
-          domain: "game-design",
-          license: "Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://rapier.rs/docs/",
-          checkedAt: "2026-12-16",
-          summary: "Deterministic 2D and 3D physics engine for Rust and WebAssembly."
-        }
-      ]
-    },
-    {
-      id: "character-3d",
-      name: "3D Character & Geometry",
-      description: "Open-source 3D modeling, generative mesh synthesis, and glTF optimization.",
-      tools: [
-        {
-          id: "blender-3d",
-          name: "Blender 3D",
-          domain: "character-3d",
-          license: "GPL-3.0-or-later",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://docs.blender.org",
-          checkedAt: "2026-12-16",
-          summary: "Headless and GUI 3D character sculpting, modeling, and glTF export."
-        },
-        {
-          id: "blender-mcp",
-          name: "Blender MCP (mcp-for-blender)",
-          domain: "character-3d",
-          license: "GPL-3.0-or-later",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://github.com/ahujasid/blender-mcp",
-          checkedAt: "2026-12-16",
-          summary: "Model Context Protocol bridge for headless and live Blender 3D scene authoring."
-        },
-        {
-          id: "shap-e-mit",
-          name: "Shap-E",
-          domain: "character-3d",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          deprecated: true,
-          docUrl: "https://github.com/openai/shap-e",
-          checkedAt: "2026-12-16",
-          summary: "MIT-licensed implicit neural 3D asset generator retained for backwards compatibility."
-        },
-        {
-          id: "gltf-transform",
-          name: "glTF Transform",
-          domain: "character-3d",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://gltf-transform.dev",
-          checkedAt: "2026-12-16",
-          summary: "CLI and SDK for glTF 2.0 inspection, pruning, quantization, and packing."
-        },
-        {
-          id: "meshoptimizer",
-          name: "meshoptimizer",
-          domain: "character-3d",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://meshoptimizer.org",
-          checkedAt: "2026-12-16",
-          summary: "Vertex cache, overdraw, and meshlet compression for fast GPU uploads."
-        },
-        {
-          id: "ktx2-basis",
-          name: "Basis Universal KTX2",
-          domain: "character-3d",
-          license: "Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://github.com/BinomialLLC/basis_universal",
-          checkedAt: "2026-12-16",
-          summary: "GPU-compressed KTX2 supercompressed texture transcoder and encoder."
-        }
-      ]
-    },
-    {
-      id: "rigging-animation",
-      name: "Rigging & Animation",
-      description: "Open-source skeletal rigging, IK/FK controls, and keyframe export.",
-      tools: [
-        {
-          id: "blender-rigify",
-          name: "Blender Rigify",
-          domain: "rigging-animation",
-          license: "GPL-3.0-or-later",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://docs.blender.org/manual/en/latest/addons/rigging/rigify/index.html",
-          checkedAt: "2026-12-16",
-          summary: "Built-in Blender humanoid, quadruped, and facial armature generator."
-        }
-      ]
-    },
-    {
-      id: "images-pbr",
-      name: "Images & PBR Materials",
-      description: "Permissive image generation and procedural PBR texture authoring.",
-      tools: [
-        {
-          id: "comfyui-flux2-klein-4b",
-          name: "ComfyUI FLUX.2 [klein] 4B",
-          domain: "images-pbr",
-          license: "Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
-          checkedAt: "2026-12-16",
-          summary: "Apache-2.0 compact FLUX.2 [klein] 4B image generation pipeline running inside ComfyUI."
-        },
-        {
-          id: "comfyui-flux-schnell",
-          name: "ComfyUI FLUX.1 [schnell]",
-          domain: "images-pbr",
-          license: "Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          deprecated: true,
-          docUrl: "https://docs.comfy.org",
-          checkedAt: "2026-12-16",
-          summary: "Apache-2.0 FLUX.1 [schnell] pipeline retained for backwards compatibility."
-        },
-        {
-          id: "material-maker",
-          name: "Material Maker",
-          domain: "images-pbr",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://www.materialmaker.org",
-          checkedAt: "2026-12-16",
-          summary: "Procedural node-based PBR albedo, normal, roughness, and metallic baker."
-        }
-      ]
-    },
-    {
-      id: "videos-cutscenes",
-      name: "Videos & Cutscenes",
-      description: "Permissive video synthesis and hardware-accelerated transcoding.",
-      tools: [
-        {
-          id: "comfyui-mochi-1",
-          name: "ComfyUI Mochi 1",
-          domain: "videos-cutscenes",
-          license: "Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://github.com/genmoai/mochi",
-          checkedAt: "2026-12-16",
-          summary: "Apache-2.0 open video generation workflow orchestrated via ComfyUI."
-        },
-        {
-          id: "ffmpeg-webcodecs",
-          name: "FFmpeg & WebCodecs",
-          domain: "videos-cutscenes",
-          license: "LGPL-2.1-or-later",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://ffmpeg.org/documentation.html",
-          checkedAt: "2026-12-16",
-          summary: "Cross-platform cutscene encoding, muxing, and browser WebCodecs playback."
-        }
-      ]
-    },
-    {
-      id: "web-3d-interactivity",
-      name: "Web 3D & Interactivity",
-      description: "Browser WebGL and WebGPU 3D engines for interactive character scenes.",
-      tools: [
-        {
-          id: "threejs-webgl",
-          name: "Three.js",
-          domain: "web-3d-interactivity",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://threejs.org/docs/",
-          checkedAt: "2026-12-16",
-          summary: "Lightweight MIT WebGL and WebGPU 3D scene graph and glTF renderer."
-        },
-        {
-          id: "babylonjs-webgpu",
-          name: "Babylon.js",
-          domain: "web-3d-interactivity",
-          license: "Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://doc.babylonjs.com",
-          checkedAt: "2026-12-16",
-          summary: "Apache-2.0 WebGPU and WebGL2 real-time engine with PBR and physics."
-        },
-        {
-          id: "playcanvas-engine",
-          name: "PlayCanvas Engine",
-          domain: "web-3d-interactivity",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://developer.playcanvas.com",
-          checkedAt: "2026-12-16",
-          summary: "MIT WebGL2 and WebGPU runtime with glTF animation and spatial audio."
-        }
-      ]
-    },
-    {
-      id: "vector-2d-ui",
-      name: "Vector, 2D & UI Motion",
-      description: "GPU-accelerated 2D sprites, vector graphics, and interactive state machines.",
-      tools: [
-        {
-          id: "pixijs-2d",
-          name: "PixiJS",
-          domain: "vector-2d-ui",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://pixijs.com/guides",
-          checkedAt: "2026-12-16",
-          summary: "MIT 2D WebGL and WebGPU renderer for sprites, HUDs, and particles."
-        },
-        {
-          id: "rive-oss-runtime",
-          name: "Rive Open-Source Runtime",
-          domain: "vector-2d-ui",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://rive.app/docs/runtimes/getting-started",
-          checkedAt: "2026-12-16",
-          summary: "MIT-licensed player runtimes for interactive vector state machines."
-        },
-        {
-          id: "thorvg-lottie",
-          name: "ThorVG Lottie",
-          domain: "vector-2d-ui",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://www.thorvg.org",
-          checkedAt: "2026-12-16",
-          summary: "MIT vector graphics and Lottie animation engine in C++ and Wasm."
-        }
-      ]
-    },
-    {
-      id: "audio-voice-sfx",
-      name: "Audio, Voice & SFX",
-      description: "Permissive speech synthesis and browser Web Audio SFX pipelines.",
-      tools: [
-        {
-          id: "kokoro-webaudio",
-          name: "Kokoro WebAudio",
-          domain: "audio-voice-sfx",
-          license: "Apache-2.0",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://github.com/hexgrad/kokoro",
-          checkedAt: "2026-12-16",
-          summary: "Apache-2.0 compact neural TTS paired with Web Audio spatial mixing."
-        },
-        {
-          id: "chatterbox-tts",
-          name: "Chatterbox TTS",
-          domain: "audio-voice-sfx",
-          license: "MIT",
-          costUsd: 0,
-          commercialUse: true,
-          docUrl: "https://github.com/resemble-ai/chatterbox",
-          checkedAt: "2026-12-16",
-          summary: "MIT expressive neural voice synthesis model with emotion control."
-        }
-      ]
-    }
-  ],
-  communityCappedOptional: [
-    {
-      id: "ltx-video",
-      name: "LTX-Video",
-      domain: "videos-cutscenes",
-      license: "LTX-Video Community License",
-      revenueCapUsd: 1e7,
-      revenueCapLabel: "<$10M",
-      costUsd: 0,
-      commercialUse: true,
-      enabledByDefault: false,
-      docUrl: "https://github.com/Lightricks/LTX-Video",
-      checkedAt: "2026-12-16",
-      summary: "Optional video model under <$10M annual revenue cap; disabled by default."
-    },
-    {
-      id: "ltx-2",
-      name: "LTX-2",
-      domain: "videos-cutscenes",
-      license: "LTX-2 Community License",
-      revenueCapUsd: 1e7,
-      revenueCapLabel: "<$10M",
-      costUsd: 0,
-      commercialUse: true,
-      enabledByDefault: false,
-      deprecated: true,
-      docUrl: "https://github.com/Lightricks/LTX-2",
-      checkedAt: "2026-12-16",
-      summary: "Optional audio-video model under <$10M annual revenue cap; disabled by default and superseded by LTX-2.5."
-    },
-    {
-      id: "ltx-2.5",
-      name: "LTX-2.5",
-      domain: "videos-cutscenes",
-      license: "LTX-2.x Community License",
-      revenueCapUsd: 1e7,
-      revenueCapLabel: "<$10M",
-      costUsd: 0,
-      commercialUse: true,
-      enabledByDefault: false,
-      docUrl: "https://huggingface.co/Lightricks/LTX-2.5",
-      checkedAt: "2026-12-16",
-      summary: "Optional audio-video model under <$10M annual revenue cap; disabled by default."
-    },
-    {
-      id: "fish-audio-drama-3",
-      name: "Fish Audio Drama 3",
-      domain: "audio-voice-sfx",
-      license: "Fish Audio Community License v1.0",
-      revenueCapUsd: 5e5,
-      revenueCapLabel: "<$500K",
-      costUsd: 0,
-      commercialUse: true,
-      enabledByDefault: false,
-      docUrl: "https://huggingface.co/fishaudio/drama-3",
-      checkedAt: "2026-12-16",
-      summary: "Optional expressive voice dialogue model under <$500K annual revenue cap; disabled by default."
-    },
-    {
-      id: "stable-audio-open",
-      name: "Stable Audio Open",
-      domain: "audio-voice-sfx",
-      license: "Stability AI Community License",
-      revenueCapUsd: 1e6,
-      revenueCapLabel: "<$1M",
-      costUsd: 0,
-      commercialUse: true,
-      enabledByDefault: false,
-      docUrl: "https://huggingface.co/stabilityai/stable-audio-open-1.0",
-      checkedAt: "2026-12-16",
-      summary: "Optional stereo SFX and music model under <$1M annual revenue cap; disabled by default."
-    }
-  ],
-  optionalPaidAdapters: {
-    meshy3d: {
-      id: "meshy3d",
-      name: "Meshy 3D",
-      domain: "character-3d",
-      enabledByDefault: false,
-      ossDefaultIds: ["blender-3d", "blender-mcp", "gltf-transform"],
-      docUrl: "https://docs.meshy.ai",
-      checkedAt: "2026-12-16",
-      summary: "Optional paid 3D adapter; disabled by default in favor of $0 OSS Blender 3D, Blender MCP, and glTF Transform."
-    },
-    riveEditor: {
-      id: "riveEditor",
-      name: "Rive Editor",
-      domain: "vector-2d-ui",
-      enabledByDefault: false,
-      ossDefaultIds: ["rive-oss-runtime", "pixijs-2d", "thorvg-lottie"],
-      docUrl: "https://rive.app/docs",
-      checkedAt: "2026-12-16",
-      summary: "Optional paid Rive Editor adapter; disabled by default in favor of $0 MIT Rive OSS Runtime, PixiJS, and ThorVG."
-    },
-    elevenLabs: {
-      id: "elevenLabs",
-      name: "ElevenLabs",
-      domain: "audio-voice-sfx",
-      enabledByDefault: false,
-      ossDefaultIds: ["kokoro-webaudio", "chatterbox-tts"],
-      docUrl: "https://elevenlabs.io/docs",
-      checkedAt: "2026-12-16",
-      summary: "Optional paid voice adapter; disabled by default in favor of $0 OSS Kokoro WebAudio and Chatterbox TTS."
-    },
-    suno: {
-      id: "suno",
-      name: "Suno",
-      domain: "audio-voice-sfx",
-      enabledByDefault: false,
-      ossDefaultIds: ["kokoro-webaudio"],
-      docUrl: "https://suno.com",
-      checkedAt: "2026-12-16",
-      summary: "Optional paid music adapter; disabled by default, falling back to $0 Web Audio SFX and voice synthesis via Kokoro WebAudio (no OSS music generator in default catalog)."
-    },
-    briaFibo2: {
-      id: "briaFibo2",
-      name: "Bria Fibo 2.0",
-      domain: "images-pbr",
-      enabledByDefault: false,
-      ossDefaultIds: ["comfyui-flux2-klein-4b", "material-maker"],
-      revenueCapUsd: 2e6,
-      freeCallsPerMonth: 2e3,
-      cardRequired: true,
-      overageUsdPerCall: 0.04,
-      fineTuningIncluded: false,
-      attributionRequired: true,
-      docUrl: "https://platform.bria.ai/licensing/pricing?model=fibo-2",
-      checkedAt: "2026-12-16",
-      summary: "Optional paid image adapter (2,000 free calls/month with card, $0.04/call overage, <$2M cap, attribution required); disabled by default in favor of $0 OSS FLUX.2 [klein] 4B and Material Maker."
-    }
-  },
-  excludedModelTokens: [
-    "trellis",
-    "unirig",
-    "omnigen2",
-    "hunyuan3d",
-    "hunyuan",
-    "triposf",
-    "triposr",
-    "tripo3d",
-    "kling",
-    "hailuo",
-    "vidu",
-    "wan2",
-    "wan",
-    "cogvideo",
-    "seedance",
-    "cosyvoice",
-    "step-audio",
-    "deepseek",
-    "qwen",
-    "kimi",
-    "moonshot",
-    "zhipu",
-    "zhipuai",
-    "bigmodel",
-    "glm",
-    "minimax",
-    "minimaxi",
-    "ernie",
-    "doubao",
-    "trae",
-    "baidu",
-    "alibaba",
-    "aliyun",
-    "alibabacloud",
-    "aliyuncs",
-    "tencent",
-    "bytedance",
-    "volces",
-    "baichuan",
-    "sensetime",
-    "lingyiwanwu",
-    "flux-1-dev",
-    "flux-dev",
-    "piper1-gpl",
-    "ming-image",
-    "inclusionai",
-    "baai"
-  ]
-};
-
-// node_modules/@colorado-startups/character-kit/registry/index.mjs
-var REGISTRY_VERSION = ai_clients_default.schemaVersion;
-var CHECKED_AT = ai_clients_default.checkedAt;
-var AI_CLIENTS = Object.freeze(ai_clients_default.clients);
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/edge/url.js
 var PRC_BLOCKED_DOMAINS = Object.freeze([
   "deepseek.com",
   "moonshot.ai",
@@ -761,82 +261,8 @@ var PRC_BLOCKED_DOMAINS = Object.freeze([
   "lingyiwanwu.com",
   "gitee.com"
 ]);
-var CLIENT_TIERS = Object.freeze(["oss-team", "oss-local", "everyday", "ide"]);
-var VALID_TIERS = new Set(CLIENT_TIERS);
-function buildLookup(clients) {
-  const byId = /* @__PURE__ */ new Map();
-  const aliasToId = /* @__PURE__ */ new Map();
-  for (const client of clients) {
-    byId.set(client.id, client);
-    aliasToId.set(client.id, client.id);
-    if (Array.isArray(client.aliases)) {
-      for (const alias of client.aliases) {
-        aliasToId.set(alias, client.id);
-      }
-    }
-  }
-  return { byId, aliasToId };
-}
-var DEFAULT_LOOKUP = buildLookup(AI_CLIENTS);
-function cloneJsonValue2(value) {
-  if (value === null || typeof value !== "object") {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => cloneJsonValue2(item));
-  }
-  const copy = {};
-  for (const key of Object.keys(value)) {
-    Object.defineProperty(copy, key, {
-      value: cloneJsonValue2(value[key]),
-      enumerable: true,
-      writable: true,
-      configurable: true
-    });
-  }
-  return copy;
-}
-function deepFreeze2(value) {
-  if (value === null || typeof value !== "object") {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      deepFreeze2(item);
-    }
-    return Object.freeze(value);
-  }
-  for (const key of Object.keys(value)) {
-    deepFreeze2(value[key]);
-  }
-  return Object.freeze(value);
-}
-var OSS_CREATIVE_STACK = deepFreeze2(cloneJsonValue2(oss_stack_default));
-var OSS_STACK_DOMAINS = OSS_CREATIVE_STACK.domains;
-var DEFAULT_OSS_MODEL_IDS = OSS_CREATIVE_STACK.defaultModelIds;
-var OPTIONAL_PAID_ADAPTERS = OSS_CREATIVE_STACK.optionalPaidAdapters;
-var EXCLUDED_OSS_MODEL_TOKENS = OSS_CREATIVE_STACK.excludedModelTokens;
-var EMPTY_OSS_TOOLS = Object.freeze([]);
-var REQUIRED_PAID_ADAPTER_IDS = Object.freeze(["meshy3d", "riveEditor", "elevenLabs", "suno", "briaFibo2"]);
-function buildOssStackIndex(stack) {
-  const domainById = /* @__PURE__ */ new Map();
-  const domainToolById = /* @__PURE__ */ new Map();
-  const allToolById = /* @__PURE__ */ new Map();
-  for (const domain of stack.domains) {
-    domainById.set(domain.id, domain);
-    for (const tool of domain.tools) {
-      domainToolById.set(tool.id, tool);
-      allToolById.set(tool.id, tool);
-    }
-  }
-  for (const optionalTool of stack.communityCappedOptional) {
-    allToolById.set(optionalTool.id, optionalTool);
-  }
-  return { domainById, domainToolById, allToolById };
-}
-var OSS_STACK_INDEX = buildOssStackIndex(OSS_CREATIVE_STACK);
 
-// node_modules/@colorado-startups/character-kit/packages/worker/server-card.mjs
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/edge/server-card.js
 var SERVER_CARD_CORS_HEADERS = Object.freeze([
   Object.freeze(["access-control-allow-origin", "*"]),
   Object.freeze(["access-control-allow-methods", "GET, HEAD, OPTIONS"]),
@@ -844,54 +270,470 @@ var SERVER_CARD_CORS_HEADERS = Object.freeze([
   Object.freeze(["access-control-expose-headers", "ETag"])
 ]);
 
-// packages/core/clients.ts
-var PRC_BLOCKED_DOMAINS2 = Object.freeze([
-  "deepseek.com",
-  "moonshot.ai",
-  "moonshot.cn",
-  "zhipuai.cn",
-  "zhipuai.com",
-  "bigmodel.cn",
-  "baichuan-ai.com",
-  "minimax.chat",
-  "minimaxi.com",
-  "01.ai",
-  "aliyun.com",
-  "alibabacloud.com",
-  "aliyuncs.com",
-  "volces.com",
-  "bytedance.com",
-  "baidu.com",
-  "baidubce.com",
-  "bcebos.com",
-  "tencent.com",
-  "qcloud.com",
-  "huaweicloud.com",
-  "sensetime.com",
-  "lingyiwanwu.com",
-  "gitee.com",
-  "doubao.com",
-  "qwen.ai",
-  "trae.ai"
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/edge/gates.js
+var DEFAULT_MAX_BODY_BYTES = 512 * 1024;
+var encoder = new TextEncoder();
+
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/edge/link-relay.js
+var DEFAULT_LINK_BODY_LIMIT = 512 * 1024;
+var DEFAULT_LINK_WAIT_MS = 5 * 6e4;
+var DEFAULT_FORWARD_HEADERS = Object.freeze([
+  "content-type",
+  "accept",
+  "mcp-session-id",
+  "mcp-protocol-version",
+  "last-event-id"
 ]);
-var AI_CLIENTS2 = ai_clients_default.clients;
+var DEFAULT_RETURN_HEADERS = Object.freeze([
+  "content-type",
+  "mcp-session-id",
+  "cache-control"
+]);
+var encoder2 = new TextEncoder();
+
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/edge/mcp.js
+var SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05"
+]);
+var LATEST_PROTOCOL_VERSION = "2026-07-28";
+var DEFAULT_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+var LEGACY_PROTOCOL_VERSION = "2025-06-18";
+var DUAL_SPEC_PROTOCOL_VERSIONS = Object.freeze([
+  LATEST_PROTOCOL_VERSION,
+  ...SUPPORTED_PROTOCOL_VERSIONS
+]);
+
+// node_modules/@colorado-startups/character-kit/packages/worker/auth.mjs
+var enc = new TextEncoder();
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/core/types.js
+var PQ_ALGORITHMS = {
+  signing: "ML-DSA-65",
+  kem: "ML-KEM-768",
+  tlsKeyExchangeGroup: "X25519MLKEM768",
+  aead: "AES-256-GCM",
+  kdf: "HKDF-SHA-256",
+  legacyMac: "HMAC-SHA256"
+};
+var COMPATIBLE_D1_AUTH_TABLES = [
+  "community_members",
+  "member_sessions",
+  "member_auth_tokens",
+  "member_preferences",
+  "member_sources",
+  "email_suppressions",
+  "member_quests",
+  "member_oauth_identities"
+];
+var ISOLATED_TENANT_TABLES = ["founders_waitlist"];
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/core/pq-crypto.js
+var DEFAULT_ALLOWED_PQ_TLS_GROUPS = [PQ_ALGORITHMS.tlsKeyExchangeGroup];
+var textEncoder = new TextEncoder();
+var textDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/cloudflare-d1/password.js
+var PBKDF2_ITERATIONS = 1e5;
+var PBKDF2_HASH_BITS = 256;
+var PBKDF2_HASH_BYTES = PBKDF2_HASH_BITS / 8;
+var PASSWORD_HASH_VERSION = "v1";
+var PASSWORD_HASH_ALG = "pbkdf2-sha256";
+var DUMMY_PASSWORD_HASH = `${PASSWORD_HASH_VERSION}$${PASSWORD_HASH_ALG}$${PBKDF2_ITERATIONS}$${"A".repeat(22)}$${"A".repeat(43)}`;
+var textEncoder2 = new TextEncoder();
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/cloudflare-d1/schema.js
+var COMPATIBLE_TABLE_SET = new Set(COMPATIBLE_D1_AUTH_TABLES);
+var ISOLATED_TABLE_SET = new Set(ISOLATED_TENANT_TABLES);
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/cloudflare-d1/security.js
+var MAX_AUTH_JSON_BYTES = 16 * 1024;
+var textEncoder3 = new TextEncoder();
+var textDecoder2 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/cloudflare-d1/step-up.js
+var STEP_UP_METHODS = ["totp", "recovery_code", "passkey", "password"];
+var STEP_UP_METHOD_SET = new Set(STEP_UP_METHODS);
+var textEncoder4 = new TextEncoder();
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/federation/oidc.js
+var textEncoder5 = new TextEncoder();
+var textDecoder3 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/federation/jwks.js
+var MAX_FEDERATION_JWKS_BYTES = 128 * 1024;
+var DEFAULT_JWKS_CACHE_TTL_MS = 5 * 6e4;
+var textEncoder6 = new TextEncoder();
+var textDecoder4 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/oauth/crypto.js
+var MAX_JWKS_BYTES = 64 * 1024;
+var textEncoder7 = new TextEncoder();
+var textDecoder5 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// node_modules/@colorado-startups/post-quantum-encrypted-logins/dist/packages/federation/handlers.js
+var textDecoder6 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// node_modules/@colorado-startups/character-kit/packages/worker/federation.mjs
+var EMBED_SURFACE_MODES = Object.freeze(["iframe", "web-component", "fragment", "mcp-app"]);
+var EMBED_AUTH_MODES = Object.freeze(["none", "verified-session", "oauth2-pkce"]);
+var EMBED_ALLOWED_SANDBOX_TOKENS = Object.freeze([
+  "allow-scripts",
+  "allow-forms",
+  "allow-popups",
+  "allow-popups-to-escape-sandbox",
+  "allow-same-origin",
+  "allow-downloads",
+  "allow-top-navigation-by-user-activation"
+]);
+var QUEST_HOOK_VERIFICATION_MODES = Object.freeze([
+  "self_report",
+  "server_action",
+  "signed_evidence"
+]);
+var NON_DUPLICATING_DOMAIN_API_BOUNDARIES = Object.freeze([
+  "directories",
+  "leaderboards",
+  "perks",
+  "calendars",
+  "forums"
+]);
+var EMBED_MODE_SET = new Set(EMBED_SURFACE_MODES);
+var EMBED_AUTH_SET = new Set(EMBED_AUTH_MODES);
+var SANDBOX_TOKEN_SET = new Set(EMBED_ALLOWED_SANDBOX_TOKENS);
+var QUEST_MODE_SET = new Set(QUEST_HOOK_VERIFICATION_MODES);
+
+// node_modules/@colorado-startups/character-kit/packages/worker/stdio-server.mjs
+var textEncoder8 = new TextEncoder();
+var textDecoder7 = new TextDecoder("utf-8");
+
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/core/limits.js
+var CLOUDFLARE_FREE_TIER_LIMITS = Object.freeze({
+  workersAi: Object.freeze({
+    neuronsPerDay: 1e4,
+    resetUtc: "00:00",
+    quotaExceededStatus: 429,
+    costUsd: 0
+  }),
+  workers: Object.freeze({
+    requestsPerDay: 1e5,
+    requestsPerDaySafeCap: 9e4,
+    cpuMsPerInvocation: 10,
+    cronTriggersPerAccountLimit: 5,
+    cronTriggersPerAccountSafeCap: 4,
+    workersPerAccountLimit: 100,
+    workersPerAccountSafeCap: 90,
+    staticAssetsPerVersionLimit: 2e4,
+    staticAssetsPerVersionSafeCap: 18e3,
+    resetUtc: "00:00",
+    quotaExceededStatus: 429,
+    costUsd: 0
+  }),
+  d1: Object.freeze({
+    storageGb: 5,
+    storageGbSafeCap: 4.5,
+    accountStorageBytesLimit: 5e9,
+    accountStorageBytesSafeCap: 45e8,
+    maxDatabaseMbLimit: 500,
+    maxDatabaseMbSafeCap: 450,
+    maxDatabaseBytesLimit: 5e8,
+    maxDatabaseBytesSafeCap: 45e7,
+    databasesPerAccountLimit: 10,
+    databasesPerAccountSafeCap: 9,
+    rowsReadPerDay: 5e6,
+    rowsReadPerDaySafeCap: 45e5,
+    rowsWrittenPerDay: 1e5,
+    rowsWrittenPerDaySafeCap: 9e4,
+    queriesPerInvocationLimit: 1e3,
+    boundParamsPerQueryLimit: 100,
+    maxRowBytesLimit: 2e6,
+    timeTravelDays: 7,
+    resetUtc: "00:00",
+    quotaExceededStatus: 429,
+    costUsd: 0
+  }),
+  kv: Object.freeze({
+    readsPerDayLimit: 1e5,
+    readsPerDaySafeCap: 9e4,
+    writesPerDayLimit: 1e3,
+    writesPerDaySafeCap: 900,
+    writesPerSecondPerKeyLimit: 1,
+    deletesPerDayLimit: 1e3,
+    deletesPerDaySafeCap: 900,
+    listsPerDayLimit: 1e3,
+    listsPerDaySafeCap: 900,
+    storageGbLimit: 1,
+    storageGbSafeCap: 0.9,
+    storageBytesLimit: 1e9,
+    storageBytesSafeCap: 9e8,
+    maxNamespacesPerAccount: 1e3,
+    safeNamespacesCap: 900,
+    maxKeyBytes: 512,
+    maxMetadataBytes: 1024,
+    maxValueMib: 25,
+    maxValueBytes: 26214400,
+    resetUtc: "00:00",
+    quotaExceededStatus: 429,
+    costUsd: 0
+  }),
+  workflows: Object.freeze({
+    stepsPerDayLimit: 3e3,
+    stepsPerDaySafeCap: 2700,
+    maxStepsPerInstance: 1024,
+    safeStepsPerInstanceCap: 920,
+    maxPersistedStateMbPerInstance: 100,
+    safePersistedStateMbPerInstanceCap: 90,
+    maxPersistedStateBytesPerInstance: 1e8,
+    safePersistedStateBytesPerInstanceCap: 9e7,
+    maxConcurrentInstancesPerAccount: 100,
+    safeConcurrentInstancesCap: 90,
+    maxSubrequestsPerInstance: 50,
+    safeSubrequestsPerInstanceCap: 45,
+    completedStateRetentionDays: 3,
+    cpuMsPerStep: 10,
+    resetUtc: "00:00",
+    quotaExceededStatus: 429,
+    costUsd: 0
+  }),
+  r2: Object.freeze({
+    storageGbLimit: 10,
+    storageGbSafeCap: 9,
+    classAOpsPerMonthLimit: 1e6,
+    classAOpsPerMonthSafeCap: 1e5,
+    classBOpsPerMonthLimit: 1e7
+  }),
+  durableObjects: Object.freeze({
+    requestsPerDayLimit: 1e5,
+    requestsPerDaySafeCap: 9e4,
+    gbSecondsPerDayLimit: 13e3,
+    gbSecondsPerDaySafeCap: 11700,
+    sqlRowsReadPerDayLimit: 5e6,
+    sqlRowsReadPerDaySafeCap: 45e5,
+    sqlRowsWrittenPerDayLimit: 1e5,
+    sqlRowsWrittenPerDaySafeCap: 9e4,
+    storageGbLimit: 5,
+    storageGbSafeCap: 4.5,
+    storageBytesLimit: 5e9,
+    storageBytesSafeCap: 45e8,
+    perObjectStorageGbLimit: 1,
+    perObjectStorageGbSafeCap: 0.9,
+    perObjectStorageBytesLimit: 1e9,
+    perObjectStorageBytesSafeCap: 9e8,
+    maxClassesPerAccount: 100,
+    safeClassesCap: 90,
+    alarmWallTimeSecondsMax: 900,
+    memoryMb: 128,
+    minAlarmIntervalMs: 6e4,
+    resetUtc: "00:00",
+    quotaExceededStatus: 429,
+    costUsd: 0
+  }),
+  artifacts: Object.freeze({
+    opsPerDayLimit: 1e3,
+    opsPerDaySafeCap: 900,
+    standardOpWeight: 1,
+    contentReadsPerBilledOp: 100,
+    tokenOpsPerBilledOp: 5,
+    accountStorageMbLimit: 100,
+    accountStorageMbSafeCap: 90,
+    accountStorageBytesLimit: 1e8,
+    accountStorageBytesSafeCap: 9e7,
+    repoStorageMbLimit: 32,
+    repoStorageMbSafeCap: 28,
+    repoStorageBytesLimit: 32e6,
+    repoStorageBytesSafeCap: 28e6,
+    maxPushMib: 64,
+    maxPushBytes: 67108864,
+    maxFileMib: 32,
+    maxFileBytes: 33554432,
+    maxObjectsPerPush: 5e4,
+    maxRefUpdatesMib: 1,
+    maxRefUpdatesBytes: 1048576,
+    maxEntriesPerFolder: 1e5,
+    maxReposPerAccount: 1e3,
+    safeReposCap: 900,
+    rateLimitRequestsPer10Seconds: 2e3,
+    rateLimitWindowSeconds: 10,
+    namespaceMinLength: 2,
+    namespaceMaxLength: 63,
+    repoMinLength: 1,
+    repoMaxLength: 255,
+    tokenTtlMinSeconds: 60,
+    tokenTtlMaxSeconds: 31536e3,
+    resetUtc: "00:00",
+    quotaExceededStatus: 429,
+    costUsd: 0
+  })
+});
+var RESEND_FREE_TIER_LIMITS = Object.freeze({
+  maxContactsLimit: 1e3,
+  safeContactCap: 950,
+  reservationLeaseSeconds: 60,
+  emailsPerMonthLimit: 3e3,
+  emailsPerDayLimit: 100
+});
+
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/artifacts/guard.js
+var ARTIFACTS_FREE_TIER_LIMITS = CLOUDFLARE_FREE_TIER_LIMITS.artifacts;
+var ARTIFACTS_SPEND_METERS = Object.freeze({
+  dailyOps: "artifacts_ops"
+});
+
+// node_modules/@colorado-startups/character-kit/packages/worker/artifacts.mjs
+var ARTIFACTS_ERROR_CODES = Object.freeze({
+  AUTH_INSUFFICIENT_SCOPE: 10003,
+  GATE_DENIED: 10004,
+  INVALID_INPUT: 10100,
+  INVALID_REPO_NAME: 10101,
+  INVALID_TTL: 10103,
+  NOT_FOUND: 10200,
+  ALREADY_EXISTS: 10201,
+  IMPORT_IN_PROGRESS: 10302,
+  FORK_IN_PROGRESS: 10303,
+  CREATE_IN_PROGRESS: 10304,
+  NAMESPACE_DELETION_IN_PROGRESS: 10305,
+  NAMESPACE_ACTIVATION_IN_PROGRESS: 10306,
+  OPS_LIMIT_EXCEEDED: 10307,
+  STORAGE_LIMIT_EXCEEDED: 10308,
+  REPO_COUNT_LIMIT_EXCEEDED: 10309,
+  UPSTREAM_UNAVAILABLE: 10401,
+  MEMORY_LIMIT: 10402,
+  RATE_LIMITED: 10403
+});
+var IN_PROGRESS_SET = /* @__PURE__ */ new Set([
+  ARTIFACTS_ERROR_CODES.IMPORT_IN_PROGRESS,
+  ARTIFACTS_ERROR_CODES.FORK_IN_PROGRESS,
+  ARTIFACTS_ERROR_CODES.CREATE_IN_PROGRESS,
+  ARTIFACTS_ERROR_CODES.NAMESPACE_DELETION_IN_PROGRESS,
+  ARTIFACTS_ERROR_CODES.NAMESPACE_ACTIVATION_IN_PROGRESS
+]);
+var QUOTA_SET = /* @__PURE__ */ new Set([
+  ARTIFACTS_ERROR_CODES.OPS_LIMIT_EXCEEDED,
+  ARTIFACTS_ERROR_CODES.STORAGE_LIMIT_EXCEEDED,
+  ARTIFACTS_ERROR_CODES.REPO_COUNT_LIMIT_EXCEEDED,
+  ARTIFACTS_ERROR_CODES.RATE_LIMITED,
+  ARTIFACTS_ERROR_CODES.MEMORY_LIMIT
+]);
+var NAMED_CODE_MAP = /* @__PURE__ */ new Map([
+  ["AUTH_INSUFFICIENT_SCOPE", ARTIFACTS_ERROR_CODES.AUTH_INSUFFICIENT_SCOPE],
+  ["GATE_DENIED", ARTIFACTS_ERROR_CODES.GATE_DENIED],
+  ["INVALID_INPUT", ARTIFACTS_ERROR_CODES.INVALID_INPUT],
+  ["INVALID_REPO_NAME", ARTIFACTS_ERROR_CODES.INVALID_REPO_NAME],
+  ["INVALID_TTL", ARTIFACTS_ERROR_CODES.INVALID_TTL],
+  ["NOT_FOUND", ARTIFACTS_ERROR_CODES.NOT_FOUND],
+  ["ALREADY_EXISTS", ARTIFACTS_ERROR_CODES.ALREADY_EXISTS],
+  ["IMPORT_IN_PROGRESS", ARTIFACTS_ERROR_CODES.IMPORT_IN_PROGRESS],
+  ["FORK_IN_PROGRESS", ARTIFACTS_ERROR_CODES.FORK_IN_PROGRESS],
+  ["CREATE_IN_PROGRESS", ARTIFACTS_ERROR_CODES.CREATE_IN_PROGRESS],
+  ["NAMESPACE_DELETION_IN_PROGRESS", ARTIFACTS_ERROR_CODES.NAMESPACE_DELETION_IN_PROGRESS],
+  ["NAMESPACE_ACTIVATION_IN_PROGRESS", ARTIFACTS_ERROR_CODES.NAMESPACE_ACTIVATION_IN_PROGRESS],
+  ["OPS_LIMIT_EXCEEDED", ARTIFACTS_ERROR_CODES.OPS_LIMIT_EXCEEDED],
+  ["STORAGE_LIMIT_EXCEEDED", ARTIFACTS_ERROR_CODES.STORAGE_LIMIT_EXCEEDED],
+  ["REPO_COUNT_LIMIT_EXCEEDED", ARTIFACTS_ERROR_CODES.REPO_COUNT_LIMIT_EXCEEDED],
+  ["UPSTREAM_UNAVAILABLE", ARTIFACTS_ERROR_CODES.UPSTREAM_UNAVAILABLE],
+  ["MEMORY_LIMIT", ARTIFACTS_ERROR_CODES.MEMORY_LIMIT],
+  ["RATE_LIMITED", ARTIFACTS_ERROR_CODES.RATE_LIMITED]
+]);
+
+// node_modules/@colorado-startups/cloudflare-free-tier-guard/dist/packages/durable-objects/guard.js
+var DO_LIMITS = CLOUDFLARE_FREE_TIER_LIMITS.durableObjects;
+var DURABLE_OBJECT_DEFAULT_MEMORY_MB = DO_LIMITS.memoryMb;
+var DURABLE_OBJECT_MIN_ALARM_INTERVAL_MS = DO_LIMITS.minAlarmIntervalMs;
+var DURABLE_OBJECT_SPEND_METERS = Object.freeze({
+  requests: "do_requests",
+  gbSecondsMilli: "do_gb_ms",
+  sqlRowsRead: "do_sql_rows_read",
+  sqlRowsWritten: "do_sql_rows_written",
+  alarms: "do_alarms"
+});
+
+// node_modules/@colorado-startups/character-kit/packages/worker/alarm-scheduler.mjs
+var DO_ALARM_SCHEDULER_MIGRATION_STATEMENTS = Object.freeze([
+  `CREATE TABLE IF NOT EXISTS do_alarm_jobs (
+    job_id TEXT PRIMARY KEY,
+    interval_ms INTEGER NOT NULL,
+    next_run_at_ms INTEGER NOT NULL,
+    occurrence_scheduled_at_ms INTEGER,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    one_shot INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_retries INTEGER NOT NULL DEFAULT 5,
+    base_backoff_ms INTEGER NOT NULL DEFAULT 60000,
+    max_backoff_ms INTEGER NOT NULL DEFAULT 3600000,
+    estimated_duration_ms INTEGER,
+    estimated_sql_rows_read INTEGER,
+    estimated_sql_rows_written INTEGER,
+    custom_idempotency_key TEXT,
+    last_run_at_ms INTEGER,
+    last_completed_at_ms INTEGER,
+    last_idempotency_key TEXT,
+    last_error TEXT,
+    active_run_key TEXT,
+    active_idempotency_key TEXT,
+    lease_expires_at_ms INTEGER,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS idx_do_alarm_jobs_enabled_next ON do_alarm_jobs (enabled, next_run_at_ms, job_id)",
+  `CREATE TABLE IF NOT EXISTS do_alarm_idempotency (
+    idempotency_key TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    scheduled_for_ms INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    completed_at_ms INTEGER NOT NULL,
+    expires_at_ms INTEGER NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS idx_do_alarm_idempotency_expires ON do_alarm_idempotency (expires_at_ms)"
+]);
+var DO_ALARM_SCHEDULER_MIGRATION_SQL = DO_ALARM_SCHEDULER_MIGRATION_STATEMENTS.join(";\n") + ";";
+var DEFAULT_DO_ALARM_SCHEDULER_OPTIONS = Object.freeze({
+  minIntervalMs: DURABLE_OBJECT_MIN_ALARM_INTERVAL_MS,
+  maxWallTimeMs: 9e5,
+  maxRetries: 5,
+  baseBackoffMs: DURABLE_OBJECT_MIN_ALARM_INTERVAL_MS,
+  maxBackoffMs: 36e5,
+  leaseMs: 3e5,
+  idempotencyTtlMs: 864e5,
+  maxJobsPerAlarm: 20,
+  maxPayloadBytes: 16384,
+  maxJobs: 100,
+  perObjectStorageBytesCap: 45e6,
+  estimatedDurationMsPerAlarm: 1e3,
+  estimatedSqlRowsReadPerAlarm: 50,
+  estimatedSqlRowsWrittenPerAlarm: 20,
+  activeObjects: 1,
+  onMaxRetries: "dead_letter"
+});
+var UTF8_ENCODER2 = new TextEncoder();
+
+// webseidon-slim-registry:slim-character-kit-registry
+var PRC_BLOCKED_DOMAINS2 = Object.freeze(["deepseek.com", "moonshot.ai", "moonshot.cn", "zhipuai.cn", "zhipuai.com", "bigmodel.cn", "baichuan-ai.com", "minimax.chat", "minimaxi.com", "01.ai", "aliyun.com", "alibabacloud.com", "aliyuncs.com", "volces.com", "bytedance.com", "baidu.com", "bcebos.com", "tencent.com", "qcloud.com", "huaweicloud.com", "sensetime.com", "lingyiwanwu.com", "gitee.com"]);
+var AI_CLIENTS = Object.freeze([{ "id": "hermes", "aliases": ["hermes-agent", "hermes-desktop", "hermes-cli"], "name": "Hermes", "configPath": "~/.hermes/config.yaml", "configFormat": "yaml", "remoteConfigKind": "hermesYaml", "docUrl": "https://hermes-agent.org/docs", "tier": "oss-team", "oss": true }, { "id": "goose", "aliases": ["goose-desktop", "goose-cli"], "name": "Goose", "configPath": "~/.config/goose/config.yaml", "configFormat": "yaml", "remoteConfigKind": "gooseYaml", "docUrl": "https://goose-docs.ai", "tier": "oss-team", "oss": true }, { "id": "openclaw", "aliases": ["openclaw-desktop", "openclaw-cli"], "name": "OpenClaw", "configPath": "~/.openclaw/openclaw.json", "configFormat": "json", "remoteConfigKind": "openclawMcp", "docUrl": "https://openclaw.ai/docs/mcp", "tier": "oss-team", "oss": true }, { "id": "openhands", "aliases": ["agent-canvas", "openhands-desktop", "openhands-cli"], "name": "OpenHands", "configPath": "~/.openhands/mcp.json", "configFormat": "json", "remoteConfigKind": "mcpServers", "docUrl": "https://docs.openhands.dev", "tier": "oss-team", "oss": true }, { "id": "opencode", "aliases": ["opencode-desktop", "opencode-cli"], "name": "OpenCode", "configPath": "~/.config/opencode/opencode.json", "configFormat": "json", "remoteConfigKind": "opencodeMcp", "docUrl": "https://opencode.ai/docs/mcp-servers", "tier": "oss-team", "oss": true }, { "id": "mistral-vibe", "aliases": ["vibe", "mistral", "vibe-desktop", "vibe-cli", "vibe-acp"], "name": "Mistral Vibe", "configPath": "~/.vibe/config.toml", "configFormat": "toml", "remoteConfigKind": "vibeTomlArray", "docUrl": "https://docs.mistral.ai/vibe/code/cli/mcp-servers", "tier": "oss-team", "oss": true }, { "id": "kilo", "aliases": ["kilo-code", "kilocode", "kilo-desktop", "kilo-cli"], "name": "Kilo Code", "configPath": "~/.config/kilo/kilo.json", "configFormat": "json", "remoteConfigKind": "opencodeMcp", "docUrl": "https://kilo.ai/docs/features/mcp/using-mcp-in-kilo", "tier": "oss-team", "oss": true }, { "id": "cline", "aliases": ["cline-desktop", "cline-cli"], "name": "Cline", "configPath": "~/.cline/data/settings/cline_mcp_settings.json", "configFormat": "json", "remoteConfigKind": "clineStreamableHttp", "docUrl": "https://docs.cline.bot/mcp/configuring-mcp-servers", "tier": "oss-team", "oss": true }, { "id": "jan", "aliases": ["jan-desktop", "jan-cli"], "name": "Jan", "configPath": "~/jan/settings/mcp_config.json", "configFormat": "json", "remoteConfigKind": "mcpServers", "docUrl": "https://jan.ai/docs", "tier": "oss-local", "oss": true }, { "id": "zed", "aliases": [], "name": "Zed", "configPath": "~/.config/zed/settings.json", "configFormat": "json", "remoteConfigKind": "zedContextServers", "docUrl": "https://zed.dev/docs/ai/mcp", "tier": "ide", "oss": true }, { "id": "anythingllm", "aliases": ["anythingllm-desktop"], "name": "AnythingLLM", "configPath": "~/.config/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json", "configFormat": "json", "remoteConfigKind": "anythingllmMcp", "docUrl": "https://docs.anythingllm.com/mcp-compatibility/overview", "tier": "oss-local", "oss": true }, { "id": "ollama", "aliases": ["ollmcp", "mcphost"], "name": "Ollama", "configPath": "~/.ollama/mcp_config.json", "configFormat": "json", "remoteConfigKind": "mcpServers", "docUrl": "https://ollama.com", "tier": "oss-local", "oss": true }, { "id": "lmstudio", "aliases": [], "name": "LM Studio", "configPath": "~/.lmstudio/mcp.json", "configFormat": "json", "remoteConfigKind": "mcpServers", "docUrl": "https://lmstudio.ai/docs/app/plugins/mcp", "tier": "ide", "oss": false }, { "id": "boodlebox", "aliases": [], "name": "BoodleBox", "configPath": "Banks > Connectors", "configFormat": "portal", "remoteConfigKind": "mcpServers", "docUrl": "https://boodlebox.ai/kb/how-to-connect-an-mcp-server", "tier": "everyday", "oss": false }, { "id": "claude", "aliases": ["claude-desktop", "claude-code", "cowork"], "name": "Claude", "configPath": "claude_desktop_config.json", "configFormat": "json", "remoteConfigKind": "mcpServers", "docUrl": "https://support.claude.com", "tier": "everyday", "oss": false }, { "id": "gemini", "aliases": ["gemini-desktop", "gemini-cli"], "name": "Gemini", "configPath": "~/.gemini/settings.json", "configFormat": "json", "remoteConfigKind": "geminiHttpUrl", "docUrl": "https://geminicli.com/docs/tools/mcp-server/", "tier": "everyday", "oss": false }, { "id": "antigravity", "aliases": ["windsurf", "agy", "antigravity-cli"], "name": "Antigravity", "configPath": "~/.gemini/antigravity/mcp_config.json", "configFormat": "json", "remoteConfigKind": "windsurfServerUrl", "docUrl": "https://antigravity.google/docs", "tier": "everyday", "oss": false }, { "id": "openai", "aliases": ["chatgpt", "codex", "codex-desktop", "codex-cli"], "name": "ChatGPT", "configPath": "~/.codex/config.toml", "configFormat": "toml", "remoteConfigKind": "tomlMcpServers", "docUrl": "https://platform.openai.com/docs/mcp", "tier": "everyday", "oss": false }, { "id": "grok", "aliases": ["cursor", "cursor-ide", "grok-build", "grok-desktop", "grok-cli"], "name": "Grok Build", "configPath": "~/.grok/config.toml", "configFormat": "toml", "remoteConfigKind": "tomlMcpServers", "docUrl": "https://docs.x.ai", "tier": "everyday", "oss": false }, { "id": "devin", "aliases": ["devin-desktop", "devin-cli"], "name": "Devin", "configPath": "~/.config/devin/mcp_config.json", "configFormat": "json", "remoteConfigKind": "mcpServers", "docUrl": "https://docs.devin.ai", "tier": "ide", "oss": false }, { "id": "github-copilot", "aliases": ["vscode", "copilot-vscode", "copilot-cli", "github-copilot-desktop"], "name": "GitHub Copilot", "configPath": ".vscode/mcp.json", "configFormat": "json", "remoteConfigKind": "vscodeServers", "docUrl": "https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp", "tier": "ide", "oss": false }, { "id": "m365-copilot", "aliases": ["copilot", "microsoft-copilot", "wiqd"], "name": "Microsoft Copilot", "configPath": "Teams Developer Portal", "configFormat": "portal", "remoteConfigKind": "mcpServers", "docUrl": "https://learn.microsoft.com/microsoft-365-copilot/extensibility/", "tier": "everyday", "oss": false }, { "id": "kiro", "aliases": ["kiro-ide", "kiro-cli"], "name": "Kiro", "configPath": "~/.kiro/settings/mcp.json", "configFormat": "json", "remoteConfigKind": "mcpServers", "docUrl": "https://kiro.dev/docs/mcp/configuration/", "tier": "ide", "oss": false }]);
+function isBlockedPrcHost2(hostname) {
+  const host = String(hostname ?? "").trim().toLowerCase().replace(/\.+$/, "");
+  if (!host) return false;
+  return host.endsWith(".cn") || PRC_BLOCKED_DOMAINS2.some((d) => host === d || host.endsWith("." + d));
+}
 function getClient(rawId) {
-  const key = rawId.trim().toLowerCase();
+  const key = String(rawId ?? "").trim().toLowerCase();
   if (!key) return null;
-  for (const entry of AI_CLIENTS2) {
-    if (entry.id.toLowerCase() === key || entry.aliases.some((a) => a.toLowerCase() === key)) {
-      return entry;
-    }
+  for (const e of AI_CLIENTS) {
+    if (e.id.toLowerCase() === key || e.aliases.some((a) => a.toLowerCase() === key)) return e;
   }
   return null;
 }
+
+// packages/core/clients.ts
 function basenameOf(pathStr) {
   const idx = pathStr.lastIndexOf("/");
   return idx >= 0 ? pathStr.slice(idx + 1) : pathStr;
 }
 function isBlockedPrcDomain(hostname) {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  return PRC_BLOCKED_DOMAINS2.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  return isBlockedPrcHost2(hostname);
 }
 function buildClientDescriptors() {
   const descriptors = [];
@@ -914,8 +756,8 @@ function buildClientDescriptors() {
       ...docOrigin ? { docOrigin } : {}
     });
   };
-  for (const entry of AI_CLIENTS2) {
-    if (entry.id.startsWith("oll") || entry.id === "cursor" || entry.remoteConfigKind === "windsurfServerUrl" || entry.remoteConfigKind === "hermesYaml" || entry.remoteConfigKind === "openclawMcp" || entry.configPath.startsWith("~/jan/") || entry.configFormat === "portal" && entry.tier === "oss-team") continue;
+  for (const entry of AI_CLIENTS) {
+    if (entry.id.startsWith("oll") || entry.id === "cursor" || entry.remoteConfigKind === "hermesYaml" || entry.remoteConfigKind === "openclawMcp" || entry.configPath.startsWith("~/jan/") || entry.configFormat === "portal" && entry.id !== "m365-copilot") continue;
     try {
       if (isBlockedPrcDomain(new URL(entry.docUrl).hostname)) continue;
     } catch {
@@ -928,19 +770,19 @@ function buildClientDescriptors() {
       push(id, entry.name, "enterprise", `mcp-configs/${id}/declarative-agent.json`, "json", "portal", false, void 0, entry.oss);
     } else if (entry.id === "grok") {
       kitIdMap.set(entry.id, entry.id);
-      if (cursorEntry) localAliasMap.set(cursorEntry.id, entry.id);
+      localAliasMap.set("cursor", entry.id);
       push(
         entry.id,
-        `${entry.name} / ${cursorEntry?.name ?? "Cursor"}`,
+        `${entry.name} / Cursor`,
         "ide",
-        (cursorEntry?.configPath ?? ".cursor/mcp.json").replace(/^~\//, ""),
+        ".cursor/mcp.json",
         "json",
-        cursorEntry?.remoteConfigKind ?? "mcpServers",
+        "mcpServers",
         true,
         void 0,
         entry.oss
       );
-      const tomlAlias = entry.aliases[0];
+      const tomlAlias = entry.aliases.find((a) => a === "grok-build");
       if (tomlAlias) {
         extraDescriptors.set(tomlAlias, {
           client: {
@@ -1000,7 +842,7 @@ var DESCRIPTOR_BY_ID = new Map(REGISTRY_STATE.descriptors.map((d) => [d.client.i
 var DESKTOP_CLIENTS = REGISTRY_STATE.descriptors.map((d) => d.client);
 function lookupClientId(rawClient) {
   const key = String(rawClient ?? "").trim().toLowerCase();
-  if (!key) return null;
+  if (!key || key === "windsurf") return null;
   if (DESCRIPTOR_BY_ID.has(key) || REGISTRY_STATE.extraDescriptors.has(key)) return key;
   const localMapped = REGISTRY_STATE.localAliasMap.get(key);
   if (localMapped && DESCRIPTOR_BY_ID.has(localMapped)) return localMapped;
@@ -1326,8 +1168,8 @@ var ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|([+-])(\d{2}
 var PLACEHOLDER_META_RE = /^(?:unknown|n\/a|na|none|null|undefined|-|\?)$/i;
 var SUPPORTED_VERSION_SET = new Set(SUPPORTED_PROTOCOL_VERSIONS);
 var CLIENT_LABEL_BY_ID = new Map(DESKTOP_CLIENTS.map((c) => [c.id, c.label]));
-var textEncoder = new TextEncoder();
-var textDecoder = new TextDecoder();
+var textEncoder9 = new TextEncoder();
+var textDecoder8 = new TextDecoder();
 function isPlainObject(val) {
   return val !== null && typeof val === "object" && !Array.isArray(val);
 }
@@ -1338,12 +1180,12 @@ function randomHex(byteCount) {
   for (const b of bytes) out += b.toString(16).padStart(2, "0");
   return out;
 }
-function bytesToBase64Url(bytes) {
+function bytesToBase64Url2(bytes) {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
-function base64UrlToBytes(b64url) {
+function base64UrlToBytes2(b64url) {
   if (!/^[A-Za-z0-9_-]+$/.test(b64url)) return null;
   const padded = b64url.replace(/-/g, "+").replace(/_/g, "/");
   const padLen = (4 - padded.length % 4) % 4;
@@ -1426,18 +1268,18 @@ function encodeMcpSessionId(meta) {
     cn: sanitizePairingText(meta.clientName ?? null, 64),
     cv: sanitizePairingText(meta.clientVersion ?? null, 64)
   };
-  return SESSION_PREFIX + bytesToBase64Url(textEncoder.encode(JSON.stringify(payload)));
+  return SESSION_PREFIX + bytesToBase64Url2(textEncoder9.encode(JSON.stringify(payload)));
 }
 function decodeMcpSessionId(raw) {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed.startsWith(SESSION_PREFIX) || trimmed.length > 512) return null;
   if (!/^[A-Za-z0-9._-]+$/.test(trimmed)) return null;
-  const bytes = base64UrlToBytes(trimmed.slice(SESSION_PREFIX.length));
+  const bytes = base64UrlToBytes2(trimmed.slice(SESSION_PREFIX.length));
   if (!bytes) return null;
   let parsed;
   try {
-    parsed = JSON.parse(textDecoder.decode(bytes));
+    parsed = JSON.parse(textDecoder8.decode(bytes));
   } catch {
     return null;
   }
@@ -1491,7 +1333,7 @@ async function computeHandshakeReceiptDigest(receipt) {
     receipt.caveat,
     receipt.nonProofReminders
   ]);
-  const digestBuf = await crypto.subtle.digest("SHA-256", textEncoder.encode(canonical));
+  const digestBuf = await crypto.subtle.digest("SHA-256", textEncoder9.encode(canonical));
   const bytes = new Uint8Array(digestBuf);
   let hex = "";
   for (const b of bytes) hex += b.toString(16).padStart(2, "0");
@@ -1799,7 +1641,7 @@ function withSecurityHeaders(response, request) {
   if (request) headers.set("x-pq-tls-status", pqTlsStatusHeader(request));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
-function jsonResponse2(data, status = 200, extraHeaders = {}) {
+function jsonResponse3(data, status = 200, extraHeaders = {}) {
   return withSecurityHeaders(
     new Response(JSON.stringify(data), {
       status,
@@ -1938,7 +1780,7 @@ function createMcpWorker(harbor, siteDefaults) {
     const id = isPlainObject2(rpc) ? rpc.id ?? null : null;
     const defaultHeaders = { "mcp-protocol-version": headerVersion };
     if (!isPlainObject2(rpc) || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
-      return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid JSON-RPC request" } }, 400, defaultHeaders);
+      return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid JSON-RPC request" } }, 400, defaultHeaders);
     }
     if (rpc.method === "initialize") {
       const params = isPlainObject2(rpc.params) ? rpc.params : {};
@@ -1953,7 +1795,7 @@ function createMcpWorker(harbor, siteDefaults) {
         clientName: sanitizePairingText(clientInfo.name, 64),
         clientVersion: sanitizePairingText(clientInfo.version, 64)
       });
-      return jsonResponse2(
+      return jsonResponse3(
         {
           jsonrpc: "2.0",
           id,
@@ -1972,30 +1814,30 @@ function createMcpWorker(harbor, siteDefaults) {
     const effectiveProtocolVersion = hasSupportedHeader ? headerVersion : decodedSession?.protocolVersion ?? headerVersion;
     const mcpHeaders = decodedSession && rawSessionId ? { "mcp-protocol-version": effectiveProtocolVersion, "mcp-session-id": rawSessionId.trim() } : { "mcp-protocol-version": effectiveProtocolVersion };
     if (rpc.method === "ping") {
-      return jsonResponse2({ jsonrpc: "2.0", id, result: {} }, 200, mcpHeaders);
+      return jsonResponse3({ jsonrpc: "2.0", id, result: {} }, 200, mcpHeaders);
     }
     if (rpc.method === "notifications/initialized") {
       return withSecurityHeaders(new Response(null, { status: 202, headers: mcpHeaders }));
     }
     if (rpc.method === "tools/list") {
-      return jsonResponse2({ jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } }, 200, mcpHeaders);
+      return jsonResponse3({ jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } }, 200, mcpHeaders);
     }
     if (rpc.method === "tools/call") {
       if (!isPlainObject2(rpc.params) || typeof rpc.params.name !== "string") {
-        return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params object" } }, 400, mcpHeaders);
+        return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params object" } }, 400, mcpHeaders);
       }
       const rawArgs = rpc.params.arguments === void 0 ? {} : rpc.params.arguments;
       if (!isPlainObject2(rawArgs)) {
-        return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Tool arguments must be an object" } }, 400, mcpHeaders);
+        return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32602, message: "Tool arguments must be an object" } }, 400, mcpHeaders);
       }
       const name = rpc.params.name;
       const clientErr = name === "ingest_boss_telemetry" ? isPlainObject2(rawArgs.harborState) ? validateClientParam(rawArgs.harborState) : null : validateClientParam(rawArgs);
       if (clientErr) {
-        return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
+        return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32602, message: clientErr } }, 400, mcpHeaders);
       }
       const identityErr = STATE_TOOLS.has(name) ? siteIdentityError(name === "ingest_boss_telemetry" ? isPlainObject2(rawArgs.harborState) ? rawArgs.harborState : {} : rawArgs) : null;
       if (identityErr) {
-        return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: identityErr } }, 400, mcpHeaders);
+        return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32602, message: identityErr } }, 400, mcpHeaders);
       }
       const sanitizedArgs = { ...rawArgs };
       delete sanitizedArgs.verifiedEvidence;
@@ -2064,7 +1906,7 @@ function createMcpWorker(harbor, siteDefaults) {
         }
       } else if (name === PAIRING_TOOL_NAME) {
         if (isDisallowedProbeUserAgent(request?.headers.get("user-agent"))) {
-          return jsonResponse2(
+          return jsonResponse3(
             {
               jsonrpc: "2.0",
               id,
@@ -2084,27 +1926,27 @@ function createMcpWorker(harbor, siteDefaults) {
         const clientVersion = sanitizeReportedMetadata(rawArgs.clientVersion, 64);
         const clientOs = sanitizeReportedMetadata(rawArgs.clientOs, 64);
         if (!PAIRING_SESSION_ID_RE.test(sessionId)) {
-          return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid pairing sessionId format (expected wspair_<hex>)." } }, 400, mcpHeaders);
+          return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid pairing sessionId format (expected wspair_<hex>)." } }, 400, mcpHeaders);
         }
         if (!PAIRING_NONCE_RE.test(nonce)) {
-          return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid pairing nonce format (expected hex)." } }, 400, mcpHeaders);
+          return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid pairing nonce format (expected hex)." } }, 400, mcpHeaders);
         }
         if (!resolvedClient) {
-          return jsonResponse2(
+          return jsonResponse3(
             { jsonrpc: "2.0", id, error: { code: -32602, message: `Unsupported client "${rawClient}". Provide a supported desktop client ID.` } },
             400,
             mcpHeaders
           );
         }
         if (!clientVersion || !clientOs) {
-          return jsonResponse2(
+          return jsonResponse3(
             { jsonrpc: "2.0", id, error: { code: -32602, message: "clientVersion and clientOs are required non-empty observed values." } },
             400,
             mcpHeaders
           );
         }
         if (decodedSession && isDisallowedProbeClientName(decodedSession.clientName)) {
-          return jsonResponse2(
+          return jsonResponse3(
             { jsonrpc: "2.0", id, error: { code: -32602, message: "MCP initialize clientInfo identified a disallowed probe client." } },
             400,
             mcpHeaders
@@ -2112,7 +1954,7 @@ function createMcpWorker(harbor, siteDefaults) {
         }
         const reqNormalized = request ? normalizeBootstrapMcpEndpoint(new URL(request.url).origin + "/mcp", { allowLoopbackHttp: true }) : null;
         if (!reqNormalized) {
-          return jsonResponse2(
+          return jsonResponse3(
             { jsonrpc: "2.0", id, error: { code: -32602, message: "Bootstrap handshake requires HTTPS /mcp (or loopback HTTP in local tests)." } },
             400,
             mcpHeaders
@@ -2121,7 +1963,7 @@ function createMcpWorker(harbor, siteDefaults) {
         if (rawArgs.expectedEndpoint !== void 0) {
           const expectedNormalized = normalizeBootstrapMcpEndpoint(rawArgs.expectedEndpoint, { allowLoopbackHttp: true });
           if (!expectedNormalized || expectedNormalized.endpoint !== reqNormalized.endpoint) {
-            return jsonResponse2(
+            return jsonResponse3(
               { jsonrpc: "2.0", id, error: { code: -32602, message: "expectedEndpoint does not match this /mcp endpoint." } },
               400,
               mcpHeaders
@@ -2146,7 +1988,7 @@ function createMcpWorker(harbor, siteDefaults) {
             initializeClientVersion: decodedSession?.clientVersion ?? null
           });
         } catch (err) {
-          return jsonResponse2(
+          return jsonResponse3(
             { jsonrpc: "2.0", id, error: { code: -32602, message: err instanceof Error ? err.message : "Invalid handshake request" } },
             400,
             mcpHeaders
@@ -2169,12 +2011,12 @@ function createMcpWorker(harbor, siteDefaults) {
             evaluation: ev
           };
         } catch (err) {
-          return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32602, message: err instanceof Error ? err.message : "Invalid telemetry" } }, 400, mcpHeaders);
+          return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32602, message: err instanceof Error ? err.message : "Invalid telemetry" } }, 400, mcpHeaders);
         }
       } else {
-        return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } }, 404, mcpHeaders);
+        return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } }, 404, mcpHeaders);
       }
-      return jsonResponse2(
+      return jsonResponse3(
         {
           jsonrpc: "2.0",
           id,
@@ -2187,7 +2029,7 @@ function createMcpWorker(harbor, siteDefaults) {
         mcpHeaders
       );
     }
-    return jsonResponse2({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${rpc.method}` } }, 404, mcpHeaders);
+    return jsonResponse3({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${rpc.method}` } }, 404, mcpHeaders);
   }
   return {
     async fetch(request, env = {}) {
@@ -2210,7 +2052,7 @@ function createMcpWorker(harbor, siteDefaults) {
       }
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return jsonResponse2({
+      return jsonResponse3({
         ok: true,
         character: "Webseidon",
         version: "2.0.0",
@@ -2225,22 +2067,22 @@ function createMcpWorker(harbor, siteDefaults) {
       try {
         body = await request.json();
       } catch {
-        return jsonResponse2({ error: "Invalid JSON body" }, 400);
+        return jsonResponse3({ error: "Invalid JSON body" }, 400);
       }
       if (!isPlainObject2(body)) {
-        return jsonResponse2({ error: "JSON body must be an object" }, 400);
+        return jsonResponse3({ error: "JSON body must be an object" }, 400);
       }
       const identityErr = siteIdentityError(body);
       if (identityErr) {
-        return jsonResponse2({ error: identityErr }, 400);
+        return jsonResponse3({ error: identityErr }, 400);
       }
       const safeBody = { ...body };
       delete safeBody.verifiedEvidence;
       delete safeBody.pqEdge;
-      return jsonResponse2(evaluateHarbor2(withSiteDefaults(safeBody)));
+      return jsonResponse3(evaluateHarbor2(withSiteDefaults(safeBody)));
     }
     if (url.pathname === "/api/mcp" && request.method === "GET") {
-      return jsonResponse2({
+      return jsonResponse3({
         protocol: "mcp-streamable-http",
         endpoint: "/mcp",
         server: "webseidon-mcp",
@@ -2268,11 +2110,11 @@ function createMcpWorker(harbor, siteDefaults) {
         try {
           rpc = await request.json();
         } catch {
-          return jsonResponse2({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, mcpHeaders);
+          return jsonResponse3({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, mcpHeaders);
         }
         const isInit = isPlainObject2(rpc) && rpc.method === "initialize";
         if (hasExplicitHeader && !isSupportedHeader && !isInit) {
-          return jsonResponse2(
+          return jsonResponse3(
             { jsonrpc: "2.0", id: isPlainObject2(rpc) ? rpc.id ?? null : null, error: { code: -32600, message: `Unsupported Mcp-Protocol-Version: ${rawHeaderVersion}` } },
             400,
             mcpHeaders
@@ -2280,12 +2122,12 @@ function createMcpWorker(harbor, siteDefaults) {
         }
         return await handleMcp(rpc, protocolVersion, isSupportedHeader, request);
       }
-      return jsonResponse2({ error: "Method not allowed; use POST /mcp or GET /api/mcp" }, 405, { allow: "POST, OPTIONS", ...mcpHeaders });
+      return jsonResponse3({ error: "Method not allowed; use POST /mcp or GET /api/mcp" }, 405, { allow: "POST, OPTIONS", ...mcpHeaders });
     }
     if (env.ASSETS?.fetch) {
       return withSecurityHeaders(await env.ASSETS.fetch(request), request);
     }
-    return jsonResponse2({ error: "Not found" }, 404);
+    return jsonResponse3({ error: "Not found" }, 404);
   }
 }
 export {

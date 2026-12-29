@@ -471,7 +471,8 @@ test('server.json and directory packager cover configured AI apps with valid ann
   assert.equal(server.remotes[0].url, 'https://webseidon-game.coloradostartups.workers.dev/mcp');
 
   const pkg = buildDirectoryPackage();
-  assert.equal(Object.keys(pkg.clientConfigs).length, 13);
+  assert.equal(Object.keys(pkg.clientConfigs).length, DESKTOP_CLIENTS.length);
+  assert.ok(Object.keys(pkg.clientConfigs).length >= 13);
   const m365 = JSON.parse(pkg.clientConfigs.m365.content);
   assert.equal(m365.version, 'v1.4');
   assert.equal(typeof m365.instructions, 'string');

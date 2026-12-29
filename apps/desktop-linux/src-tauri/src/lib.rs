@@ -6,10 +6,12 @@
 
 mod cloudflare;
 mod github;
+mod state;
 
 use character_kit_core::oauth;
 use serde::Serialize;
 use serde_json::json;
+use std::sync::Mutex;
 use tauri::{
     AppHandle, Manager, State,
     menu::{Menu, MenuItem},
@@ -26,6 +28,9 @@ pub struct AuthSessionStatus {
     pub cloudflare_connected: bool,
     pub github_connected: bool,
 }
+
+#[derive(Default)]
+struct HarborStateLock(Mutex<()>);
 
 pub fn build_plugin_config() -> PluginConfig {
     let mut config = PluginConfig::new("Webseidon", SERVICE);
@@ -261,6 +266,41 @@ async fn gh_create_and_seed_repo(
     .await
 }
 
+fn harbor_store(app: &AppHandle) -> Result<state::ProfileStore, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(state::ProfileStore::new(dir))
+}
+
+#[tauri::command]
+fn harbor_state_load(app: AppHandle, lock: State<'_, HarborStateLock>) -> Result<Option<String>, String> {
+    let _guard = lock.0.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.load_active()
+}
+
+#[tauri::command]
+fn harbor_state_save(app: AppHandle, lock: State<'_, HarborStateLock>, state_json: String) -> Result<(), String> {
+    let _guard = lock.0.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.save_active(&state_json)
+}
+
+#[tauri::command]
+fn harbor_profile_load(app: AppHandle, lock: State<'_, HarborStateLock>, site_id: String) -> Result<Option<String>, String> {
+    let _guard = lock.0.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.load_profile(&site_id)
+}
+
+#[tauri::command]
+fn harbor_profile_save(app: AppHandle, lock: State<'_, HarborStateLock>, site_id: String, state_json: String) -> Result<(), String> {
+    let _guard = lock.0.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.save_profile(&site_id, &state_json)
+}
+
+#[tauri::command]
+fn harbor_profiles_list(app: AppHandle, lock: State<'_, HarborStateLock>) -> Result<state::ProfilesIndex, String> {
+    let _guard = lock.0.lock().unwrap_or_else(|e| e.into_inner());
+    harbor_store(&app)?.list_profiles()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let plugin = tauri_plugin_character_kit::init(build_plugin_config())
@@ -271,11 +311,17 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(plugin)
+        .manage(HarborStateLock::default())
         .invoke_handler(tauri::generate_handler![
             auth_session_status,
             gh_check_permissions,
             cf_deploy_site,
             gh_create_and_seed_repo,
+            harbor_state_load,
+            harbor_state_save,
+            harbor_profile_load,
+            harbor_profile_save,
+            harbor_profiles_list,
         ])
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Webseidon", true, None::<&str>)?;

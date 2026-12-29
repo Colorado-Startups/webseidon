@@ -1,4 +1,5 @@
 import {
+  DEFAULT_HARBOR_STATE,
   evaluateHarbor,
   exportHarborSnapshot,
 } from '../public/quests.js';
@@ -31,6 +32,7 @@ export interface DesktopState {
   client: string;
   expressMode: boolean;
   completedNodes: string[];
+  legacyClaimedNodes?: string[];
   nodeEvidence?: Record<string, { verifiedAtIso: string; source: string; target?: string }>;
   clearedBosses: string[];
   completedAdventureSteps: string[];
@@ -64,8 +66,23 @@ export function normalizeAttachUrl(raw: string): string {
   return parsed.origin;
 }
 
+export function normalizeProfileSlug(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('..')) {
+    return null;
+  }
+  const slug = trimmed
+    .toLowerCase()
+    .slice(0, 63)
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!slug || slug.length > 63 || slug.startsWith('-') || slug.endsWith('-')) return null;
+  return /^[a-z0-9][a-z0-9-]*[a-z0-9]$|^[a-z0-9]$/.test(slug) ? slug : null;
+}
+
 export interface DesktopBridgeHandle {
   persist(): Promise<void>;
+  switchProfile(siteId: string): Promise<boolean>;
   saveFile(name: string, bytes: Uint8Array): Promise<string | null>;
 }
 
@@ -85,6 +102,11 @@ export async function initDesktopBridge(opts: {
   let ghConnected = false;
   let ghPollGen = 0;
   let attachedOrLiveUrl: string | null = null;
+  let activeSiteId = normalizeProfileSlug(state.siteName) ?? 'my-startup-site';
+  let persistChain: Promise<void> = Promise.resolve();
+  let switchGen = 0;
+  const isSameProfile = (reqGen: number, siteId: string): boolean =>
+    reqGen === switchGen && siteId === activeSiteId;
 
   const applyAuthError = (provider: ProviderId, err: unknown): string => {
     const classified = classifyProviderAuthError(provider, err);
@@ -193,57 +215,213 @@ export async function initDesktopBridge(opts: {
     else panel.appendChild(dock);
   }
 
-  const persist = async (): Promise<void> => {
-    const workersUrl = attachedOrLiveUrl ?? state.workersUrl ?? DEFAULT_STUDIO_URL;
-    const ev = evaluateHarbor({ ...state, workersUrl });
-    const snap = exportHarborSnapshot({ ...state, workersUrl });
-    const cleanEvidence = (ev.state.nodeEvidence && typeof ev.state.nodeEvidence === 'object'
-      ? ev.state.nodeEvidence
-      : {}) as Record<string, unknown>;
-    const payload = {
-      ...snap,
-      client: state.client,
-      ...(Object.keys(cleanEvidence).length > 0 ? { nodeEvidence: cleanEvidence } : {}),
-    };
-    try {
-      await kitIpc.stateSave(JSON.stringify(payload, null, 2));
-    } catch (e) {
-      setStatus(`Could not save Harbor progress: ${formatErr(e)}`);
+  const syncDomFromState = (): void => {
+    const nameEl = doc.getElementById('siteNameInput') as HTMLInputElement | null;
+    if (nameEl) nameEl.value = state.siteName;
+    const attachEl = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
+    if (attachEl) attachEl.value = attachedOrLiveUrl ?? '';
+    const clsEl = doc.getElementById('classSelect') as HTMLSelectElement | null;
+    if (clsEl) clsEl.value = state.siteClass;
+    const cliEl = doc.getElementById('clientSelect') as HTMLSelectElement | null;
+    if (cliEl) cliEl.value = state.client;
+    const orgSel = doc.getElementById('orgSelect') as HTMLSelectElement | null;
+    if (orgSel) {
+      const owner = state.githubOwner || '';
+      const children = [...(orgSel.children ?? [])];
+      const existingReal = children.filter(
+        (child) => (child as unknown as { value?: string }).value !== '__unavailable__',
+      );
+      const hasOption = existingReal.some(
+        (child) => (child as unknown as { value?: string }).value === owner,
+      );
+      if (owner && !hasOption) {
+        const unavail = new Option(`Unavailable saved org: ${owner} (choose owner)`, '__unavailable__');
+        orgSel.replaceChildren(unavail, ...(existingReal as unknown as HTMLOptionElement[]));
+        orgSel.value = '__unavailable__';
+      } else {
+        if (existingReal.length !== children.length) {
+          orgSel.replaceChildren(...(existingReal as unknown as HTMLOptionElement[]));
+        }
+        orgSel.value = owner;
+      }
     }
   };
 
+  const applyLoadedProfile = (saved: Record<string, unknown>, siteId: string): number => {
+    state.siteName = siteId;
+    state.siteClass = typeof saved.siteClass === 'string' && saved.siteClass ? saved.siteClass : 'startup';
+    if (typeof saved.client === 'string' && saved.client) state.client = saved.client;
+    state.expressMode = typeof saved.expressMode === 'boolean' ? saved.expressMode : false;
+    state.completedNodes = Array.isArray(saved.completedNodes) ? saved.completedNodes.map(String) : [];
+    const legacyClaimed = Array.isArray(saved.legacyClaimedNodes)
+      ? saved.legacyClaimedNodes.filter((v): v is string => typeof v === 'string' && v.length > 0)
+      : [];
+    state.legacyClaimedNodes = legacyClaimed;
+    state.nodeEvidence =
+      saved.nodeEvidence && typeof saved.nodeEvidence === 'object' && !Array.isArray(saved.nodeEvidence)
+        ? { ...(saved.nodeEvidence as NonNullable<DesktopState['nodeEvidence']>) }
+        : {};
+    state.clearedBosses = Array.isArray(saved.clearedBosses) ? saved.clearedBosses.map(String) : [];
+    state.completedAdventureSteps = Array.isArray(saved.completedAdventureSteps)
+      ? saved.completedAdventureSteps.map(String)
+      : [];
+    state.telemetry =
+      saved.telemetry && typeof saved.telemetry === 'object' && !Array.isArray(saved.telemetry)
+        ? { ...(saved.telemetry as Record<string, unknown>) }
+        : {};
+    state.githubOwner = typeof saved.githubOwner === 'string' ? saved.githubOwner : '';
+    state.githubMode = typeof saved.githubMode === 'string' ? saved.githubMode : 'personal';
+    if (
+      typeof saved.workersUrl === 'string' &&
+      saved.workersUrl.startsWith('https://') &&
+      saved.workersUrl !== DEFAULT_STUDIO_URL
+    ) {
+      state.workersUrl = saved.workersUrl;
+      attachedOrLiveUrl = saved.workersUrl;
+    } else {
+      state.workersUrl = DEFAULT_STUDIO_URL;
+      attachedOrLiveUrl = null;
+    }
+    syncDomFromState();
+    return legacyClaimed.length;
+  };
+
+  const resetToFreshProfile = (siteId: string): void => {
+    state.siteName = siteId;
+    state.siteClass = DEFAULT_HARBOR_STATE.siteClass;
+    state.client = DEFAULT_HARBOR_STATE.client;
+    state.workersUrl = DEFAULT_STUDIO_URL;
+    attachedOrLiveUrl = null;
+    state.expressMode = false;
+    state.completedNodes = [];
+    state.legacyClaimedNodes = [];
+    state.nodeEvidence = {};
+    state.clearedBosses = [];
+    state.completedAdventureSteps = [];
+    state.telemetry = {};
+    state.githubOwner = '';
+    state.githubMode = 'personal';
+    syncDomFromState();
+  };
+
+  const persistSnapshot = async (): Promise<boolean> => {
+    const siteId = activeSiteId;
+    const workersUrl = attachedOrLiveUrl ?? state.workersUrl ?? DEFAULT_STUDIO_URL;
+    const snapshotInput = { ...state, siteName: siteId, workersUrl };
+    const ev = evaluateHarbor(snapshotInput);
+    const snap = exportHarborSnapshot(snapshotInput);
+    const cleanEvidence = (ev.state.nodeEvidence && typeof ev.state.nodeEvidence === 'object'
+      ? ev.state.nodeEvidence
+      : {}) as Record<string, unknown>;
+    const legacyClaimed = Array.isArray(state.legacyClaimedNodes)
+      ? state.legacyClaimedNodes.filter((v): v is string => typeof v === 'string' && v.length > 0)
+      : [];
+    const stateJson = JSON.stringify(
+      {
+        ...snap,
+        siteName: siteId,
+        client: state.client,
+        ...(Object.keys(cleanEvidence).length > 0 ? { nodeEvidence: cleanEvidence } : {}),
+        ...(legacyClaimed.length > 0 ? { legacyClaimedNodes: legacyClaimed } : {}),
+      },
+      null,
+      2,
+    );
+    let ok = false;
+    const run = persistChain.then(async () => {
+      try {
+        await tauri.invoke('harbor_profile_save', { siteId, stateJson });
+        ok = true;
+      } catch (e) {
+        setStatus(`Could not save Harbor progress for ${siteId}: ${formatErr(e)}`);
+      }
+    });
+    persistChain = run;
+    await run;
+    return ok;
+  };
+
+  const persist = async (): Promise<void> => {
+    await persistSnapshot();
+  };
+
+  const switchProfile = async (rawSlug: string): Promise<boolean> => {
+    const nextSite = normalizeProfileSlug(rawSlug);
+    const nameEl = doc.getElementById('siteNameInput') as HTMLInputElement | null;
+    if (!nextSite) {
+      setStatus(`Invalid site slug "${rawSlug}". Use lowercase letters, digits, and inner hyphens (1 to 63 chars).`);
+      if (nameEl) nameEl.value = activeSiteId;
+      return false;
+    }
+    if (nextSite === activeSiteId) {
+      switchGen += 1;
+      state.siteName = activeSiteId;
+      if (nameEl) nameEl.value = activeSiteId;
+      return true;
+    }
+    const reqGen = ++switchGen;
+    await persistChain;
+    if (reqGen !== switchGen) return false;
+    let raw: string | null = null;
+    try {
+      raw = await tauri.invoke<string | null>('harbor_profile_load', { siteId: nextSite });
+    } catch (e) {
+      if (reqGen === switchGen) {
+        setStatus(`Could not load profile "${nextSite}": ${formatErr(e)}`);
+        if (nameEl) nameEl.value = activeSiteId;
+      }
+      return false;
+    }
+    if (reqGen !== switchGen) return false;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Profile JSON must be an object');
+        }
+        const saved = parsed as Record<string, unknown>;
+        if (typeof saved.siteName === 'string') {
+          const savedSlug = normalizeProfileSlug(saved.siteName);
+          if (savedSlug !== nextSite) {
+            throw new Error(`Profile siteName "${saved.siteName}" does not match "${nextSite}"`);
+          }
+        }
+        switchGen += 1;
+        activeSiteId = nextSite;
+        const legacyCount = applyLoadedProfile(saved, nextSite);
+        refresh();
+        setStatus(
+          legacyCount > 0
+            ? `Loaded "${nextSite}" (${legacyCount} unverified legacy claim(s) quarantined).`
+            : `Switched to isolated profile "${nextSite}".`,
+        );
+        return true;
+      } catch (e) {
+        setStatus(`Saved profile "${nextSite}" could not be restored (${formatErr(e)}).`);
+        if (nameEl) nameEl.value = activeSiteId;
+        return false;
+      }
+    }
+    switchGen += 1;
+    activeSiteId = nextSite;
+    resetToFreshProfile(nextSite);
+    refresh();
+    setStatus(`Created fresh 0% profile for "${nextSite}".`);
+    return true;
+  };
+
   try {
-    const raw = await kitIpc.stateLoad();
+    const raw = await tauri.invoke<string | null>('harbor_state_load');
     if (raw) {
       const saved = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof saved.siteName === 'string' && saved.siteName) state.siteName = saved.siteName;
-      if (typeof saved.siteClass === 'string' && saved.siteClass) state.siteClass = saved.siteClass;
-      if (typeof saved.client === 'string' && saved.client) state.client = saved.client;
-      if (typeof saved.expressMode === 'boolean') state.expressMode = saved.expressMode;
-      if (Array.isArray(saved.completedNodes)) state.completedNodes = saved.completedNodes.map(String);
-      if (saved.nodeEvidence && typeof saved.nodeEvidence === 'object' && !Array.isArray(saved.nodeEvidence)) {
-        state.nodeEvidence = saved.nodeEvidence as DesktopState['nodeEvidence'];
-      }
-      if (Array.isArray(saved.clearedBosses)) state.clearedBosses = saved.clearedBosses.map(String);
-      if (Array.isArray(saved.completedAdventureSteps)) state.completedAdventureSteps = saved.completedAdventureSteps.map(String);
-      if (saved.telemetry && typeof saved.telemetry === 'object' && !Array.isArray(saved.telemetry)) {
-        state.telemetry = saved.telemetry as Record<string, unknown>;
-      }
-      if (typeof saved.githubOwner === 'string') state.githubOwner = saved.githubOwner;
-      if (typeof saved.githubMode === 'string') state.githubMode = saved.githubMode;
-      if (typeof saved.workersUrl === 'string' && saved.workersUrl.startsWith('https://') && saved.workersUrl !== DEFAULT_STUDIO_URL) {
-        state.workersUrl = saved.workersUrl;
-        attachedOrLiveUrl = saved.workersUrl;
-        const attachEl = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
-        if (attachEl) attachEl.value = saved.workersUrl;
-      }
-      const nameEl = doc.getElementById('siteNameInput') as HTMLInputElement | null;
-      if (nameEl) nameEl.value = state.siteName;
-      const clsEl = doc.getElementById('classSelect') as HTMLSelectElement | null;
-      if (clsEl) clsEl.value = state.siteClass;
-      const cliEl = doc.getElementById('clientSelect') as HTMLSelectElement | null;
-      if (cliEl) cliEl.value = state.client;
+      const loadedSlug = typeof saved.siteName === 'string' ? normalizeProfileSlug(saved.siteName) : null;
+      const resolvedSlug = loadedSlug ?? activeSiteId;
+      activeSiteId = resolvedSlug;
+      const legacyCount = applyLoadedProfile(saved, resolvedSlug);
       refresh();
+      if (legacyCount > 0) {
+        setStatus(`Migrated "${resolvedSlug}" (${legacyCount} unverified legacy claim(s) quarantined at 0%).`);
+      }
     }
   } catch (e) {
     setStatus(`Saved Harbor state could not be restored (${formatErr(e)}).`);
@@ -267,9 +445,8 @@ export async function initDesktopBridge(opts: {
 
   const nameIn = doc.getElementById('siteNameInput') as HTMLInputElement | null;
   if (nameIn) {
-    nameIn.oninput = () => {
-      state.siteName = nameIn.value;
-      refresh();
+    nameIn.onchange = () => {
+      void switchProfile(nameIn.value);
     };
   }
 
@@ -278,6 +455,8 @@ export async function initDesktopBridge(opts: {
     attachBtn.onclick = async () => {
       const input = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
       if (!input) return;
+      const reqSwitchGen = switchGen;
+      const targetSiteId = activeSiteId;
       try {
         const cleanUrl = normalizeAttachUrl(input.value);
         if (attachedOrLiveUrl !== cleanUrl) state.telemetry = {};
@@ -288,16 +467,21 @@ export async function initDesktopBridge(opts: {
         attachedOrLiveUrl = cleanUrl;
         state.workersUrl = cleanUrl;
         refresh();
-        await persist();
-        setStatus(`Attached Worker ${cleanUrl} and upgraded /mcp snippets.`);
+        const saved = await persistSnapshot();
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
+        if (saved) {
+          setStatus(`Attached Worker ${cleanUrl} and upgraded /mcp snippets.`);
+        }
       } catch (e) {
-        setStatus(formatErr(e));
+        if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(formatErr(e));
       }
     };
   }
 
   const connectCloudflare = async (): Promise<void> => {
     const runGen = ++cfRunGen;
+    const reqSwitchGen = switchGen;
+    const targetSiteId = activeSiteId;
     onboarding?.applyTransition((cur) => beginProviderAuth(cur, 'cloudflare'));
     try {
       await kitIpc.cfConnect();
@@ -305,11 +489,6 @@ export async function initDesktopBridge(opts: {
       const accts = await kitIpc.cfAccounts() as unknown as CfAccount[];
       if (runGen !== cfRunGen) return;
       cfConnected = true;
-      state.nodeEvidence = {
-        ...(state.nodeEvidence ?? {}),
-        'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: new Date().toISOString() },
-      };
-      state.completedNodes = [...new Set([...state.completedNodes, 'node-cloudflare'])];
       const sel = doc.getElementById('accountSelect') as HTMLSelectElement | null;
       const lbl = doc.getElementById('accountLabel');
       if (sel && lbl && accts.length) {
@@ -317,13 +496,20 @@ export async function initDesktopBridge(opts: {
         lbl.hidden = false;
       }
       onboarding?.applyTransition((cur) => completeProviderAuth(cur, 'cloudflare', `${accts.length} account(s)`));
+      if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
+      state.nodeEvidence = {
+        ...(state.nodeEvidence ?? {}),
+        'node-cloudflare': { source: 'cloudflare-oauth', verifiedAtIso: new Date().toISOString() },
+      };
+      state.completedNodes = [...new Set([...state.completedNodes, 'node-cloudflare'])];
       refresh();
-      await persist();
-      if (runGen !== cfRunGen) return;
-      setStatus(`Cloudflare PKCE connected (${accts.length} account(s)).`);
+      const saved = await persistSnapshot();
+      if (runGen !== cfRunGen || !isSameProfile(reqSwitchGen, targetSiteId)) return;
+      if (saved) setStatus(`Cloudflare PKCE connected (${accts.length} account(s)).`);
     } catch (e) {
       if (runGen !== cfRunGen) return;
-      setStatus(applyAuthError('cloudflare', e));
+      const msg = applyAuthError('cloudflare', e);
+      if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(msg);
     }
   };
 
@@ -367,9 +553,12 @@ export async function initDesktopBridge(opts: {
   if (publishBtn) {
     publishBtn.onclick = async () => {
       if (!cfConnected) return setStatus('Connect Cloudflare ($0 PKCE) first.');
+      const reqSwitchGen = switchGen;
+      const targetSiteId = activeSiteId;
       try {
-        const snap = exportHarborSnapshot(state);
+        const snap = exportHarborSnapshot({ ...state, siteName: targetSiteId });
         const accts = await kitIpc.cfAccounts() as unknown as CfAccount[];
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         if (!accts.length) return setStatus('No Cloudflare account accessible.');
         const sel = doc.getElementById('accountSelect') as HTMLSelectElement | null;
         const chosen = accts.find((a) => a.id === sel?.value) ?? accts[0];
@@ -380,6 +569,7 @@ export async function initDesktopBridge(opts: {
           summaryJson: JSON.stringify({ account: chosen.name, script: snap.siteName, edge: '$0 Free Workers + Assets' }, null, 2),
           allowOverwrite,
         });
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         state.telemetry = {};
         attachedOrLiveUrl = url;
         state.workersUrl = url;
@@ -391,9 +581,13 @@ export async function initDesktopBridge(opts: {
         const attachIn = doc.getElementById('attachUrlInput') as HTMLInputElement | null;
         if (attachIn) attachIn.value = url;
         refresh();
-        await persist();
-        setStatus(`Live at ${url}. /mcp snippets updated and saved.`);
+        const saved = await persistSnapshot();
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
+        if (saved) {
+          setStatus(`Live at ${url}. /mcp snippets updated and saved.`);
+        }
       } catch (e) {
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         const classified = classifyProviderAuthError('cloudflare', e);
         if (classified.outcome === 'expired') {
           setStatus(applyAuthError('cloudflare', e));
@@ -406,6 +600,8 @@ export async function initDesktopBridge(opts: {
 
   const connectGithub = async (): Promise<void> => {
     const runGen = ++ghPollGen;
+    const reqSwitchGen = switchGen;
+    const targetSiteId = activeSiteId;
     try {
       const start = await kitIpc.ghDeviceStart() as unknown as {
         userCode: string;
@@ -420,7 +616,9 @@ export async function initDesktopBridge(opts: {
           userCode: start.userCode,
         }),
       );
-      setStatus(`Open ${start.verificationUri} and enter ${start.userCode}. Waiting for authorization...`);
+      if (isSameProfile(reqSwitchGen, targetSiteId)) {
+        setStatus(`Open ${start.verificationUri} and enter ${start.userCode}. Waiting for authorization...`);
+      }
       const deadline = Date.now() + Math.min(start.expiresIn || 600, 600) * 1000;
       let waitMs = Math.max(start.interval || 5, 5) * 1000;
       while (Date.now() < deadline) {
@@ -430,11 +628,6 @@ export async function initDesktopBridge(opts: {
         if (runGen !== ghPollGen) return;
         if (poll?.status === 'authorized') {
           ghConnected = true;
-          state.nodeEvidence = {
-            ...(state.nodeEvidence ?? {}),
-            'node-github': { source: 'github-oauth', verifiedAtIso: new Date().toISOString() },
-          };
-          state.completedNodes = [...new Set([...state.completedNodes, 'node-github'])];
           const repoEl = doc.getElementById('createRepoBtn') as HTMLButtonElement | null;
           if (repoEl) repoEl.disabled = false;
           let orgs: OrgEntry[] = [];
@@ -444,8 +637,9 @@ export async function initDesktopBridge(opts: {
           } catch (e) {
             const classified = classifyProviderAuthError('github', e);
             if (classified.outcome === 'expired') {
-              setStatus(applyAuthError('github', e));
+              const msg = applyAuthError('github', e);
               if (repoEl) repoEl.disabled = true;
+              if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(msg);
               return;
             }
             orgErr = formatErr(e);
@@ -471,20 +665,32 @@ export async function initDesktopBridge(opts: {
             orgLbl.hidden = false;
           }
           onboarding?.applyTransition((cur) => completeProviderAuth(cur, 'github', `${orgs.length} org(s)`));
+          if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
+          state.nodeEvidence = {
+            ...(state.nodeEvidence ?? {}),
+            'node-github': { source: 'github-oauth', verifiedAtIso: new Date().toISOString() },
+          };
+          state.completedNodes = [...new Set([...state.completedNodes, 'node-github'])];
           refresh();
-          await persist();
-          setStatus(orgErr ? `GitHub connected, org lookup failed (${orgErr}).` : `GitHub connected (${orgs.length} orgs).`);
+          const saved = await persistSnapshot();
+          if (runGen !== ghPollGen || !isSameProfile(reqSwitchGen, targetSiteId)) return;
+          if (saved) {
+            setStatus(orgErr ? `GitHub connected, org lookup failed (${orgErr}).` : `GitHub connected (${orgs.length} orgs).`);
+          }
           return;
         }
         if (poll?.interval) waitMs = Math.max(poll.interval, 5) * 1000;
       }
       if (runGen === ghPollGen) {
         onboarding?.applyTransition((cur) => expireProviderAuth(cur, 'github'));
-        setStatus('GitHub Device Flow timed out before approval.');
+        if (isSameProfile(reqSwitchGen, targetSiteId)) {
+          setStatus('GitHub Device Flow timed out before approval.');
+        }
       }
     } catch (e) {
       if (runGen !== ghPollGen) return;
-      setStatus(applyAuthError('github', e));
+      const msg = applyAuthError('github', e);
+      if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(msg);
     }
   };
 
@@ -547,9 +753,11 @@ export async function initDesktopBridge(opts: {
       if (orgSel?.value === '__unavailable__') {
         return setStatus('Saved org unavailable. Select Personal Account or an available org first.');
       }
+      const reqSwitchGen = switchGen;
+      const targetSiteId = activeSiteId;
       try {
         const baseUrl = attachedOrLiveUrl ?? state.workersUrl ?? DEFAULT_STUDIO_URL;
-        const snap = exportHarborSnapshot({ ...state, workersUrl: baseUrl });
+        const snap = exportHarborSnapshot({ ...state, siteName: targetSiteId, workersUrl: baseUrl });
         const ownerOrg = orgSel && orgSel.value ? orgSel.value : null;
         state.githubOwner = ownerOrg ?? '';
         state.githubMode = ownerOrg ? 'organization' : 'personal';
@@ -560,9 +768,14 @@ export async function initDesktopBridge(opts: {
           workersUrl: baseUrl,
           ownerOrg,
         });
-        await persist();
-        setStatus(`Seeded repo (${attachedOrLiveUrl ? 'live Worker' : 'Studio URL'}) at ${repoUrl}`);
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
+        const saved = await persistSnapshot();
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
+        if (saved) {
+          setStatus(`Seeded repo (${attachedOrLiveUrl ? 'live Worker' : 'Studio URL'}) at ${repoUrl}`);
+        }
       } catch (e) {
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         const classified = classifyProviderAuthError('github', e);
         if (classified.outcome === 'expired') {
           setStatus(applyAuthError('github', e));
@@ -577,10 +790,13 @@ export async function initDesktopBridge(opts: {
   const auditBtn = doc.getElementById('auditLiveBtn') as HTMLButtonElement | null;
   if (auditBtn) {
     auditBtn.onclick = async () => {
+      const reqSwitchGen = switchGen;
+      const targetSiteId = activeSiteId;
       try {
         const target = attachedOrLiveUrl ?? state.workersUrl;
         const origin = new URL(target).origin;
         const res = await kitIpc.fetchPublicHttps(target) as unknown as AuditFetchResult;
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         if (res.status < 200 || res.status >= 300) {
           setStatus(`Live audit failed on ${target} (HTTP ${res.status}); telemetry unchanged.`);
           return;
@@ -593,6 +809,7 @@ export async function initDesktopBridge(opts: {
         } catch {
           hasLlmsTxt = false;
         }
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
         state.telemetry = {
           ...(state.telemetry ?? {}),
           hasCspHeaders: res.hasCspHeaders,
@@ -600,16 +817,20 @@ export async function initDesktopBridge(opts: {
           measuredAtIso: new Date().toISOString(),
         };
         refresh();
-        await persist();
-        setStatus(`Audit HTTP ${res.status} (CSP=${res.hasCspHeaders ? 'present' : 'missing'}, llms.txt=${hasLlmsTxt ? 'live' : 'missing'})`);
+        const saved = await persistSnapshot();
+        if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
+        if (saved) {
+          setStatus(`Audit HTTP ${res.status} (CSP=${res.hasCspHeaders ? 'present' : 'missing'}, llms.txt=${hasLlmsTxt ? 'live' : 'missing'})`);
+        }
       } catch (e) {
-        setStatus(formatErr(e));
+        if (isSameProfile(reqSwitchGen, targetSiteId)) setStatus(formatErr(e));
       }
     };
   }
 
   return {
     persist,
+    switchProfile,
     saveFile: async (name: string, bytes: Uint8Array) => {
       try {
         const path = await kitIpc.saveDownload(name, bytes);

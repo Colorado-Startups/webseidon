@@ -41,10 +41,10 @@ const ZONES: GeoZoneFeature[] = [
     },
   },
   {
-    id: "genome-basin",
+    id: "neuron-basin",
     properties: {
-      id: "genome-basin",
-      name: "Genome Basin",
+      id: "neuron-basin",
+      name: "Neuron Basin",
       cities: ["Aurora"],
       nearby: ["Lakewood"],
       cityPoints: [{ name: "Aurora", lon: -104.84, lat: 39.748 }],
@@ -61,13 +61,13 @@ test("classifyAddressPlacement distinguishes inside polygons vs surrounding clos
   const insidePhoton = classifyAddressPlacement({ id: "union", lat: 39.7527, lon: -105.0002 }, features);
   assert.deepEqual(insidePhoton, { region: "photon-mountain", placement: "inside", distanceKm: 0 });
 
-  const insideGenome = classifyAddressPlacement({ id: "anschutz", lat: 39.7482, lon: -104.8397 }, features);
-  assert.deepEqual(insideGenome, { region: "genome-basin", placement: "inside", distanceKm: 0 });
+  const insideNeuron = classifyAddressPlacement({ id: "anschutz", lat: 39.7482, lon: -104.8397 }, features);
+  assert.deepEqual(insideNeuron, { region: "neuron-basin", placement: "inside", distanceKm: 0 });
 
-  const surroundingGenome = classifyAddressPlacement({ id: "east-suburb", lat: 39.74, lon: -104.76 }, features);
-  assert.equal(surroundingGenome.region, "genome-basin");
-  assert.equal(surroundingGenome.placement, "surrounding");
-  assert.ok((surroundingGenome.distanceKm ?? 0) > 2 && (surroundingGenome.distanceKm ?? 99) < 10);
+  const surroundingNeuron = classifyAddressPlacement({ id: "east-suburb", lat: 39.74, lon: -104.76 }, features);
+  assert.equal(surroundingNeuron.region, "neuron-basin");
+  assert.equal(surroundingNeuron.placement, "surrounding");
+  assert.ok((surroundingNeuron.distanceKm ?? 0) > 2 && (surroundingNeuron.distanceKm ?? 99) < 10);
 
   const farAway = classifyAddressPlacement({ id: "grand-junction", lat: 39.0639, lon: -108.5506 }, features);
   assert.equal(farAway.region, "elsewhere");
@@ -131,7 +131,7 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
   assert.equal(photonPin.address, "1701 Wewatta St, Denver, CO 80202");
 
   const bioPin = payload.pins.find((p) => p.id === "aurora-bio")!;
-  assert.equal(bioPin.regionId, "genome-basin");
+  assert.equal(bioPin.regionId, "neuron-basin");
   assert.equal(bioPin.placement, "inside");
 
   const insideOnly = buildAddressPins(payload.pins, "all", "inside");
@@ -144,7 +144,7 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
   assert.equal(addressProp.placement, "surrounding");
   const popup = renderPopupHtml(addressProp);
   assert.match(popup, /24000 E Colfax Ave/);
-  assert.match(popup, /Nearby Genome Basin/);
+  assert.match(popup, /Nearby Neuron Basin/);
 
   // Verify 3D buildings, sunlit sky/light specs, and District Command HUD model
   const layerSpec = buildBuildings3DLayerSpec("carto-positron");
@@ -167,7 +167,7 @@ test("buildMapPayload places street-address pins, tallies inside vs surrounding,
   assert.equal(poster.addressPins.length, 4);
   assert.ok(poster.cities.every((c) => c.cx >= 16 && c.cx <= poster.width - 16 && c.cy >= 16 && c.cy <= poster.height - 16));
 
-  // Verify matchCity does not leak genome-basin "Denver" records into photon-mountain's Denver summary.
+  // Verify matchCity does not leak neuron-basin "Denver" records into photon-mountain's Denver summary.
   const denverCity = payload.cities.find((c) => c.regionId === "photon-mountain" && c.name === "Denver")!;
   assert.equal(denverCity.startups, 1);
 
@@ -211,7 +211,7 @@ test("placement handles overlaps, tie-breaks, cutoffs, MultiPolygon holes, wrap 
   // Record tagged with Region A whose coordinates sit inside Region B beyond Region A's cutoff falls through to Region B
   const retaggedPayload = buildMapPayload(
     "Retagged",
-    "genome-basin",
+    "neuron-basin",
     ZONES,
     {
       startups: [
@@ -228,7 +228,7 @@ test("placement handles overlaps, tie-breaks, cutoffs, MultiPolygon holes, wrap 
     { surroundingMaxKm: 5 },
   );
   assert.equal(retaggedPayload.pins.length, 1);
-  assert.equal(retaggedPayload.pins[0]!.regionId, "genome-basin");
+  assert.equal(retaggedPayload.pins[0]!.regionId, "neuron-basin");
   assert.equal(retaggedPayload.pins[0]!.placement, "inside");
   assert.equal(retaggedPayload.counts?.inside.startups, 1);
 

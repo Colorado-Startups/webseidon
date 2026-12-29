@@ -26,6 +26,7 @@
     "character-kit:allow-cf-disconnect",
     "character-kit:allow-cf-accounts",
     "allow-cf-deploy-site",
+    "allow-cf-rollback-site",
     "character-kit:allow-gh-device-start",
     "character-kit:allow-gh-device-poll",
     "character-kit:allow-gh-disconnect",

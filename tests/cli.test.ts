@@ -298,3 +298,126 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('pack-artifact builds reproducible source-bound manifest and rejects widened routes or paid bindings', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'webseidon-pack-'));
+  try {
+    const siteDir = join(tmp, 'my-site');
+    const created = runCli(['create', 'my-site', '--dir', siteDir, '--url', 'https://my-site.example.org', '--json']);
+    assert.equal(created.code, 0, created.stderr);
+
+    // Simulate built dist/ output with HTML, _headers, robots, llms, sitemap, SVG, and JSON.
+    const distDir = join(siteDir, 'dist');
+    mkdirSync(join(distDir, 'assets'), { recursive: true });
+    writeFileSync(join(distDir, 'index.html'), '<!doctype html><html><body><h1>Approved Real Site</h1></body></html>');
+    writeFileSync(join(distDir, '_headers'), '/*\n  X-Content-Type-Options: nosniff\n');
+    writeFileSync(join(distDir, 'robots.txt'), 'User-agent: *\nAllow: /\n');
+    writeFileSync(join(distDir, 'llms.txt'), '# My Site\n');
+    writeFileSync(join(distDir, 'llms-full.txt'), '# My Site Full\n');
+    writeFileSync(join(distDir, 'sitemap-0.xml'), '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+    writeFileSync(join(distDir, 'assets/app.js'), 'console.log("ok");');
+    writeFileSync(join(distDir, 'assets/logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    writeFileSync(join(distDir, 'assets/meta.json'), '{"ok":true}');
+
+    // Commented wrangler.jsonc containing https:// string should parse cleanly.
+    const wranglerOrig = JSON.parse(readFileSync(join(siteDir, 'wrangler.jsonc'), 'utf8'));
+    writeFileSync(
+      join(siteDir, 'wrangler.jsonc'),
+      `// Scoped Free-tier config (see https://developers.cloudflare.com)\n/* block comment */\n${JSON.stringify(wranglerOrig, null, 2)}\n`,
+    );
+
+    const commitSha = '0123456789abcdef0123456789abcdef01234567';
+    const outPath = join(tmp, 'out/artifact.json');
+    const pack1 = runCli([
+      'pack-artifact',
+      '--dir', siteDir,
+      '--repo', 'Colorado-Startups/my-site',
+      '--branch', 'main',
+      '--commit', commitSha,
+      '--out', outPath,
+      '--json',
+    ]);
+    assert.equal(pack1.code, 0, pack1.stderr);
+    const summary1 = JSON.parse(pack1.stdout);
+    assert.equal(summary1.outPath, outPath);
+    assert.match(summary1.artifactDigest, /^[0-9a-f]{64}$/);
+    assert.match(summary1.headersSha256, /^[0-9a-f]{64}$/);
+
+    const artifact = JSON.parse(readFileSync(outPath, 'utf8'));
+    assert.equal(artifact.schemaVersion, 1);
+    assert.equal(artifact.source.owner, 'Colorado-Startups');
+    assert.equal(artifact.source.repo, 'my-site');
+    assert.equal(artifact.source.branch, 'main');
+    assert.equal(artifact.source.commitSha, commitSha);
+    assert.match(artifact.source.lockfileSha256, /^[0-9a-f]{64}$/);
+    assert.deepEqual(artifact.config.runWorkerFirst, ['/mcp', '/api/*']);
+    assert.deepEqual(artifact.config.paidBindings, []);
+    assert.equal(artifact.mainModule, 'worker.mjs');
+
+    const modPaths = artifact.workerModules.map((m: { path: string }) => m.path);
+    assert.deepEqual(modPaths, ['harbor-model.mjs', 'harbor.json', 'mcp-handler.mjs', 'worker.mjs']);
+    const workerMod = artifact.workerModules.find((m: { path: string }) => m.path === 'worker.mjs');
+    const workerSrc = Buffer.from(workerMod.base64, 'base64').toString('utf8');
+    assert.ok(workerSrc.includes("'./harbor.json'"), 'must rewrite ../.webseidon/harbor.json import to ./harbor.json');
+    assert.ok(!workerSrc.includes('../.webseidon/harbor.json'));
+
+    const assetPaths = artifact.assets.map((a: { path: string }) => a.path);
+    for (const req of ['/_headers', '/assets/app.js', '/assets/logo.svg', '/assets/meta.json', '/index.html', '/llms-full.txt', '/llms.txt', '/robots.txt', '/sitemap-0.xml']) {
+      assert.ok(assetPaths.includes(req), `missing asset ${req}`);
+    }
+
+    // Reproducible digest on identical input.
+    const pack2 = runCli([
+      'pack-artifact',
+      '--dir', siteDir,
+      '--repo', 'Colorado-Startups/my-site',
+      '--branch', 'main',
+      '--commit', commitSha,
+      '--json',
+    ]);
+    assert.equal(pack2.code, 0, pack2.stderr);
+    assert.equal(JSON.parse(pack2.stdout).artifactDigest, summary1.artifactDigest);
+
+    // Changing dist/index.html changes artifactDigest.
+    writeFileSync(join(distDir, 'index.html'), '<!doctype html><html><body><h1>Updated Site</h1></body></html>');
+    const pack3 = runCli([
+      'pack-artifact',
+      '--dir', siteDir,
+      '--repo', 'Colorado-Startups/my-site',
+      '--branch', 'main',
+      '--commit', commitSha,
+      '--json',
+    ]);
+    assert.equal(pack3.code, 0, pack3.stderr);
+    assert.notEqual(JSON.parse(pack3.stdout).artifactDigest, summary1.artifactDigest);
+
+    // Reject run_worker_first: true and widened globs.
+    writeFileSync(join(siteDir, 'wrangler.jsonc'), JSON.stringify({ ...wranglerOrig, assets: { ...wranglerOrig.assets, run_worker_first: true } }));
+    assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]).code, 1);
+
+    writeFileSync(join(siteDir, 'wrangler.jsonc'), JSON.stringify({ ...wranglerOrig, assets: { ...wranglerOrig.assets, run_worker_first: ['/mcp', '/api/*', '/*'] } }));
+    assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]).code, 1);
+
+    // Reject unauthorized paid bindings.
+    for (const key of ['r2_buckets', 'd1_databases', 'kv_namespaces', 'durable_objects', 'queues', 'vectorize', 'hyperdrive', 'ai', 'analytics_engine_datasets']) {
+      writeFileSync(join(siteDir, 'wrangler.jsonc'), JSON.stringify({ ...wranglerOrig, [key]: [] }));
+      const bad = runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]);
+      assert.equal(bad.code, 1, `expected refusal for ${key}`);
+      assert.match(bad.stderr, new RegExp(key));
+    }
+
+    // Reject bad commit SHA and missing /index.html and symlink inside dist/.
+    writeFileSync(join(siteDir, 'wrangler.jsonc'), JSON.stringify(wranglerOrig));
+    assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha.toUpperCase()]).code, 1);
+    assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', 'abc123']).code, 1);
+
+    symlinkSync(join(siteDir, 'package.json'), join(distDir, 'leak.json'));
+    assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]).code, 1);
+    rmSync(join(distDir, 'leak.json'));
+
+    rmSync(join(distDir, 'index.html'));
+    assert.equal(runCli(['pack-artifact', '--dir', siteDir, '--repo', 'Colorado-Startups/my-site', '--branch', 'main', '--commit', commitSha]).code, 1);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

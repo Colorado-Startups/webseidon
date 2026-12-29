@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 // packages/cli/index.ts
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync as existsSync2, lstatSync as lstatSync2, mkdirSync, readdirSync as readdirSync2, readFileSync as readFileSync2, realpathSync, writeFileSync } from "node:fs";
+import { dirname as dirname2, join as join2, resolve as resolve2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // node_modules/@colorado-startups/character-kit/registry/ai-clients.json
@@ -1350,8 +1350,558 @@ function buildSetupBundle({
   return createStoredZip(entries);
 }
 
+// packages/cli/artifact.ts
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, extname, join, posix, relative, resolve, sep } from "node:path";
+var ARTIFACT_SCHEMA_VERSION = 1;
+var REQUIRED_RUN_WORKER_FIRST = Object.freeze(["/mcp", "/api/*"]);
+var FORBIDDEN_PAID_BINDINGS = Object.freeze([
+  "r2_buckets",
+  "d1_databases",
+  "kv_namespaces",
+  "durable_objects",
+  "queues",
+  "vectorize",
+  "hyperdrive",
+  "ai",
+  "analytics_engine_datasets"
+]);
+var MAX_WORKER_MODULES = 64;
+var MAX_WORKER_MODULE_BYTES = 5 * 1024 * 1024;
+var MAX_WORKER_TOTAL_BYTES = 10 * 1024 * 1024;
+var MAX_ASSETS = 256;
+var MAX_ASSET_BYTES = 25 * 1024 * 1024;
+var MAX_ASSET_TOTAL_BYTES = 50 * 1024 * 1024;
+var SHA256_LOWER_RE = /^[0-9a-f]{64}$/;
+var COMMIT_SHA_LOWER_RE = /^[0-9a-f]{40}$/;
+var COMPAT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+var MIME_BY_EXT = {
+  ".html": "text/html; charset=utf-8",
+  ".htm": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".gif": "image/gif",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".wasm": "application/wasm",
+  ".glb": "model/gltf-binary",
+  ".gltf": "model/gltf+json",
+  ".webmanifest": "application/manifest+json"
+};
+function sha256Hex(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+function compareCodeUnits(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+function canonicalizeValue(value) {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(canonicalizeValue);
+  const rec = value;
+  const out = {};
+  for (const key of Object.keys(rec).sort(compareCodeUnits)) {
+    out[key] = canonicalizeValue(rec[key]);
+  }
+  return out;
+}
+function canonicalJson(value) {
+  return JSON.stringify(canonicalizeValue(value));
+}
+function canonicalSha256(value) {
+  return sha256Hex(canonicalJson(value));
+}
+function computeArtifactDigest(artifact) {
+  return canonicalSha256({
+    schemaVersion: artifact.schemaVersion,
+    source: artifact.source,
+    config: artifact.config,
+    mainModule: artifact.mainModule,
+    workerModules: artifact.workerModules.map((m) => ({
+      path: m.path,
+      contentType: m.contentType,
+      size: m.size,
+      sha256: m.sha256.toLowerCase()
+    })),
+    assets: artifact.assets.map((a) => ({
+      path: a.path,
+      contentType: a.contentType,
+      size: a.size,
+      sha256: a.sha256.toLowerCase()
+    })),
+    headersSha256: artifact.headersSha256 ? artifact.headersSha256.toLowerCase() : null
+  });
+}
+function validateOwner(owner) {
+  const clean = owner.trim();
+  if (!clean || clean.length > 39 || clean.startsWith("-") || clean.endsWith("-") || clean.includes("--") || !/^[A-Za-z0-9-]+$/.test(clean)) {
+    throw new Error(`Invalid GitHub owner: ${owner}`);
+  }
+  return clean;
+}
+function validateRepo(repo) {
+  const clean = repo.trim();
+  if (!clean || clean.length > 63 || clean.startsWith("-") || clean.endsWith("-") || !/^[a-z0-9-]+$/.test(clean)) {
+    throw new Error(`Invalid GitHub repo name (expected 1 to 63 lowercase letters, digits, or hyphens): ${repo}`);
+  }
+  return clean;
+}
+function validateBranch(branch) {
+  if (!branch || branch.length > 128 || branch.startsWith("/") || branch.endsWith("/") || branch.startsWith("-") || branch.endsWith(".") || branch.includes("..") || branch.includes("//") || branch.includes("@{") || branch.split("/").some((seg) => !seg || seg.startsWith(".") || seg.endsWith(".lock")) || /[\s\x00-\x1f\x7f~^:?*[\\]/.test(branch)) {
+    throw new Error(`Invalid Git branch name: ${branch}`);
+  }
+  return branch;
+}
+function validateCommitSha(sha) {
+  if (!COMMIT_SHA_LOWER_RE.test(sha)) {
+    throw new Error(`Invalid commit SHA (expected 40 lowercase hex characters): ${sha}`);
+  }
+  return sha;
+}
+function assertNotSymlinkFile(filePath, label) {
+  const st = lstatSync(filePath);
+  if (st.isSymbolicLink()) {
+    throw new Error(`Refusing symlink for ${label}: ${filePath}`);
+  }
+  if (!st.isFile()) {
+    throw new Error(`Expected regular file for ${label}: ${filePath}`);
+  }
+}
+function assertNotSymlinkDir(dirPath, label) {
+  const st = lstatSync(dirPath);
+  if (st.isSymbolicLink()) {
+    throw new Error(`Refusing symlink directory for ${label}: ${dirPath}`);
+  }
+  if (!st.isDirectory()) {
+    throw new Error(`Expected directory for ${label}: ${dirPath}`);
+  }
+}
+function parseJsonc(raw) {
+  let out = "";
+  let i = 0;
+  let inString = false;
+  while (i < raw.length) {
+    const ch = raw[i];
+    const next = raw[i + 1];
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < raw.length) {
+        out += raw[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < raw.length && raw[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      let closed = false;
+      while (i + 1 < raw.length) {
+        if (raw[i] === "*" && raw[i + 1] === "/") {
+          i += 2;
+          closed = true;
+          break;
+        }
+        if (raw[i] === "\n") out += "\n";
+        i += 1;
+      }
+      if (!closed) throw new Error("Unterminated block comment in wrangler.jsonc");
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  let cleaned = "";
+  inString = false;
+  i = 0;
+  while (i < out.length) {
+    const ch = out[i];
+    if (inString) {
+      cleaned += ch;
+      if (ch === "\\" && i + 1 < out.length) {
+        cleaned += out[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      cleaned += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j])) j += 1;
+      if (out[j] === "}" || out[j] === "]") {
+        i += 1;
+        continue;
+      }
+    }
+    cleaned += ch;
+    i += 1;
+  }
+  return JSON.parse(cleaned);
+}
+function assetMimeType(assetPath) {
+  const base = posix.basename(assetPath);
+  if (base === "_headers" || base === "_redirects") return "text/plain; charset=utf-8";
+  const ext = extname(base).toLowerCase();
+  return MIME_BY_EXT[ext] ?? "application/octet-stream";
+}
+function workerModuleMimeType(modulePath) {
+  const ext = extname(modulePath).toLowerCase();
+  if (ext === ".json") return "application/json";
+  if (ext === ".mjs" || ext === ".js") return "application/javascript+module";
+  throw new Error(`Unsupported Worker module extension: ${modulePath}`);
+}
+function validateSafeModuleName(name) {
+  if (!name || name.length > 128 || name.startsWith("/") || name.startsWith(".") || name.includes("\\") || name.includes("..") || /[\x00-\x1f\x7f"]/.test(name) || name.split("/").some((seg) => !seg || seg === "." || seg === ".." || seg.toLowerCase() === ".git")) {
+    throw new Error(`Unsafe Worker module path: ${name}`);
+  }
+}
+function validateSafeAssetPath(assetPath) {
+  if (!assetPath.startsWith("/") || assetPath.length > 512 || assetPath.includes("\\") || assetPath.includes("//") || /[\x00-\x1f\x7f"]/.test(assetPath) || assetPath.slice(1).split("/").some((seg) => !seg || seg === "." || seg === ".." || seg.toLowerCase() === ".git")) {
+    throw new Error(`Unsafe static asset path: ${assetPath}`);
+  }
+}
+function collectAssets(distDir) {
+  assertNotSymlinkDir(distDir, "dist directory");
+  const entries = [];
+  const seen = /* @__PURE__ */ new Set();
+  let totalBytes = 0;
+  const walk = (dir) => {
+    const dirEntries = readdirSync(dir, { withFileTypes: true }).sort(
+      (a, b) => compareCodeUnits(a.name, b.name)
+    );
+    for (const entry of dirEntries) {
+      const full = join(dir, entry.name);
+      const st = lstatSync(full);
+      if (st.isSymbolicLink()) {
+        throw new Error(`Refusing symlink inside dist/: ${full}`);
+      }
+      if (st.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!st.isFile()) {
+        throw new Error(`Unsupported entry inside dist/: ${full}`);
+      }
+      const rel = relative(distDir, full).split(sep).join("/");
+      const assetPath = `/${rel}`;
+      validateSafeAssetPath(assetPath);
+      if (seen.has(assetPath)) {
+        throw new Error(`Duplicate static asset path: ${assetPath}`);
+      }
+      seen.add(assetPath);
+      const raw = readFileSync(full);
+      if (raw.byteLength > MAX_ASSET_BYTES) {
+        throw new Error(`Static asset exceeds ${MAX_ASSET_BYTES} bytes: ${assetPath}`);
+      }
+      totalBytes += raw.byteLength;
+      if (totalBytes > MAX_ASSET_TOTAL_BYTES) {
+        throw new Error(`Total static assets exceed ${MAX_ASSET_TOTAL_BYTES} bytes`);
+      }
+      if (entries.length >= MAX_ASSETS) {
+        throw new Error(`Static assets exceed maximum count of ${MAX_ASSETS}`);
+      }
+      entries.push({
+        path: assetPath,
+        contentType: assetMimeType(assetPath),
+        size: raw.byteLength,
+        sha256: sha256Hex(raw),
+        base64: raw.toString("base64")
+      });
+    }
+  };
+  walk(distDir);
+  entries.sort((a, b) => compareCodeUnits(a.path, b.path));
+  if (!entries.some((e) => e.path === "/index.html")) {
+    throw new Error("Built dist/ is missing required /index.html");
+  }
+  return entries;
+}
+var IMPORT_SPECIFIER_RE = /(?:^|[\s;])(?:import|export)\s+(?:[^;'"`]*?\s+from\s+)?(['"])(\.{1,2}\/[^'"\r\n]+)\1/g;
+function extractRelativeSpecifiers(source) {
+  const specs = [];
+  let re = new RegExp(IMPORT_SPECIFIER_RE.source, "g");
+  let uncommented = "";
+  let i = 0;
+  let quote = null;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (quote) {
+      uncommented += ch;
+      if (ch === "\\" && i + 1 < source.length) {
+        uncommented += source[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      uncommented += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i + 1 < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        if (source[i] === "\n") uncommented += "\n";
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    uncommented += ch;
+    i += 1;
+  }
+  let match;
+  while ((match = re.exec(uncommented)) !== null) {
+    const spec = match[2];
+    if (!specs.includes(spec)) specs.push(spec);
+  }
+  return specs;
+}
+function collectWorkerModules(rootDir, srcDir, mainEntryAbs) {
+  assertNotSymlinkDir(srcDir, "src directory");
+  assertNotSymlinkFile(mainEntryAbs, "Worker main module");
+  const mainRel = relative(srcDir, mainEntryAbs).split(sep).join("/");
+  validateSafeModuleName(mainRel);
+  const harborJsonAbs = join(rootDir, ".webseidon", "harbor.json");
+  const modules = /* @__PURE__ */ new Map();
+  const queue = [{ abs: mainEntryAbs, modName: mainRel }];
+  const queued = /* @__PURE__ */ new Set([mainRel]);
+  let harborIncluded = false;
+  while (queue.length > 0) {
+    const item = queue.shift();
+    assertNotSymlinkFile(item.abs, `Worker module ${item.modName}`);
+    if (item.modName.endsWith(".test.mjs") || item.modName.endsWith(".test.js")) {
+      throw new Error(`Refusing test file inside Worker module graph: ${item.modName}`);
+    }
+    const contentType = workerModuleMimeType(item.modName);
+    const rawBuf = readFileSync(item.abs);
+    if (contentType === "application/json") {
+      JSON.parse(rawBuf.toString("utf8"));
+      modules.set(item.modName, { contentType, bytes: rawBuf });
+      continue;
+    }
+    let text = rawBuf.toString("utf8");
+    const specs = extractRelativeSpecifiers(text);
+    for (const spec of specs) {
+      const targetAbs = resolve(dirname(item.abs), spec);
+      if (targetAbs === harborJsonAbs) {
+        if (!existsSync(harborJsonAbs)) {
+          throw new Error(`Worker module ${item.modName} imports missing .webseidon/harbor.json`);
+        }
+        assertNotSymlinkFile(harborJsonAbs, ".webseidon/harbor.json");
+        const harborBuf = readFileSync(harborJsonAbs);
+        JSON.parse(harborBuf.toString("utf8"));
+        const targetModName = "harbor.json";
+        if (!harborIncluded && modules.has(targetModName)) {
+          throw new Error("Module name collision: src/harbor.json conflicts with .webseidon/harbor.json");
+        }
+        modules.set(targetModName, { contentType: "application/json", bytes: harborBuf });
+        harborIncluded = true;
+        const fromDir = posix.dirname(item.modName);
+        let rewritten = posix.relative(fromDir === "." ? "" : fromDir, targetModName);
+        if (!rewritten.startsWith(".")) rewritten = `./${rewritten}`;
+        text = text.replaceAll(`'${spec}'`, `'${rewritten}'`).replaceAll(`"${spec}"`, `"${rewritten}"`);
+        continue;
+      }
+      const relToSrc = relative(srcDir, targetAbs);
+      if (relToSrc.startsWith("..") || relToSrc === "" || resolve(srcDir, relToSrc) !== targetAbs) {
+        throw new Error(`Worker module ${item.modName} imports path outside src/: ${spec}`);
+      }
+      if (!existsSync(targetAbs)) {
+        throw new Error(`Worker module ${item.modName} imports missing file: ${spec}`);
+      }
+      const depModName = relToSrc.split(sep).join("/");
+      validateSafeModuleName(depModName);
+      if (depModName === "harbor.json" && harborIncluded) {
+        throw new Error("Module name collision: src/harbor.json conflicts with .webseidon/harbor.json");
+      }
+      if (!queued.has(depModName)) {
+        queued.add(depModName);
+        queue.push({ abs: targetAbs, modName: depModName });
+      }
+    }
+    modules.set(item.modName, { contentType, bytes: Buffer.from(text, "utf8") });
+  }
+  let totalBytes = 0;
+  const entries = [];
+  for (const [modName, info] of [...modules.entries()].sort((a, b) => compareCodeUnits(a[0], b[0]))) {
+    if (info.bytes.byteLength > MAX_WORKER_MODULE_BYTES) {
+      throw new Error(`Worker module exceeds ${MAX_WORKER_MODULE_BYTES} bytes: ${modName}`);
+    }
+    totalBytes += info.bytes.byteLength;
+    if (totalBytes > MAX_WORKER_TOTAL_BYTES) {
+      throw new Error(`Total Worker modules exceed ${MAX_WORKER_TOTAL_BYTES} bytes`);
+    }
+    if (entries.length >= MAX_WORKER_MODULES) {
+      throw new Error(`Worker modules exceed maximum count of ${MAX_WORKER_MODULES}`);
+    }
+    entries.push({
+      path: modName,
+      contentType: info.contentType,
+      size: info.bytes.byteLength,
+      sha256: sha256Hex(info.bytes),
+      base64: info.bytes.toString("base64")
+    });
+  }
+  if (!entries.some((e) => e.path === mainRel)) {
+    throw new Error(`Worker mainModule missing from collected modules: ${mainRel}`);
+  }
+  return { mainModule: mainRel, workerModules: entries };
+}
+function packPublishArtifact(options) {
+  const owner = validateOwner(options.owner);
+  const repo = validateRepo(options.repo);
+  const branch = validateBranch(options.branch);
+  const commitSha = validateCommitSha(options.commitSha);
+  const rootDir = resolve(options.dir);
+  if (!existsSync(rootDir)) {
+    throw new Error(`Source directory does not exist: ${rootDir}`);
+  }
+  assertNotSymlinkDir(rootDir, "source directory");
+  const wranglerPath = join(rootDir, "wrangler.jsonc");
+  if (!existsSync(wranglerPath)) {
+    throw new Error(`Missing wrangler.jsonc in ${rootDir}`);
+  }
+  assertNotSymlinkFile(wranglerPath, "wrangler.jsonc");
+  const rawWrangler = parseJsonc(readFileSync(wranglerPath, "utf8"));
+  if (!rawWrangler || typeof rawWrangler !== "object" || Array.isArray(rawWrangler)) {
+    throw new Error("wrangler.jsonc must contain a JSON object");
+  }
+  const wrangler = rawWrangler;
+  for (const key of FORBIDDEN_PAID_BINDINGS) {
+    if (Object.prototype.hasOwnProperty.call(wrangler, key) && wrangler[key] !== void 0 && wrangler[key] !== null) {
+      throw new Error(`Refusing unauthorized paid binding "${key}" in wrangler.jsonc`);
+    }
+  }
+  if (Array.isArray(wrangler.bindings)) {
+    for (const binding of wrangler.bindings) {
+      if (binding && typeof binding === "object" && !Array.isArray(binding)) {
+        const bType = binding.type;
+        if (bType !== "assets") {
+          throw new Error(`Refusing unauthorized binding type "${String(bType)}" in wrangler.jsonc`);
+        }
+      }
+    }
+  }
+  const assetsCfg = wrangler.assets;
+  if (!assetsCfg || typeof assetsCfg !== "object" || Array.isArray(assetsCfg)) {
+    throw new Error("wrangler.jsonc must define an assets object");
+  }
+  const assetsRec = assetsCfg;
+  const runWorkerFirst = assetsRec.run_worker_first;
+  if (!Array.isArray(runWorkerFirst) || runWorkerFirst.length !== REQUIRED_RUN_WORKER_FIRST.length || runWorkerFirst[0] !== REQUIRED_RUN_WORKER_FIRST[0] || runWorkerFirst[1] !== REQUIRED_RUN_WORKER_FIRST[1]) {
+    throw new Error('wrangler.jsonc assets.run_worker_first must equal ["/mcp", "/api/*"]');
+  }
+  const compatibilityDate = wrangler.compatibility_date;
+  if (typeof compatibilityDate !== "string" || !COMPAT_DATE_RE.test(compatibilityDate)) {
+    throw new Error("wrangler.jsonc must include a valid YYYY-MM-DD compatibility_date");
+  }
+  let compatibilityFlags = [];
+  if (wrangler.compatibility_flags !== void 0) {
+    if (!Array.isArray(wrangler.compatibility_flags) || !wrangler.compatibility_flags.every((f) => typeof f === "string" && f.trim().length > 0)) {
+      throw new Error("wrangler.jsonc compatibility_flags must be an array of non-empty strings");
+    }
+    compatibilityFlags = wrangler.compatibility_flags.map((f) => f.trim());
+  }
+  const mainRelSpec = typeof wrangler.main === "string" && wrangler.main.trim() ? wrangler.main.trim() : "./src/worker.mjs";
+  const assetsDirSpec = typeof assetsRec.directory === "string" && assetsRec.directory.trim() ? assetsRec.directory.trim() : "./dist";
+  const srcDir = join(rootDir, "src");
+  const mainEntryAbs = resolve(rootDir, mainRelSpec);
+  const relMainToSrc = relative(srcDir, mainEntryAbs);
+  if (relMainToSrc.startsWith("..") || !existsSync(mainEntryAbs)) {
+    throw new Error(`wrangler.jsonc main must resolve to an existing file under src/: ${mainRelSpec}`);
+  }
+  const distDir = resolve(rootDir, assetsDirSpec);
+  const relDistToRoot = relative(rootDir, distDir);
+  if (relDistToRoot.startsWith("..") || !existsSync(distDir)) {
+    throw new Error(`wrangler.jsonc assets.directory must resolve inside project directory: ${assetsDirSpec}`);
+  }
+  let lockfileSha256 = null;
+  const lockfilePath = join(rootDir, "package-lock.json");
+  if (existsSync(lockfilePath)) {
+    assertNotSymlinkFile(lockfilePath, "package-lock.json");
+    lockfileSha256 = sha256Hex(readFileSync(lockfilePath));
+    if (!SHA256_LOWER_RE.test(lockfileSha256)) {
+      throw new Error("Computed invalid lockfile SHA-256");
+    }
+  }
+  const { mainModule, workerModules } = collectWorkerModules(rootDir, srcDir, mainEntryAbs);
+  const assets = collectAssets(distDir);
+  const headersAsset = assets.find((a) => a.path === "/_headers");
+  const headersSha256 = headersAsset ? headersAsset.sha256 : null;
+  const unsigned = {
+    schemaVersion: ARTIFACT_SCHEMA_VERSION,
+    source: {
+      owner,
+      repo,
+      branch,
+      commitSha,
+      lockfileSha256
+    },
+    config: {
+      compatibilityDate,
+      compatibilityFlags,
+      runWorkerFirst: [...REQUIRED_RUN_WORKER_FIRST],
+      paidBindings: []
+    },
+    mainModule,
+    workerModules,
+    assets,
+    headersSha256
+  };
+  return {
+    ...unsigned,
+    artifactDigest: computeArtifactDigest(unsigned)
+  };
+}
+
 // packages/cli/index.ts
-var VALUE_FLAGS = /* @__PURE__ */ new Set(["--dir", "--url", "--class", "--client", "--out", "--file", "--site"]);
+var VALUE_FLAGS = /* @__PURE__ */ new Set(["--dir", "--url", "--class", "--client", "--out", "--file", "--site", "--repo", "--branch", "--commit"]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set(["--json", "--help", "-h", "--force", "--with-auth"]);
 function parseSubArgs(args) {
   const flags = /* @__PURE__ */ new Map();
@@ -1394,7 +1944,9 @@ function formatHelp() {
     "  bundle [--site <name>] [--url <workers-url>] [--out <file.zip>] [--json]",
     "      Generate 13-client Setup ZIP bundle (.mcp.json, M365 v1.4/v2.4, SKILL.md, harbor.json).",
     "  harbor [--file <path/to/harbor.json>] [--json]",
-    "      Evaluate Harbor tier, Voyage %, 8 Adventures, and 5 Sea-Monster Boss shields."
+    "      Evaluate Harbor tier, Voyage %, 8 Adventures, and 5 Sea-Monster Boss shields.",
+    "  pack-artifact --dir <path> --repo <owner/repo> --branch <branch> --commit <40-hex> [--out <file>] [--json]",
+    "      Pack a reproducible source-bound Worker + dist/ PublishArtifact manifest for desktop publish."
   ].join("\n");
 }
 function requireSiteOrigin(raw) {
@@ -1407,34 +1959,34 @@ function requireSiteOrigin(raw) {
 }
 function scaffoldStarter(targetDir, siteName, origin, options = {}) {
   const withAuth = options.withAuth === true;
-  if (existsSync(targetDir) && (lstatSync(targetDir).isSymbolicLink() || !lstatSync(targetDir).isDirectory() || readdirSync(targetDir).length > 0)) {
+  if (existsSync2(targetDir) && (lstatSync2(targetDir).isSymbolicLink() || !lstatSync2(targetDir).isDirectory() || readdirSync2(targetDir).length > 0)) {
     throw new Error(`Site directory must be empty and not a symlink: ${targetDir}`);
   }
-  const moduleDir = dirname(realpathSync(fileURLToPath(import.meta.url)));
-  const starter = [resolve(moduleDir, "../starter"), resolve(moduleDir, "../../starter")].find((candidate) => existsSync(join(candidate, "astro.config.mjs")));
+  const moduleDir = dirname2(realpathSync(fileURLToPath(import.meta.url)));
+  const starter = [resolve2(moduleDir, "../starter"), resolve2(moduleDir, "../../starter")].find((candidate) => existsSync2(join2(candidate, "astro.config.mjs")));
   if (!starter) throw new Error("Complete starter is missing from the Webseidon installation.");
   const files = /* @__PURE__ */ new Map();
   const collect = (dir, prefix = "", skipDirs) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of readdirSync2(dir, { withFileTypes: true })) {
       if (skipDirs.has(entry.name)) continue;
-      const relative = join(prefix, entry.name);
-      if (entry.isDirectory()) collect(join(dir, entry.name), relative, skipDirs);
-      else if (entry.isFile()) files.set(relative, readFileSync(join(dir, entry.name)));
-      else throw new Error(`Unsupported starter entry: ${relative}`);
+      const relative2 = join2(prefix, entry.name);
+      if (entry.isDirectory()) collect(join2(dir, entry.name), relative2, skipDirs);
+      else if (entry.isFile()) files.set(relative2, readFileSync2(join2(dir, entry.name)));
+      else throw new Error(`Unsupported starter entry: ${relative2}`);
     }
   };
   const baseSkip = /* @__PURE__ */ new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon", "auth"]);
   collect(starter, "", baseSkip);
   if (withAuth) {
-    const authOverlay = join(starter, "auth");
-    if (!existsSync(join(authOverlay, "migrations/0001_core_auth.sql"))) {
+    const authOverlay = join2(starter, "auth");
+    if (!existsSync2(join2(authOverlay, "migrations/0001_core_auth.sql"))) {
       throw new Error("Auth starter overlay is missing from the Webseidon installation.");
     }
     const authSkip = /* @__PURE__ */ new Set(["node_modules", "dist", ".astro", ".git", ".wrangler", ".webseidon"]);
     collect(authOverlay, "", authSkip);
   }
   files.set(".gitignore", Buffer.from("node_modules/\ndist/\n.astro/\n.wrangler/\n.env\n.env.*\n!.env.example\n.dev.vars\n.dev.vars.*\n"));
-  for (const name of ["LICENSE", "NOTICE"]) files.set(name, readFileSync(join(starter, "..", name)));
+  for (const name of ["LICENSE", "NOTICE"]) files.set(name, readFileSync2(join2(starter, "..", name)));
   const manifest = JSON.parse(files.get("package.json").toString());
   manifest.name = siteName;
   if (withAuth) {
@@ -1479,9 +2031,9 @@ function scaffoldStarter(targetDir, siteName, origin, options = {}) {
   const config = files.get("astro.config.mjs").toString();
   if (!config.includes("site: 'https://example.org'")) throw new Error("Starter site-origin configuration has changed.");
   files.set("astro.config.mjs", Buffer.from(config.replace("site: 'https://example.org'", `site: ${JSON.stringify(new URL(origin).origin)}`)));
-  for (const [relative, bytes] of files) {
-    const dest = join(targetDir, relative);
-    mkdirSync(dirname(dest), { recursive: true });
+  for (const [relative2, bytes] of files) {
+    const dest = join2(targetDir, relative2);
+    mkdirSync(dirname2(dest), { recursive: true });
     writeFileSync(dest, bytes, { flag: "wx" });
   }
 }
@@ -1516,14 +2068,14 @@ ${formatHelp()}`
     if (sub === "init" || sub === "create") {
       const rawSite = parsed.flags.get("--site") ?? parsed.positionals[0] ?? "my-webseidon-site";
       const siteName = sanitizeSiteSlug(rawSite);
-      const targetDir = resolve(cwd, parsed.flags.get("--dir") ?? (sub === "create" ? siteName : "."));
+      const targetDir = resolve2(cwd, parsed.flags.get("--dir") ?? (sub === "create" ? siteName : "."));
       const workersUrl = sub === "create" ? requireSiteOrigin(parsed.flags.get("--url")) : sanitizeWorkersUrl(parsed.flags.get("--url") ?? "https://webseidon-game.coloradostartups.workers.dev", siteName);
       if (sub === "create") scaffoldStarter(targetDir, siteName, workersUrl, { withAuth });
       const siteClass = parsed.flags.get("--class") ?? "startup";
       const state = normalizeState({ siteName, workersUrl, siteClass, ...sub === "create" ? { completedNodes: [] } : {} });
       const snapshot = exportHarborSnapshot(state);
-      const outDir = join(targetDir, ".webseidon");
-      const outFile = join(outDir, "harbor.json");
+      const outDir = join2(targetDir, ".webseidon");
+      const outFile = join2(outDir, "harbor.json");
       mkdirSync(outDir, { recursive: true });
       const writeFlag = parsed.bools.has("--force") ? "w" : "wx";
       try {
@@ -1589,7 +2141,7 @@ ${formatHelp()}`
       if (isBlockedPrcDomain(hostname)) {
         throw new Error(`Blocked host: ${hostname}`);
       }
-      const outPath = resolve(cwd, parsed.flags.get("--out") ?? `${siteName}-webseidon-setup.zip`);
+      const outPath = resolve2(cwd, parsed.flags.get("--out") ?? `${siteName}-webseidon-setup.zip`);
       const state = normalizeState({ siteName, workersUrl });
       const snapshot = exportHarborSnapshot(state);
       const endpoint = `${state.workersUrl.replace(/\/+$/, "")}/mcp`;
@@ -1599,7 +2151,7 @@ ${formatHelp()}`
         workersUrl: state.workersUrl,
         harborSnapshot: snapshot
       });
-      mkdirSync(dirname(outPath), { recursive: true });
+      mkdirSync(dirname2(outPath), { recursive: true });
       writeFileSync(outPath, zipBytes);
       const summary = { outPath, endpoint, clientCount, byteLength: zipBytes.byteLength };
       return {
@@ -1609,11 +2161,11 @@ ${formatHelp()}`
       };
     }
     if (sub === "harbor") {
-      const filePath = resolve(cwd, parsed.flags.get("--file") ?? ".webseidon/harbor.json");
-      if (!existsSync(filePath)) {
+      const filePath = resolve2(cwd, parsed.flags.get("--file") ?? ".webseidon/harbor.json");
+      if (!existsSync2(filePath)) {
         return { code: 1, stdout: "", stderr: `Harbor file not found: ${filePath}` };
       }
-      const rawText = readFileSync(filePath, "utf8");
+      const rawText = readFileSync2(filePath, "utf8");
       const evaluation = parseHarborSnapshot(rawText);
       if (asJson) {
         return { code: 0, stdout: JSON.stringify(evaluation, null, 2), stderr: "" };
@@ -1628,6 +2180,62 @@ ${formatHelp()}`
         stderr: ""
       };
     }
+    if (sub === "pack-artifact") {
+      const dirArg = parsed.flags.get("--dir");
+      const repoArg = parsed.flags.get("--repo");
+      const branch = parsed.flags.get("--branch");
+      const commitSha = parsed.flags.get("--commit");
+      if (!dirArg || !repoArg || !branch || !commitSha) {
+        return {
+          code: 2,
+          stdout: "",
+          stderr: `webseidon argument error: pack-artifact requires --dir, --repo <owner/repo>, --branch, and --commit <40-hex>
+
+${formatHelp()}`
+        };
+      }
+      const parts = repoArg.trim().split("/");
+      if (parts.length !== 2 || !parts[0] || !parts[1]) {
+        return {
+          code: 2,
+          stdout: "",
+          stderr: `webseidon argument error: --repo must use owner/repo format (got "${repoArg}")`
+        };
+      }
+      const artifact = packPublishArtifact({
+        dir: resolve2(cwd, dirArg),
+        owner: parts[0],
+        repo: parts[1],
+        branch,
+        commitSha
+      });
+      const outArg = parsed.flags.get("--out");
+      if (outArg) {
+        const outPath = resolve2(cwd, outArg);
+        mkdirSync(dirname2(outPath), { recursive: true });
+        writeFileSync(outPath, `${JSON.stringify(artifact, null, 2)}
+`, "utf8");
+        const summary = {
+          outPath,
+          artifactDigest: artifact.artifactDigest,
+          source: artifact.source,
+          mainModule: artifact.mainModule,
+          workerModuleCount: artifact.workerModules.length,
+          assetCount: artifact.assets.length,
+          headersSha256: artifact.headersSha256
+        };
+        return {
+          code: 0,
+          stdout: asJson ? JSON.stringify(summary, null, 2) : `Wrote ${outPath} (digest=${artifact.artifactDigest}, modules=${artifact.workerModules.length}, assets=${artifact.assets.length})`,
+          stderr: ""
+        };
+      }
+      return {
+        code: 0,
+        stdout: asJson ? JSON.stringify(artifact, null, 2) : `Packed ${artifact.source.owner}/${artifact.source.repo}@${artifact.source.branch} (${artifact.source.commitSha}) digest=${artifact.artifactDigest} modules=${artifact.workerModules.length} assets=${artifact.assets.length}`,
+        stderr: ""
+      };
+    }
     return { code: 2, stdout: "", stderr: `Unknown command: ${sub}
 
 ${formatHelp()}` };
@@ -1638,9 +2246,9 @@ ${formatHelp()}` };
 function isCliEntry() {
   if (!process.argv[1]) return false;
   try {
-    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+    return realpathSync(resolve2(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
   } catch {
-    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+    return resolve2(process.argv[1]) === fileURLToPath(import.meta.url);
   }
 }
 if (isCliEntry()) {

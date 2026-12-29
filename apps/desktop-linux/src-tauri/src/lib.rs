@@ -1,17 +1,17 @@
 //! Webseidon Linux Desktop: Free Apache-2.0 Tauri 2 OS perimeter for Ubuntu & Linux.
 //! Thin Rust bridge registering `tauri-plugin-character-kit` for shared PKCE OAuth,
 //! GitHub Device Flow, Keyring allowlist, SHA-256 Wax Seal approvals, SSRF guard, state,
-//! and file saves, plus Webseidon-specific `cf_deploy_site`, `gh_create_and_seed_repo`,
-//! `auth_session_status`, and `gh_check_permissions`.
+//! and file saves, plus Webseidon-specific source-bound `cf_deploy_site`, `cf_rollback_site`,
+//! `gh_create_and_seed_repo`, `auth_session_status`, and `gh_check_permissions`.
 
+mod artifact;
 mod cloudflare;
 mod github;
 mod state;
 
 use character_kit_core::oauth;
 use serde::Serialize;
-use serde_json::json;
-use std::sync::Mutex;
+use std::{future::Future, path::Path, sync::Mutex};
 use tauri::{
     AppHandle, Manager, State,
     menu::{Menu, MenuItem},
@@ -47,143 +47,6 @@ pub fn build_plugin_config() -> PluginConfig {
     config
 }
 
-pub fn build_starter_worker_js(script_name: &str) -> String {
-    let clean = cloudflare::validate_script_name(script_name).unwrap_or_else(|_| String::from("webseidon-site"));
-    format!(
-        "const TOOLS = [
-  {{ name: 'get_site_info', description: 'Return deployed Webseidon site name, live /mcp endpoint, and static edge config', inputSchema: {{ type: 'object', properties: {{}} }} }},
-  {{ name: 'audit_harbor', description: 'Evaluate Harbor state and boss readiness for the deployed site', inputSchema: {{ type: 'object', properties: {{ completedNodes: {{ type: 'array', items: {{ type: 'string' }}, description: 'Completed Voyage node IDs from .webseidon/harbor.json' }}, clearedBosses: {{ type: 'array', items: {{ type: 'string' }}, description: 'Cleared Boss Audit IDs from .webseidon/harbor.json' }} }} }} }},
-  {{ name: 'suggest_next_node', description: 'Recommend the next Voyage, Adventure, or Boss step', inputSchema: {{ type: 'object', properties: {{ completedNodes: {{ type: 'array', items: {{ type: 'string' }}, description: 'Completed Voyage node IDs from .webseidon/harbor.json' }} }} }} }},
-  {{ name: 'get_preview_url', description: 'Build a Cloudflare Workers preview URL and audit checklist', inputSchema: {{ type: 'object', properties: {{ branch: {{ type: 'string' }} }} }} }}
-];
-function json(data, status = 200, extra = {{}}) {{
-  return new Response(JSON.stringify(data), {{ status, headers: {{ 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', ...extra }} }});
-}}
-function isPlainObject(v) {{ return v !== null && typeof v === 'object' && !Array.isArray(v); }}
-function dispatchRpc(rpc, origin) {{
-  const id = isPlainObject(rpc) ? (rpc.id ?? null) : null;
-  if (!isPlainObject(rpc) || rpc.jsonrpc !== '2.0' || typeof rpc.method !== 'string') {{
-    return {{ jsonrpc: '2.0', id, error: {{ code: -32600, message: 'Invalid Request' }} }};
-  }}
-  if (rpc.method === 'initialize') {{
-    return {{ jsonrpc: '2.0', id, result: {{ protocolVersion: '2025-03-26', serverInfo: {{ name: 'webseidon-mcp', version: '1.0.0' }}, capabilities: {{ tools: {{}} }} }} }};
-  }}
-  if (rpc.method === 'ping') return {{ jsonrpc: '2.0', id, result: {{}} }};
-  if (rpc.method === 'notifications/initialized') return null;
-  if (rpc.method === 'tools/list') return {{ jsonrpc: '2.0', id, result: {{ tools: TOOLS }} }};
-  if (rpc.method === 'tools/call') {{
-    if (!isPlainObject(rpc.params) || typeof rpc.params.name !== 'string') {{
-      return {{ jsonrpc: '2.0', id, error: {{ code: -32602, message: 'Invalid params' }} }};
-    }}
-    if (rpc.params.arguments !== undefined && !isPlainObject(rpc.params.arguments)) {{
-      return {{ jsonrpc: '2.0', id, error: {{ code: -32602, message: 'Tool arguments must be an object' }} }};
-    }}
-    const base = {{ site: '{clean}', mcpUrl: `${{origin}}/mcp`, character: 'Webseidon', edge: 'cloudflare-free-workers', scopedWorker: true }};
-    if (rpc.params.name === 'get_site_info') {{
-      return {{ jsonrpc: '2.0', id, result: {{ content: [{{ type: 'text', text: JSON.stringify(base) }}] }} }};
-    }}
-    if (rpc.params.name === 'audit_harbor') {{
-      const args = rpc.params.arguments || {{}};
-      const nodes = Array.isArray(args.completedNodes) ? args.completedNodes : null;
-      const bosses = Array.isArray(args.clearedBosses) ? args.clearedBosses : null;
-      const audit = nodes || bosses
-        ? {{
-            ...base,
-            snapshotSource: 'arguments',
-            completedNodesCount: nodes ? nodes.length : 0,
-            clearedBossesCount: bosses ? bosses.length : 0,
-            checks: ['zero-secrets', 'strict-csp', 'scoped-run-worker-first', 'llms-txt-and-mcp'],
-          }}
-        : {{
-            ...base,
-            snapshotSource: 'none',
-            available: false,
-            note: 'No .webseidon/harbor.json snapshot supplied in arguments; pass completedNodes or clearedBosses to score.',
-            checks: ['zero-secrets', 'strict-csp', 'scoped-run-worker-first', 'llms-txt-and-mcp'],
-          }};
-      return {{ jsonrpc: '2.0', id, result: {{ content: [{{ type: 'text', text: JSON.stringify(audit) }}] }} }};
-    }}
-    if (rpc.params.name === 'suggest_next_node') {{
-      const args = rpc.params.arguments || {{}};
-      if (!Array.isArray(args.completedNodes)) {{
-        return {{
-          jsonrpc: '2.0',
-          id,
-          result: {{
-            content: [{{
-              type: 'text',
-              text: JSON.stringify({{
-                ...base,
-                snapshotSource: 'none',
-                available: false,
-                nextNode: null,
-                note: 'No .webseidon/harbor.json completedNodes supplied in arguments; pass completedNodes to recommend the next node.',
-              }}),
-            }}],
-          }},
-        }};
-      }}
-      const nodes = new Set(args.completedNodes);
-      const order = [
-        {{ id: 'node-ai', title: 'Pair AI Desktop' }},
-        {{ id: 'node-github', title: 'GitHub Forge' }},
-        {{ id: 'node-cloudflare', title: 'Cloudflare Harbor' }},
-        {{ id: 'node-live', title: 'Harbor Live & Sync' }},
-        {{ id: 'node-adventures', title: 'Unlock 8 Adventures' }},
-      ];
-      const next = order.find((n) => !nodes.has(n.id)) || null;
-      return {{ jsonrpc: '2.0', id, result: {{ content: [{{ type: 'text', text: JSON.stringify({{ ...base, snapshotSource: 'arguments', available: true, nextNode: next }}) }}] }} }};
-    }}
-    if (rpc.params.name === 'get_preview_url') {{
-      const branch = typeof rpc.params.arguments?.branch === 'string' && rpc.params.arguments.branch.trim() ? rpc.params.arguments.branch.trim() : 'preview';
-      return {{
-        jsonrpc: '2.0',
-        id,
-        result: {{
-          content: [{{
-            type: 'text',
-            text: JSON.stringify({{
-              ...base,
-              branch,
-              previewsEnabled: false,
-              previewUrl: null,
-              note: 'Branch preview URLs are disabled on starter Direct Upload Workers; enable preview URLs or PR previews to generate per-branch origins.',
-              checklist: ['Pause motion control', 'Colorado Light #001970 contrast', '/llms.txt + /mcp reachable', 'Strict SHA-256 CSP'],
-            }}),
-          }}],
-        }},
-      }};
-    }}
-    return {{ jsonrpc: '2.0', id, error: {{ code: -32601, message: `Unknown tool: ${{rpc.params.name}}` }} }};
-  }}
-  return {{ jsonrpc: '2.0', id, error: {{ code: -32601, message: 'Method not found' }} }};
-}}
-export default {{
-  async fetch(req, env) {{
-    const u = new URL(req.url);
-    if (u.pathname === '/api/health' && req.method === 'GET') return json({{ ok: true, site: '{clean}', character: 'Webseidon' }});
-    if (u.pathname === '/api/mcp' && req.method === 'GET') return json({{ protocol: 'mcp-streamable-http', endpoint: '/mcp', tools: TOOLS.map(t => t.name) }});
-    if (u.pathname === '/mcp') {{
-      if (req.method === 'OPTIONS') return new Response(null, {{ status: 204, headers: {{ allow: 'POST, OPTIONS' }} }});
-      if (req.method !== 'POST') return json({{ error: 'Method not allowed; use POST /mcp' }}, 405, {{ allow: 'POST, OPTIONS' }});
-      let rpc;
-      try {{ rpc = await req.json(); }} catch {{ return json({{ jsonrpc: '2.0', id: null, error: {{ code: -32700, message: 'Parse error' }} }}, 400); }}
-      if (Array.isArray(rpc)) {{
-        if (rpc.length === 0) return json({{ jsonrpc: '2.0', id: null, error: {{ code: -32600, message: 'Invalid Request' }} }}, 400);
-        const out = rpc.map((item) => dispatchRpc(item, u.origin)).filter((res) => res !== null);
-        return out.length ? json(out) : new Response(null, {{ status: 202 }});
-      }}
-      const res = dispatchRpc(rpc, u.origin);
-      if (res === null) return new Response(null, {{ status: 202 }});
-      const status = res.error ? (res.error.code === -32601 ? 404 : 400) : 200;
-      return json(res, status);
-    }}
-    return env.ASSETS.fetch(req);
-  }}
-}};"
-    )
-}
-
 #[tauri::command]
 fn auth_session_status(state: State<'_, PluginState>) -> AuthSessionStatus {
     AuthSessionStatus {
@@ -201,46 +64,193 @@ async fn gh_check_permissions(
     github::inspect_installation_permissions(&state.http, github::GITHUB_API, &tok, owner_org.as_deref()).await
 }
 
+#[allow(clippy::too_many_arguments)]
+async fn execute_verified_publish<F, Fut>(
+    http: &reqwest::Client,
+    cf_base: &str,
+    cf_bearer: impl Fn() -> Result<String, String>,
+    gh_base: &str,
+    gh_bearer: impl Fn() -> Result<String, String>,
+    data_dir: &Path,
+    account_id: &str,
+    script_name: &str,
+    artifact_json: &str,
+    expected_artifact_digest: &str,
+    allow_overwrite: bool,
+    approve: F,
+) -> Result<String, String>
+where
+    F: FnOnce(serde_json::Value) -> Fut,
+    Fut: Future<Output = Result<(), String>>,
+{
+    let clean_account = cloudflare::validate_account_id(account_id).map_err(|e| e.to_string())?.to_owned();
+    let clean_script = cloudflare::validate_script_name(script_name).map_err(|e| e.to_string())?;
+    let validated = artifact::validate_artifact_json(artifact_json, expected_artifact_digest)?;
+
+    let gh_tok = gh_bearer()?;
+    github::verify_branch_head(
+        http,
+        gh_base,
+        &gh_tok,
+        &validated.manifest.source.owner,
+        &validated.manifest.source.repo,
+        &validated.manifest.source.branch,
+        &validated.manifest.source.commit_sha,
+    )
+    .await?;
+
+    let bearer = cf_bearer()?;
+    let client = cloudflare::Client { http, base: cf_base, bearer: &bearer };
+    let exists = client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())?;
+    if exists && !allow_overwrite {
+        return Err(format!(
+            "Worker '{clean_script}' already exists on this Cloudflare account. Check Replace existing live Worker or pick a new name."
+        ));
+    }
+
+    let native_approval = validated.approval_summary(&clean_account, &clean_script, exists, "publish", None);
+    approve(native_approval).await?;
+
+    // Re-verify GitHub branch HEAD and overwrite TOCTOU guard immediately after approval.
+    let fresh_gh_tok = gh_bearer()?;
+    github::verify_branch_head(
+        http,
+        gh_base,
+        &fresh_gh_tok,
+        &validated.manifest.source.owner,
+        &validated.manifest.source.repo,
+        &validated.manifest.source.branch,
+        &validated.manifest.source.commit_sha,
+    )
+    .await?;
+
+    let fresh_bearer = cf_bearer()?;
+    let fresh_client = cloudflare::Client { http, base: cf_base, bearer: &fresh_bearer };
+    if !allow_overwrite
+        && fresh_client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())?
+    {
+        return Err(format!(
+            "Worker '{clean_script}' was created while approval was open. Pick a new name or explicitly check Replace existing live Worker."
+        ));
+    }
+
+    let url = fresh_client
+        .deploy_artifact(&clean_account, &clean_script, &validated)
+        .await
+        .map_err(|e| e.to_string())?;
+    artifact::record_deployment(data_dir, &clean_account, &clean_script, &url, &validated, artifact_json)?;
+    Ok(url)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_verified_rollback<F, Fut>(
+    http: &reqwest::Client,
+    cf_base: &str,
+    cf_bearer: impl Fn() -> Result<String, String>,
+    data_dir: &Path,
+    account_id: &str,
+    script_name: &str,
+    deployment_id: &str,
+    approve: F,
+) -> Result<String, String>
+where
+    F: FnOnce(serde_json::Value) -> Fut,
+    Fut: Future<Output = Result<(), String>>,
+{
+    let clean_account = cloudflare::validate_account_id(account_id).map_err(|e| e.to_string())?.to_owned();
+    let clean_script = cloudflare::validate_script_name(script_name).map_err(|e| e.to_string())?;
+    let (record, validated) =
+        artifact::load_rollback_target(data_dir, &clean_account, &clean_script, deployment_id)?;
+
+    let bearer = cf_bearer()?;
+    let client = cloudflare::Client { http, base: cf_base, bearer: &bearer };
+    let exists = client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())?;
+    let native_approval = validated.approval_summary(
+        &clean_account,
+        &clean_script,
+        exists,
+        "rollback",
+        Some(&record.deployment_id),
+    );
+    approve(native_approval).await?;
+
+    let fresh_bearer = cf_bearer()?;
+    let fresh_client = cloudflare::Client { http, base: cf_base, bearer: &fresh_bearer };
+    let url = fresh_client
+        .deploy_artifact(&clean_account, &clean_script, &validated)
+        .await
+        .map_err(|e| e.to_string())?;
+    artifact::record_deployment(
+        data_dir,
+        &clean_account,
+        &clean_script,
+        &url,
+        &validated,
+        &record.artifact_json,
+    )?;
+    Ok(url)
+}
+
 #[tauri::command]
 async fn cf_deploy_site(
     app: AppHandle,
     account_id: String,
     script_name: String,
-    summary_json: String,
+    artifact_json: String,
+    expected_artifact_digest: String,
     allow_overwrite: Option<bool>,
     state: State<'_, PluginState>,
 ) -> Result<String, String> {
-    let clean_account = cloudflare::validate_account_id(&account_id).map_err(|e| e.to_string())?.to_owned();
-    let clean_script = cloudflare::validate_script_name(&script_name).map_err(|e| e.to_string())?;
-    let bearer = state.cf_bearer()?;
-    let client = cloudflare::Client { http: &state.http, base: cloudflare::API, bearer: &bearer };
-    let exists = client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())?;
-    if exists && !allow_overwrite.unwrap_or(false) {
-        return Err(format!("Worker '{clean_script}' already exists on this Cloudflare account. Check Replace existing live Worker or pick a new name."));
-    }
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let state_ref = &*state;
+    let app_ref = &app;
+    execute_verified_publish(
+        &state_ref.http,
+        cloudflare::API,
+        || state_ref.cf_bearer(),
+        github::GITHUB_API,
+        || state_ref.gh_bearer(),
+        &data_dir,
+        &account_id,
+        &script_name,
+        &artifact_json,
+        &expected_artifact_digest,
+        allow_overwrite.unwrap_or(false),
+        |native_approval| async move {
+            state_ref
+                .request_approval(app_ref, "Approve Cloudflare Site Publish", &native_approval)
+                .await
+        },
+    )
+    .await
+}
 
-    let mut approval_val: serde_json::Value =
-        serde_json::from_str(&summary_json).unwrap_or_else(|_| json!({ "summary": summary_json }));
-    if exists && let Some(obj) = approval_val.as_object_mut() {
-        obj.insert(String::from("replacesExistingLiveWorker"), serde_json::Value::Bool(true));
-    }
-
-    state
-        .request_approval(&app, "Approve Cloudflare Site Publish", &approval_val)
-        .await?;
-
-    let fresh_bearer = state.cf_bearer()?;
-    let fresh_client = cloudflare::Client { http: &state.http, base: cloudflare::API, bearer: &fresh_bearer };
-    if !allow_overwrite.unwrap_or(false) && fresh_client.script_exists(&clean_account, &clean_script).await.map_err(|e| e.to_string())? {
-        return Err(format!("Worker '{clean_script}' was created while approval was open. Pick a new name or explicitly check Replace existing live Worker."));
-    }
-
-    let starter_html = format!("<!doctype html><html><head><meta charset='utf-8'><title>{clean_script}</title></head><body><h1>{clean_script}</h1><p>Deployed by Webseidon on Cloudflare Free Workers with Remote /mcp.</p></body></html>");
-    let worker_js = build_starter_worker_js(&clean_script);
-    fresh_client
-        .deploy_static_site(&clean_account, &clean_script, starter_html.as_bytes(), &worker_js)
-        .await
-        .map_err(|e| e.to_string())
+#[tauri::command]
+async fn cf_rollback_site(
+    app: AppHandle,
+    account_id: String,
+    script_name: String,
+    deployment_id: String,
+    state: State<'_, PluginState>,
+) -> Result<String, String> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let state_ref = &*state;
+    let app_ref = &app;
+    execute_verified_rollback(
+        &state_ref.http,
+        cloudflare::API,
+        || state_ref.cf_bearer(),
+        &data_dir,
+        &account_id,
+        &script_name,
+        &deployment_id,
+        |native_approval| async move {
+            state_ref
+                .request_approval(app_ref, "Approve Cloudflare Site Rollback", &native_approval)
+                .await
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -316,6 +326,7 @@ pub fn run() {
             auth_session_status,
             gh_check_permissions,
             cf_deploy_site,
+            cf_rollback_site,
             gh_create_and_seed_repo,
             harbor_state_load,
             harbor_state_save,
@@ -395,13 +406,6 @@ mod tests {
         for bad in ["../x.zip", "a/b.zip", "a\\b.zip", ".hidden.zip", "run.exe"] {
             assert!(files::validate_save_name(bad, &["zip", "json"]).is_err(), "{bad} should fail");
         }
-        let worker = build_starter_worker_js("my-site");
-        assert!(worker.contains("rpc.method === 'initialize'"));
-        assert!(worker.contains("rpc.method === 'ping'"));
-        assert!(worker.contains("rpc.method === 'tools/list'"));
-        assert!(worker.contains("get_site_info"));
-        assert!(worker.contains("Array.isArray(rpc)"));
-        assert!(worker.contains("/api/health"));
 
         assert!(net::validate_public_https_url("https://webseidon-game.coloradostartups.workers.dev/llms.txt").is_ok());
         for bad in [
@@ -591,5 +595,224 @@ mod tests {
             i += 1;
         }
         String::from_utf8_lossy(&out).into_owned()
+    }
+
+    async fn read_mock_req(sock: &mut TcpStream) -> (String, String) {
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 8192];
+        loop {
+            if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&buf[..end]).into_owned();
+                let len: usize = head
+                    .lines()
+                    .find_map(|l| {
+                        l.split_once(':')
+                            .filter(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                            .and_then(|(_, v)| v.trim().parse().ok())
+                    })
+                    .unwrap_or(0);
+                if buf.len() >= end + 4 + len {
+                    let first = head.lines().next().unwrap_or("").to_owned();
+                    let body = String::from_utf8_lossy(&buf[end + 4..end + 4 + len]).into_owned();
+                    return (first, format!("{head}\r\n\r\n{body}"));
+                }
+            }
+            let n = sock.read(&mut chunk).await.unwrap();
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        (String::new(), String::from_utf8_lossy(&buf).into_owned())
+    }
+
+    #[test]
+    fn verified_publish_guards_stale_head_overwrite_toctou_and_rolls_back_exact_prior_artifact() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let acct = "0123456789abcdef0123456789abcdef";
+            let commit_v1 = "1111111111111111111111111111111111111111";
+            let commit_v2 = "2222222222222222222222222222222222222222";
+            let dir = std::env::temp_dir().join(format!(
+                "webseidon-pub-test-{}",
+                SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+
+            let (art_v1, dig_v1) = artifact::test_helpers::make_signed_artifact(
+                commit_v1,
+                b"<h1>Version 1 Real Site</h1>",
+                Some(b"/*\n  X-Content-Type-Options: nosniff\n"),
+                vec![("worker.mjs", "application/javascript+module", b"export default { v: 1 };")],
+            );
+            let (art_v2, dig_v2) = artifact::test_helpers::make_signed_artifact(
+                commit_v2,
+                b"<h1>Version 2 Real Site</h1>",
+                Some(b"/*\n  X-Content-Type-Options: nosniff\n"),
+                vec![("worker.mjs", "application/javascript+module", b"export default { v: 2 };")],
+            );
+
+            let gh_head = Arc::new(Mutex::new(commit_v1.to_owned()));
+            let cf_exists = Arc::new(AtomicBool::new(false));
+            let worker_puts = Arc::new(Mutex::new(Vec::<String>::new()));
+            let put_count = Arc::new(AtomicUsize::new(0));
+
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let base = format!("http://127.0.0.1:{port}");
+            let gh_head_srv = gh_head.clone();
+            let cf_exists_srv = cf_exists.clone();
+            let puts_srv = worker_puts.clone();
+            let put_count_srv = put_count.clone();
+
+            let server = tokio::spawn(async move {
+                loop {
+                    let Ok((mut sock, _)) = listener.accept().await else { break };
+                    let (first, full) = read_mock_req(&mut sock).await;
+                    let (status, body) = if first.contains("/git/ref/heads/") {
+                        let sha = gh_head_srv.lock().unwrap().clone();
+                        ("200 OK", format!(r#"{{"ref":"refs/heads/main","object":{{"type":"commit","sha":"{sha}"}}}}"#))
+                    } else if first.starts_with("GET ") && first.contains("/settings") {
+                        if cf_exists_srv.load(Ordering::SeqCst) {
+                            ("200 OK", String::from(r#"{"success":true,"result":{}}"#))
+                        } else {
+                            ("404 Not Found", String::from(r#"{"success":false,"errors":[{"code":10007,"message":"Not found"}]}"#))
+                        }
+                    } else if first.starts_with("GET ") && first.contains("/workers/subdomain") {
+                        ("200 OK", String::from(r#"{"success":true,"result":{"subdomain":"co-test"}}"#))
+                    } else if first.contains("/assets-upload-session") {
+                        ("200 OK", String::from(r#"{"success":true,"result":{"jwt":"assets_jwt","buckets":[]}}"#))
+                    } else if first.starts_with("PUT ") && first.contains("/workers/scripts/") {
+                        put_count_srv.fetch_add(1, Ordering::SeqCst);
+                        puts_srv.lock().unwrap().push(full);
+                        ("200 OK", String::from(r#"{"success":true,"result":{"id":"ok"}}"#))
+                    } else if first.starts_with("POST ") && first.contains("/subdomain") {
+                        ("200 OK", String::from(r#"{"success":true,"result":{"enabled":true}}"#))
+                    } else {
+                        ("500 Internal Server Error", String::from(r#"{"success":false}"#))
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            });
+
+            let http = reqwest::Client::new();
+
+            // 1. Stale GitHub HEAD before approval fails closed with zero Worker PUTs.
+            *gh_head.lock().unwrap() = commit_v2.to_owned();
+            assert!(
+                execute_verified_publish(
+                    &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                    &dir, acct, "my-site", &art_v1, &dig_v1, false,
+                    |_| async { panic!("approval must not open on stale source HEAD"); },
+                )
+                .await
+                .is_err()
+            );
+            assert_eq!(put_count.load(Ordering::SeqCst), 0);
+
+            // 2. Concurrent commit pushed while approval is open fails closed with zero Worker PUTs.
+            *gh_head.lock().unwrap() = commit_v1.to_owned();
+            let gh_head_hook = gh_head.clone();
+            let dig_v1_check = dig_v1.clone();
+            let err_race = execute_verified_publish(
+                &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                &dir, acct, "my-site", &art_v1, &dig_v1, false,
+                |summary| async move {
+                    assert_eq!(summary["sourceCommitSha"], commit_v1);
+                    assert_eq!(summary["artifactDigest"], dig_v1_check);
+                    *gh_head_hook.lock().unwrap() = commit_v2.to_owned();
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(err_race.contains("Stale source commit"));
+            assert_eq!(put_count.load(Ordering::SeqCst), 0);
+
+            // 3. Overwrite TOCTOU: Worker created while approval open refuses when allow_overwrite=false.
+            *gh_head.lock().unwrap() = commit_v1.to_owned();
+            let cf_exists_hook = cf_exists.clone();
+            let err_ov = execute_verified_publish(
+                &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                &dir, acct, "my-site", &art_v1, &dig_v1, false,
+                |_| async move {
+                    cf_exists_hook.store(true, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(err_ov.contains("created while approval was open"));
+            assert_eq!(put_count.load(Ordering::SeqCst), 0);
+
+            // 4. First publish v1 succeeds and archives deployment history.
+            cf_exists.store(false, Ordering::SeqCst);
+            let url1 = execute_verified_publish(
+                &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                &dir, acct, "my-site", &art_v1, &dig_v1, false,
+                |summary| async move {
+                    assert_eq!(summary["action"], "publish");
+                    assert_eq!(summary["replacesExistingLiveWorker"], false);
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(url1, "https://my-site.co-test.workers.dev");
+            let dep_v1 = artifact::load_deployment_history(&dir, "my-site").unwrap()[0].deployment_id.clone();
+            assert!(worker_puts.lock().unwrap()[0].contains("v: 1"));
+
+            // 5. Same-site update v2 fails without allow_overwrite, succeeds with allow_overwrite=true.
+            cf_exists.store(true, Ordering::SeqCst);
+            *gh_head.lock().unwrap() = commit_v2.to_owned();
+            assert!(
+                execute_verified_publish(
+                    &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                    &dir, acct, "my-site", &art_v2, &dig_v2, false,
+                    |_| async { panic!("must fail before approval when allow_overwrite=false"); },
+                )
+                .await
+                .is_err()
+            );
+            execute_verified_publish(
+                &http, &base, || Ok(String::from("cf")), &base, || Ok(String::from("gh")),
+                &dir, acct, "my-site", &art_v2, &dig_v2, true,
+                |summary| async move {
+                    assert_eq!(summary["replacesExistingLiveWorker"], true);
+                    assert_eq!(summary["sourceCommitSha"], commit_v2);
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+            assert!(worker_puts.lock().unwrap()[1].contains("v: 2"));
+
+            // 6. Explicit rollback republishes exact archived v1 artifact bytes with fresh native approval.
+            let dep_v1_check = dep_v1.clone();
+            let dig_v1_rb = dig_v1.clone();
+            let rb_url = execute_verified_rollback(
+                &http, &base, || Ok(String::from("cf")), &dir, acct, "my-site", &dep_v1,
+                |summary| async move {
+                    assert_eq!(summary["action"], "rollback");
+                    assert_eq!(summary["deploymentId"], dep_v1_check);
+                    assert_eq!(summary["sourceCommitSha"], commit_v1);
+                    assert_eq!(summary["artifactDigest"], dig_v1_rb);
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(rb_url, "https://my-site.co-test.workers.dev");
+            assert!(worker_puts.lock().unwrap()[2].contains("v: 1"));
+            assert_eq!(put_count.load(Ordering::SeqCst), 3);
+
+            server.abort();
+            let _ = std::fs::remove_dir_all(&dir);
+        });
     }
 }

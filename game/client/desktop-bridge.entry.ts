@@ -80,9 +80,15 @@ export function normalizeProfileSlug(raw: string): string | null {
   return /^[a-z0-9][a-z0-9-]*[a-z0-9]$|^[a-z0-9]$/.test(slug) ? slug : null;
 }
 
+export interface PendingPublishArtifact {
+  artifactJson: string;
+  expectedArtifactDigest: string;
+}
+
 export interface DesktopBridgeHandle {
   persist(): Promise<void>;
   switchProfile(siteId: string): Promise<boolean>;
+  setPublishArtifact(artifact: PendingPublishArtifact | null): void;
   saveFile(name: string, bytes: Uint8Array): Promise<string | null>;
 }
 
@@ -91,6 +97,7 @@ export async function initDesktopBridge(opts: {
   state: DesktopState;
   refresh: () => void;
   onboarding?: OnboardingUiController | null;
+  getPublishArtifact?: () => PendingPublishArtifact | null;
 }): Promise<DesktopBridgeHandle> {
   const { tauri, state, refresh } = opts;
   const onboarding = opts.onboarding ?? mountOnboardingUi({ initialClient: state.client });
@@ -102,6 +109,7 @@ export async function initDesktopBridge(opts: {
   let ghConnected = false;
   let ghPollGen = 0;
   let attachedOrLiveUrl: string | null = null;
+  let pendingArtifact: PendingPublishArtifact | null = null;
   let activeSiteId = normalizeProfileSlug(state.siteName) ?? 'my-startup-site';
   let persistChain: Promise<void> = Promise.resolve();
   let switchGen = 0;
@@ -388,6 +396,7 @@ export async function initDesktopBridge(opts: {
         }
         switchGen += 1;
         activeSiteId = nextSite;
+        pendingArtifact = null;
         const legacyCount = applyLoadedProfile(saved, nextSite);
         refresh();
         setStatus(
@@ -404,6 +413,7 @@ export async function initDesktopBridge(opts: {
     }
     switchGen += 1;
     activeSiteId = nextSite;
+    pendingArtifact = null;
     resetToFreshProfile(nextSite);
     refresh();
     setStatus(`Created fresh 0% profile for "${nextSite}".`);
@@ -553,6 +563,12 @@ export async function initDesktopBridge(opts: {
   if (publishBtn) {
     publishBtn.onclick = async () => {
       if (!cfConnected) return setStatus('Connect Cloudflare ($0 PKCE) first.');
+      const artifact = pendingArtifact ?? opts.getPublishArtifact?.() ?? null;
+      if (!artifact || !artifact.artifactJson.trim() || !artifact.expectedArtifactDigest.trim()) {
+        return setStatus(
+          'No source-bound publish artifact attached. Run "webseidon pack-artifact --dir <site> --repo <owner/repo> --branch <branch> --commit <40-hex> --out artifact.json" and attach it before publishing.',
+        );
+      }
       const reqSwitchGen = switchGen;
       const targetSiteId = activeSiteId;
       try {
@@ -566,7 +582,8 @@ export async function initDesktopBridge(opts: {
         const url = await tauri.invoke<string>('cf_deploy_site', {
           accountId: chosen.id,
           scriptName: String(snap.siteName),
-          summaryJson: JSON.stringify({ account: chosen.name, script: snap.siteName, edge: '$0 Free Workers + Assets' }, null, 2),
+          artifactJson: artifact.artifactJson,
+          expectedArtifactDigest: artifact.expectedArtifactDigest,
           allowOverwrite,
         });
         if (!isSameProfile(reqSwitchGen, targetSiteId)) return;
@@ -831,6 +848,9 @@ export async function initDesktopBridge(opts: {
   return {
     persist,
     switchProfile,
+    setPublishArtifact: (artifact: PendingPublishArtifact | null) => {
+      pendingArtifact = artifact;
+    },
     saveFile: async (name: string, bytes: Uint8Array) => {
       try {
         const path = await kitIpc.saveDownload(name, bytes);

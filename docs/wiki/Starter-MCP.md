@@ -41,6 +41,8 @@ node tools/verify-bootstrap-handshake.ts --live --client opencode
 
 ## Packaging Across Connected AI Apps
 
+`tools/package-directories.ts` delegates OpenAI plugin (`plugin.json`/`mcp.json`/`buildZip`) and M365 `v2.4` `aiPluginJson` generation (omitting object-valued `parameters` for Copilot `v2.4` schema compliance) to `@colorado-startups/character-kit/pack` (PR `#105`, `c85f5a9`), while AnythingLLM exports remain at `mcp-configs/anythingllm/anythingllm_mcp_servers.json` with `type: "streamable"`. `packages/core/zip.ts` stays browser-pure because `@colorado-startups/character-kit/pack` imports `node:*` modules.
+
 ```bash
 # Emit AI client configs + OpenAI plugin ZIP (webseidon-openai-plugin.zip)
 node tools/package-directories.ts --openai-zip

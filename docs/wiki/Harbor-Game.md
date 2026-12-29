@@ -24,7 +24,7 @@ flowchart LR
 
 ## Verified vs. Advisory Boss Audits (`webseidon#69`)
 
-Boss shield evaluation separates `verified` status (requires independent receipts) from `claimed` and `advisoryMatch`: caller-supplied telemetry and manual `clearedBosses` never award verified shields. `audit_pq_edge` gates `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, `script-src-elem`, `script-src-attr`), and `ML-DSA-65` token signing.
+Boss shield evaluation separates `verified` status (requires independent receipts) from `claimed` and `advisoryMatch`: caller-supplied telemetry and manual `clearedBosses` never award verified shields. `audit_pq_edge` gates `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, plus `script-src-elem`/`script-src-attr` when present), and `ML-DSA-65` token signing.
 
 ## Zero-Cost Snapshot Persistence
 

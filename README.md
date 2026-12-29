@@ -54,7 +54,7 @@ flowchart LR
 | **Leviathan of Lag** | `Shield 4: Navy Beacon` | `+560` | `CLS <= 0.1`, Lighthouse `>= 95`, `#001970` light-first palette |
 | **Phantom of the Fog** | `Shield 5: Open Chart` | `+880` | Sitemap live, custom domain verified, zero stale links |
 
-> Boss shield verification (`webseidon#69`, PR #91): `audit_pq_edge` checks `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, `script-src-elem`, `script-src-attr`), and `ML-DSA-65` token signing. Caller-supplied telemetry and manual claims are advisory-only and never award verified shields.
+> Boss shield verification (`webseidon#69`, PR #91): `audit_pq_edge` checks `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, plus `script-src-elem`/`script-src-attr` when present), and `ML-DSA-65` token signing. Caller-supplied telemetry and manual claims are advisory-only and never award verified shields.
 
 ![Webseidon Quality, Speed, and Consumption Budgets](docs/webseidon-architecture.svg)
 

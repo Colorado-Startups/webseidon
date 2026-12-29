@@ -19,7 +19,7 @@
 | `export_blueprint` | Return client-specific desktop MCP config JSON and `.webseidon/harbor.json` |
 | `get_preview_url` | Compute Cloudflare Workers Preview URL and pre-merge visual audit checklist |
 | `ingest_boss_telemetry` | Normalize supplied Lighthouse / PageSpeed and Cloudflare Web Analytics telemetry as advisory-only (never awards verified shields; `webseidon#69`) |
-| `audit_pq_edge` | Verify `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, `script-src-elem`, `script-src-attr`), and `ML-DSA-65` signing for PQ Edge Boss Audits |
+| `audit_pq_edge` | Verify `X25519MLKEM768` TLS, HSTS preload, strict CSP (`script-src`, plus `script-src-elem`/`script-src-attr` when present), and `ML-DSA-65` signing for PQ Edge Boss Audits |
 
 ## Packaging Across Connected AI Apps
 

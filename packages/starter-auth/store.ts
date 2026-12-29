@@ -282,13 +282,22 @@ export async function joinMember(
       await verifyPassword(input.password as string, DUMMY_PASSWORD_HASH, options.pepper);
     }
     if (existing.email_verified_at === null) {
-      const retryToken = await createAuthToken(
-        db,
-        existing.id,
-        'verify_email',
-        options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS,
-        now,
-      );
+      const retryToken = generateOpaqueToken(32);
+      const retryTokenHash = await sha256Hex(retryToken);
+      const ttlSeconds = options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS;
+      const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();
+      await db.batch([
+        db
+          .prepare(
+            "DELETE FROM member_auth_tokens WHERE member_id = ? AND purpose = 'verify_email' AND consumed_at IS NULL",
+          )
+          .bind(existing.id),
+        db
+          .prepare(
+            'INSERT INTO member_auth_tokens (token_hash, member_id, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+          )
+          .bind(retryTokenHash, existing.id, 'verify_email', expiresAt, nowIso),
+      ]);
       return {
         created: false,
         neutral: true,
@@ -296,8 +305,8 @@ export async function joinMember(
           memberId: existing.id,
           email,
           displayName: existing.display_name,
-          token: retryToken.token,
-          expiresAt: retryToken.expiresAt,
+          token: retryToken,
+          expiresAt,
         },
       };
     }

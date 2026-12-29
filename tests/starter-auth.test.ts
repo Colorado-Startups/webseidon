@@ -276,7 +276,7 @@ test('join enforces CSRF, honeypot, Turnstile fail-closed, consent, rate limits,
     assert.equal(sent[0].purpose, 'verify_email');
     assert.ok(!okText.includes(sent[0].token));
 
-    // Duplicate unverified email returns neutral 200 and dispatches a fresh verification token.
+    // Duplicate unverified email returns neutral 200, invalidates the earlier token, and dispatches a fresh verification token.
     const dupJoin = await auth.handleRequest(
       new Request(`${ORIGIN}/api/auth/join`, {
         method: 'POST',
@@ -294,6 +294,18 @@ test('join enforces CSRF, honeypot, Turnstile fail-closed, consent, rate limits,
     assert.equal(dupJoin?.status, 200);
     assert.equal(sent.length, 2);
     assert.equal(sent[1].purpose, 'verify_email');
+    assert.notEqual(sent[1].token, sent[0].token);
+
+    // Earlier unconsumed verify_email token is invalidated by the retry.
+    const staleFounder = await auth.handleRequest(
+      new Request(`${ORIGIN}/api/auth/verify`, {
+        method: 'POST',
+        headers: sameOriginHeaders(),
+        body: JSON.stringify({ token: sent[0].token, purpose: 'verify_email' }),
+      }),
+      turnstileEnv,
+    );
+    assert.equal(staleFounder?.status, 400);
 
     // Duplicate verified email returns neutral 200 and sends no additional email.
     const verifyFounder = await auth.handleRequest(
@@ -1577,7 +1589,11 @@ test('email link origin honors AUTH_PREVIEW_ORIGIN only for exact loopback http 
     // Loopback URL with path/query/credentials is also rejected.
     for (const badPreview of [
       'http://127.0.0.1:8787/extra',
+      'http://127.0.0.1:8787/a/..',
+      'http://127.1:8787',
+      'http://127.0.0.1:8787?',
       'http://127.0.0.1:8787?x=1',
+      'http://127.0.0.1:8787#',
       'http://127.0.0.1:8787#frag',
       'http://user:pass@127.0.0.1:8787',
       'https://127.0.0.1:8787',

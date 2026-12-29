@@ -229,6 +229,7 @@ function parseExactLoopbackHttpOrigin(raw: string | undefined): string | null {
   if (!isLoopbackHost(parsed.hostname)) return null;
   if (parsed.username !== '' || parsed.password !== '') return null;
   if (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') return null;
+  if (trimmed !== parsed.origin && trimmed !== `${parsed.origin}/`) return null;
   return parsed.origin;
 }
 
@@ -921,9 +922,6 @@ export function createAuthHandlers(options: StarterAuthOptions = {}) {
     }
 
     if (resendVerification && member.email_verified_at === null) {
-      if (!hasEmailDelivery(env)) {
-        return jsonResponse({ error: 'unavailable' }, 503);
-      }
       const created = await createAuthToken(db, member.id, 'verify_email', tokenTtl, now);
       await dispatchEmail(
         options,

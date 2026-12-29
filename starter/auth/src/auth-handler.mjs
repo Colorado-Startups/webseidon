@@ -2165,6 +2165,8 @@ This link expires at ${dispatch.expiresAt}. If you did not request it, you can i
       signal: AbortSignal.timeout(RESEND_TIMEOUT_MS)
     });
     if (res.ok) return { ok: true, status: res.status };
+    res.body?.cancel().catch(() => {
+    });
     return { ok: false, status: res.status, reason: "http_error" };
   } catch {
     return { ok: false, reason: "network_error" };
@@ -2477,13 +2479,18 @@ async function joinMember2(db, input, options) {
       await verifyPassword2(input.password, DUMMY_PASSWORD_HASH2, options.pepper);
     }
     if (existing.email_verified_at === null) {
-      const retryToken = await createAuthToken2(
-        db,
-        existing.id,
-        "verify_email",
-        options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2,
-        now
-      );
+      const retryToken = generateOpaqueToken2(32);
+      const retryTokenHash = await sha256Hex2(retryToken);
+      const ttlSeconds = options?.tokenTtlSeconds ?? AUTH_TOKEN_TTL_SECONDS2;
+      const expiresAt = new Date(now.getTime() + ttlSeconds * 1e3).toISOString();
+      await db.batch([
+        db.prepare(
+          "DELETE FROM member_auth_tokens WHERE member_id = ? AND purpose = 'verify_email' AND consumed_at IS NULL"
+        ).bind(existing.id),
+        db.prepare(
+          "INSERT INTO member_auth_tokens (token_hash, member_id, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?)"
+        ).bind(retryTokenHash, existing.id, "verify_email", expiresAt, nowIso)
+      ]);
       return {
         created: false,
         neutral: true,
@@ -2491,8 +2498,8 @@ async function joinMember2(db, input, options) {
           memberId: existing.id,
           email,
           displayName: existing.display_name,
-          token: retryToken.token,
-          expiresAt: retryToken.expiresAt
+          token: retryToken,
+          expiresAt
         }
       };
     }
@@ -3204,6 +3211,7 @@ function parseExactLoopbackHttpOrigin(raw) {
   if (!isLoopbackHost(parsed.hostname)) return null;
   if (parsed.username !== "" || parsed.password !== "") return null;
   if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return null;
+  if (trimmed !== parsed.origin && trimmed !== `${parsed.origin}/`) return null;
   return parsed.origin;
 }
 function resolveEmailSiteOrigin(options, env, request) {
@@ -3749,9 +3757,6 @@ function createAuthHandlers(options = {}) {
       finalVisibility = updatedPrefs.profile_visibility;
     }
     if (resendVerification && member.email_verified_at === null) {
-      if (!hasEmailDelivery(env)) {
-        return jsonResponse2({ error: "unavailable" }, 503);
-      }
       const created = await createAuthToken2(db, member.id, "verify_email", tokenTtl, now);
       await dispatchEmail(
         options,

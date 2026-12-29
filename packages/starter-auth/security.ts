@@ -401,6 +401,7 @@ export async function sendAuthEmailViaResendDetailed(
       signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
     if (res.ok) return { ok: true, status: res.status };
+    res.body?.cancel().catch(() => {});
     return { ok: false, status: res.status, reason: 'http_error' };
   } catch {
     return { ok: false, reason: 'network_error' };

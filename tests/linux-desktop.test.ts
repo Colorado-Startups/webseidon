@@ -18,11 +18,11 @@ test('apps/desktop-linux configures Apache-2.0 Tauri 2 build, Character Kit crat
   assert.match(cargo, /name = "webseidon_desktop_lib"/);
   assert.match(
     cargo,
-    /character-kit-core = \{ git = "https:\/\/github\.com\/Colorado-Startups\/character-kit\.git", rev = "[0-9a-f]{40}" \}/,
+    /character-kit-core = \{ git = "https:\/\/github\.com\/Colorado-Startups\/character-kit\.git", tag = "v1\.9\.0" \}/,
   );
   assert.match(
     cargo,
-    /tauri-plugin-character-kit = \{ git = "https:\/\/github\.com\/Colorado-Startups\/character-kit\.git", rev = "[0-9a-f]{40}" \}/,
+    /tauri-plugin-character-kit = \{ git = "https:\/\/github\.com\/Colorado-Startups\/character-kit\.git", tag = "v1\.9\.0" \}/,
   );
   assert.ok(!existsSync(join(TAURI_DIR, 'src/oauth.rs')), 'legacy src/oauth.rs must be deleted after adopting Character Kit');
 

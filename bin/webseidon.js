@@ -2748,6 +2748,12 @@ var COMMAND_NAMES = Object.freeze([
   "gh_disconnect",
   "gh_orgs",
   "gh_create_repo",
+  "hf_connect",
+  "hf_disconnect",
+  "hf_whoami",
+  "hf_check_gated_models",
+  "hf_create_space",
+  "hf_upload_space",
   "oauth_loopback_start",
   "oauth_loopback_wait",
   "http_request",
@@ -2929,7 +2935,7 @@ var PROVIDER_ONBOARDING = Object.freeze({
     ]),
     existingAccountSteps: Object.freeze([
       "Click Connect Cloudflare in Webseidon to launch the provider-owned PKCE sign-in page.",
-      "Sign in directly on dash.cloudflare.com and review the workers-scripts.admin permission.",
+      "Sign in directly on dash.cloudflare.com and review the account-settings.read and workers-scripts.admin permissions.",
       "Approve or deny on Cloudflare, or click Cancel here before the sign-in finishes."
     ]),
     consentGuarantees: Object.freeze([

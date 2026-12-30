@@ -5,7 +5,7 @@ Webseidon deploys on Cloudflare Workers + Static Assets without requiring R2 or 
 | Setting | Value | Why |
 |---|---|---|
 | `assets.run_worker_first` | `["/mcp", "/api/*"]` | Static HTML, CSS, images, and `webseidon.glb` serve free with zero Worker invocations |
-| OAuth scope (App) | `workers-scripts.admin` | Deploys Workers + asset sessions without triggering R2 billing checks |
+| OAuth scope (App) | `account-settings.read workers-scripts.admin` | Lists accounts and deploys Workers + asset sessions without triggering R2 billing checks |
 | CI deploy (`deploy-game.yml`) | Scoped Account API Token (`Workers Scripts: Edit`, `Account Settings: Read`, 90d) | Publishes [`webseidon-game.coloradostartups.workers.dev`](https://webseidon-game.coloradostartups.workers.dev) with `$0.00` billable spend |
 | Fetch timeouts | `AbortController` `<= 10s` | Protects Free Worker CPU ceiling (`10 ms` per invocation) |
 | `compatibility_flags` (`starter/wrangler.jsonc`) | `["webcrypto_modern_algorithms"]` | Enables native Workers WebCrypto `ML-DSA-65` and `ML-KEM-768` in `starter/` (not set in `game/wrangler.jsonc`) with zero WASM or custom lattice fallback |

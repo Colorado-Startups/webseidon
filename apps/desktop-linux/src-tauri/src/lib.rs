@@ -36,7 +36,7 @@ pub fn build_plugin_config() -> PluginConfig {
     let mut config = PluginConfig::new("Webseidon", SERVICE);
     config.writable_secrets = vec![String::from("app-secret")];
     config.readable_secrets = vec![String::from("app-secret")];
-    config.cf_provider = Some(oauth::Provider::cloudflare(CF_CLIENT_ID));
+    config.cf_provider = Some(oauth::Provider::cloudflare_minimal(CF_CLIENT_ID, false, false));
     let gh_client_id = github::validate_client_id(github::github_client_id())
         .expect("WEBSEIDON_GH_CLIENT_ID must be a fine-grained GitHub App ID (Iv...)");
     config.gh_client_id = Some(gh_client_id.to_owned());
@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(cfg.readable_secrets, vec![String::from("app-secret")]);
         assert_eq!(cfg.allowed_save_extensions, vec![String::from("zip"), String::from("json")]);
         let cf = cfg.cf_provider.as_ref().expect("cf_provider must be configured");
-        assert_eq!(cf.scope, "account-settings.read workers-scripts.admin d1.read d1.write artifacts.read artifacts.write");
+        assert_eq!(cf.scope, "account-settings.read workers-scripts.admin");
         assert_eq!(cf.revoke_url.as_deref(), Some("https://dash.cloudflare.com/oauth2/revoke"));
         assert!(cfg.gh_client_id.as_deref().is_some_and(|id| id.starts_with("Iv")));
 
@@ -498,7 +498,7 @@ mod tests {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(async {
             let http = reqwest::Client::new();
-            let provider = oauth::Provider::cloudflare(CF_CLIENT_ID);
+            let provider = oauth::Provider::cloudflare_minimal(CF_CLIENT_ID, false, false);
 
             // Cancel aborts loopback listener immediately.
             let slot = SignInSlot::new();
@@ -518,7 +518,7 @@ mod tests {
             let auth_url = flow_d.url.as_str();
             let query_str = auth_url.split_once('?').map(|(_, q)| q).unwrap();
             let q: std::collections::HashMap<_, _> = url_form_decode(query_str);
-            assert_eq!(q["scope"], "account-settings.read workers-scripts.admin d1.read d1.write artifacts.read artifacts.write");
+            assert_eq!(q["scope"], "account-settings.read workers-scripts.admin");
             assert_eq!(q["code_challenge_method"], "S256");
             let redirect_uri = &q["redirect_uri"];
             let port: u16 = redirect_uri

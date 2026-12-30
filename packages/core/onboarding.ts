@@ -131,7 +131,7 @@ export const PROVIDER_ONBOARDING: Readonly<Record<ProviderId, ProviderOnboarding
     ]),
     existingAccountSteps: Object.freeze([
       'Click Connect Cloudflare in Webseidon to launch the provider-owned PKCE sign-in page.',
-      'Sign in directly on dash.cloudflare.com and review the workers-scripts.admin permission.',
+      'Sign in directly on dash.cloudflare.com and review the account-settings.read and workers-scripts.admin permissions.',
       'Approve or deny on Cloudflare, or click Cancel here before the sign-in finishes.',
     ]),
     consentGuarantees: Object.freeze([

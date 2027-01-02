@@ -221,7 +221,7 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     const initJson = JSON.parse(init.stdout);
     assert.equal(initJson.siteName, 'my-startup-site');
     assert.equal(initJson.workersUrl, 'https://my-startup-site.workers.dev');
-    assert.equal(initJson.clientsSupported, 19);
+    assert.equal(initJson.clientsSupported, 22);
     const harborPath = join(siteDir, '.webseidon', 'harbor.json');
     assert.ok(existsSync(harborPath));
 

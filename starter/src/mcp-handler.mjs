@@ -835,7 +835,7 @@ function buildClientDescriptors() {
       const mcpConfigPath = !entry.configPath.startsWith("~") && !entry.configPath.startsWith(".") ? ".mcp.json" : entry.configPath.startsWith("~/.config/") ? entry.configPath.replace(/^~\/\.config\//, ".") : `mcp-configs/${entry.id}/${base}`;
       const primaryLabel = entry.aliases.length === 1 ? entry.name.split("/")[0].trim() : entry.name;
       push(entry.id, primaryLabel, "desktop", mcpConfigPath, "json", entry.remoteConfigKind, true, void 0, entry.oss);
-      if (entry.aliases.length === 1 && entry.remoteConfigKind === "mcpServers") {
+      if (entry.aliases.length === 1 && entry.remoteConfigKind === "mcpServers" && entry.name.includes("/")) {
         const aliasId = entry.aliases[0];
         const aliasLabel = entry.name.split("/")[1]?.trim() ?? aliasId;
         push(aliasId, aliasLabel, "desktop", `mcp-configs/${aliasId}/${aliasId}_mcp_servers.json`, "json", entry.remoteConfigKind, true, void 0, entry.oss);

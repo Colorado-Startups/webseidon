@@ -221,7 +221,7 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     const initJson = JSON.parse(init.stdout);
     assert.equal(initJson.siteName, 'my-startup-site');
     assert.equal(initJson.workersUrl, 'https://my-startup-site.workers.dev');
-    assert.equal(initJson.clientsSupported, 22);
+    assert.equal(initJson.clientsSupported, 21);
     const harborPath = join(siteDir, '.webseidon', 'harbor.json');
     assert.ok(existsSync(harborPath));
 
@@ -265,7 +265,7 @@ test('webseidon CLI scaffolds harbor.json, pairs 13 clients + M365 companion, wr
     const bundle = runCli(['bundle', '--site', 'my-startup-site', '--url', 'https://my-site.workers.dev', '--out', zipOut, '--json']);
     assert.equal(bundle.code, 0, bundle.stderr);
     const bundleJson = JSON.parse(bundle.stdout);
-    assert.equal(bundleJson.clientCount, 22);
+    assert.equal(bundleJson.clientCount, 21);
     assert.ok(existsSync(zipOut));
     assert.equal(readFileSync(zipOut).subarray(0, 2).toString('ascii'), 'PK');
 

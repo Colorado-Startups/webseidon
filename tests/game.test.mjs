@@ -57,7 +57,7 @@ test('game worker serves /api/health, /mcp, and strict CSP asset headers', async
   assert.equal(hJson.voyageNodes, 5);
   assert.equal(hJson.adventures, 8);
   assert.equal(hJson.bossAudits, 5);
-  assert.equal(hJson.clients, 22);
+  assert.equal(hJson.clients, 21);
 
   const asset = await gameWorker.fetch(new Request('https://example.org/'), {
     ASSETS: { fetch: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) },
